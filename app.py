@@ -558,6 +558,27 @@ def portafolio_optimizar(p: PedidoOptim, request: Request):
     return JSONResponse(json.loads(json.dumps({"valuacion": v, "optimizacion": o}, default=float)))
 
 
+_ROBUSTEZ: dict = {}
+
+
+@app.post("/api/portafolio/robustez")
+def portafolio_robustez(p: PedidoOptim, request: Request):
+    """Backtest fuera de muestra de todos los métodos y estabilidad de los pesos."""
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    clave = (e, pf["actualizado"], _hoy(), p.tasa_libre, p.peso_max)
+    if clave not in _ROBUSTEZ:
+        v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+        _ROBUSTEZ[clave] = json.loads(json.dumps(
+            cartera.robustez(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100),
+            default=float))
+        while len(_ROBUSTEZ) > 50:
+            _ROBUSTEZ.pop(next(iter(_ROBUSTEZ)))
+    return JSONResponse(_ROBUSTEZ[clave])
+
+
 # ================================================================== MERCADO EN VIVO (franja de la portada)
 
 _MERCADO = {"t": 0, "datos": None}
