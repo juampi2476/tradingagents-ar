@@ -761,7 +761,7 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
       <div class="card">
         <div class="ctit"><h4>2. Cada cuánto y por dónde</h4></div>
         <label for="qFrec">Cada cuánto querés que revise la cartera y te mande las órdenes</label>
-        <select id="qFrec"><option value="semanal">Semanal</option><option value="quincenal">Quincenal</option><option value="mensual" selected>Mensual (recomendado: es lo que usan los papers y paga menos comisiones)</option></select>
+        <select id="qFrec"><option value="diaria">Diaria (días hábiles, antes de que abra la bolsa)</option><option value="semanal">Semanal</option><option value="quincenal">Quincenal</option><option value="mensual" selected>Mensual (recomendado: es lo que usan los papers y paga menos comisiones)</option></select>
         <label for="qUni">Entre qué activos puede elegir</label>
         <select id="qUni"><option value="con_cripto" selected>CEDEARs + acciones argentinas + cripto (IBIT, ETHA)</option><option value="sin_cripto">CEDEARs + acciones argentinas, sin cripto</option><option value="propios">Solo los que ya tengo</option></select>
         <label for="qBanda">No operar si un activo está a menos de… de su objetivo</label>
@@ -773,6 +773,7 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
           <div><label for="qClave">Tu clave de CallMeBot</label><input id="qClave" placeholder="la que te manda CallMeBot"></div></div>
           <div class="nota">WhatsApp no deja que una página te escriba gratis, salvo con <b>CallMeBot</b>, un servicio gratuito para mandarte mensajes a vos mismo. Se activa una sola vez: entrá a <b>callmebot.com</b> → "Free WhatsApp API", agendá el número que indican ahí, mandale el mensaje de activación que te piden, y te responde con tu clave. Pegala acá.</div>
         </div>
+        <div class="nota oculto" id="qDiariaNota">Con la diaria te llega un mensaje cada día hábil a las 10:00, antes de que abra BYMA. Las estrategias son de los papers de rebalanceo mensual, así que la mayoría de los días no vas a tener que operar: solo te pide comprar o vender si un activo se aleja de su objetivo más que la banda. Operar todos los días por cambios chicos se come la ganancia en comisiones.</div>
         <label class="switch" style="margin-top:10px"><input type="checkbox" id="qActivo" checked> Mandarme los mensajes automáticamente</label>
         <button class="btn" id="qGuardar" onclick="quantGuardar()">Guardar y analizar</button>
         <div class="err" id="qErr"></div>
@@ -2009,10 +2010,11 @@ async function cargarQuant(){
   try { QCFG = await api("quant/config"); } catch(e){ return; }
   document.querySelectorAll("#v-quant input[type=radio]").forEach(x => x.onchange = quantMostrarPerfil);
   $("#qCanal").onchange = () => $("#qWa").classList.toggle("oculto", $("#qCanal").value === "mail");
+  $("#qFrec").onchange = () => $("#qDiariaNota").classList.toggle("oculto", $("#qFrec").value !== "diaria");
   const c = QCFG.config;
   if(c){
     if(c.respuestas) Object.entries(c.respuestas).forEach(([k,v]) => { const x = document.querySelector(`input[name=q_${k}][value="${v}"]`); if(x) x.checked = true; });
-    $("#qFrec").value = c.frecuencia; $("#qUni").value = c.universo; $("#qCanal").value = c.canal; $("#qBanda").value = String(Math.round(c.banda));
+    $("#qFrec").value = c.frecuencia; $("#qDiariaNota").classList.toggle("oculto", c.frecuencia !== "diaria"); $("#qUni").value = c.universo; $("#qCanal").value = c.canal; $("#qBanda").value = String(Math.round(c.banda));
     $("#qTel").value = c.tel || ""; $("#qClave").placeholder = c.tiene_clave_wa ? "guardada (dejá vacío para no cambiarla)" : "la que te manda CallMeBot";
     $("#qActivo").checked = c.activo !== false;
     $("#qWa").classList.toggle("oculto", c.canal === "mail");
