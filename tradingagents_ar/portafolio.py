@@ -399,7 +399,7 @@ def _n(x, d=2):
 
 
 def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar_efectivo: bool = False,
-         castigo_inestabilidad: float = 0.03, objetivo: str = "recomendada") -> dict:
+         castigo_inestabilidad: float = 0.03, objetivo: str = "recomendada", con_expectativas: bool = False) -> dict:
     """Arma la cartera objetivo y los pasos concretos para llegar a ella.
 
     1) Ancla robusta (López de Prado et al.): entre los métodos que no dependen de pronósticos
@@ -473,7 +473,13 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
                    "Máximo Sharpe": "Destino elegido: la cartera con el mejor retorno por unidad de riesgo (Markowitz clásico).",
                    "Mínima varianza": "Destino elegido: la cartera de menor riesgo posible con tus activos."}.get(
                       objetivo, f"Destino elegido: {objetivo}.")]
-        if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe"):
+        if con_expectativas:
+            porque[0] = porque[0].replace(" (Markowitz clásico)", " (con expectativas hacia adelante y tus mínimos)")
+            porque.append("El retorno esperado de cada activo NO es el promedio de los últimos 2 años: parte de tu cartera actual "
+                          "y lo ajusta según qué tan caro o barato está cada activo contra su tendencia larga, lo que dicen "
+                          "los agentes si lo analizaste, y tu propia expectativa (modelo Black-Litterman). Mirá la tabla "
+                          "'Qué sabe el programa de cada activo' para ver el detalle.")
+        elif objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe"):
             porque.append("Ojo: el retorno esperado sale del promedio de los últimos 2 años, que es lo más difícil de estimar. "
                           + (f"En el backtest, el Markowitz clásico tuvo Sharpe {_n(bt['Markowitz clásico']['sharpe'])} fuera de muestra"
                              f" y sus pesos se mueven ±{_n(inest.get('Markowitz clásico', 0), 1)} puntos si cambian un poco los datos. "
@@ -518,7 +524,10 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
             f["unidades"], f["monto_ars"] = 0, 0.0
         elif f["unidades"] == 0:
             f["accion"] = "mantener"
-        f["motivo"] = (f"Está {_n(abs(f['desvio']), 1)} puntos {'arriba' if f['desvio'] > 0 else 'abajo'} del objetivo"
+        tope = round(opt["peso_max"] * 100, 1)
+        f["motivo"] = (f"Pesa {_n(f['peso_actual'], 1)} % y supera el máximo por activo de {_n(tope, 0)} % (lo cambiás en Análisis)"
+                       if f["accion"] == "vender" and f["peso_actual"] > tope + 0.5 and f["peso_objetivo"] >= tope - 0.5 else
+                       f"Está {_n(abs(f['desvio']), 1)} puntos {'arriba' if f['desvio'] > 0 else 'abajo'} del objetivo"
                        if f["accion"] != "mantener" else
                        f"Desvío de {'+' if f['desvio'] > 0 else ''}{_n(f['desvio'], 1)} puntos: dentro de la banda de ±{banda * 100:.0f}, no conviene pagar comisión")
         f.pop("dif_ars")
@@ -553,7 +562,9 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
             "objetivo": {"nombre": nombre, "ancla": ancla, "con_ipo": ipo_usado,
                          "pesos": {t: round(float(x), 4) for t, x in zip(tickers, w_obj)}, **met(w_obj)},
             "backtest_destino": bt.get(ancla) if objetivo == "recomendada" else
+            None if con_expectativas else
             bt.get("Markowitz clásico") if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe") else None,
+            "con_expectativas": con_expectativas,
             "actual": met(w_act), "backtest_ancla": bt.get(ancla), "backtest_ipo": bt.get(ipo) if ipo_usado else None,
             "backtest_1n": bt.get("Partes iguales (1/N)"), "porque": porque, "pasos": orden,
             "resumen": {"total_ars": round(total, 2), "ventas_ars": round(sum(f["monto_ars"] for f in ventas), 2),
