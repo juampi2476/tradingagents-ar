@@ -1,0 +1,280 @@
+"""Memoria persistente: usuarios, sesiones, análisis, estrategias seguidas y portafolios.
+
+- Si existe DATABASE_URL (Postgres, ej. Neon) la usa: los datos sobreviven aunque
+  el servidor gratis se duerma o se reinicie.
+- Si no, usa un archivo SQLite local (~/.tradingagents_ar.db), ideal para tu Mac.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hashlib
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import zlib
+
+URL = os.getenv("DATABASE_URL", "")
+ES_PG = URL.startswith("postgres")
+_LOCK = threading.Lock()
+_conn_sqlite = None
+
+ESQUEMA = [
+    """CREATE TABLE IF NOT EXISTS usuarios (
+        email TEXT PRIMARY KEY, creado TEXT, ultimo_login TEXT,
+        dia_mail INTEGER DEFAULT 0, hora_mail INTEGER DEFAULT 10, mail_semanal INTEGER DEFAULT 1,
+        perfil TEXT DEFAULT '{}')""",
+    """CREATE TABLE IF NOT EXISTS codigos (
+        email TEXT PRIMARY KEY, hash TEXT, expira TEXT, intentos INTEGER DEFAULT 0, enviado TEXT)""",
+    """CREATE TABLE IF NOT EXISTS sesiones (token TEXT PRIMARY KEY, email TEXT, expira TEXT)""",
+    """CREATE TABLE IF NOT EXISTS analisis (
+        id TEXT PRIMARY KEY, email TEXT, ticker TEXT, tipo TEXT, fecha TEXT, creado TEXT,
+        decision TEXT, exposicion REAL, stop REAL, objetivo REAL, horizonte INTEGER, confianza REAL,
+        precio REAL, precio_usd REAL, ccl REAL, resumen TEXT, plan TEXT, ia TEXT, semanal INTEGER DEFAULT 0,
+        datos TEXT)""",
+    """CREATE TABLE IF NOT EXISTS seguimientos (
+        email TEXT, ticker TEXT, tipo TEXT, estrategia TEXT DEFAULT '', activo INTEGER DEFAULT 1,
+        creado TEXT, ultimo_envio TEXT, PRIMARY KEY (email, ticker))""",
+    """CREATE TABLE IF NOT EXISTS portafolios (
+        email TEXT PRIMARY KEY, posiciones TEXT, efectivo TEXT, fuente TEXT, actualizado TEXT)""",
+    """CREATE TABLE IF NOT EXISTS tareas (nombre TEXT PRIMARY KEY, ultimo TEXT, estado TEXT)""",
+]
+
+
+# ------------------------------------------------------------------ conexión
+
+def _sqlite():
+    global _conn_sqlite
+    if _conn_sqlite is None:
+        ruta = os.getenv("SQLITE_PATH", os.path.expanduser("~/.tradingagents_ar.db"))
+        _conn_sqlite = sqlite3.connect(ruta, check_same_thread=False)
+        _conn_sqlite.row_factory = sqlite3.Row
+    return _conn_sqlite
+
+
+def _pg():
+    import psycopg
+    from psycopg.rows import dict_row
+    return psycopg.connect(URL, row_factory=dict_row, autocommit=True, connect_timeout=20)
+
+
+def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = False):
+    """SQL con '?' como marcador (se traduce a %s en Postgres)."""
+    if ES_PG:
+        sql = sql.replace("?", "%s")
+        with _pg() as c:
+            cur = c.execute(sql, params)
+            if uno:
+                r = cur.fetchone()
+                return dict(r) if r else None
+            if todos:
+                return [dict(r) for r in cur.fetchall()]
+            return None
+    with _LOCK:
+        c = _sqlite()
+        cur = c.execute(sql, params)
+        c.commit()
+        if uno:
+            r = cur.fetchone()
+            return dict(r) if r else None
+        if todos:
+            return [dict(r) for r in cur.fetchall()]
+        return None
+
+
+def iniciar():
+    for s in ESQUEMA:
+        ejecutar(s)
+
+
+def ahora() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _comprimir(obj) -> str:
+    return base64.b64encode(zlib.compress(json.dumps(obj, ensure_ascii=False, default=str).encode(), 6)).decode()
+
+
+def _descomprimir(txt):
+    if not txt:
+        return None
+    try:
+        return json.loads(zlib.decompress(base64.b64decode(txt)).decode())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _upsert(tabla, claves: dict, valores: dict):
+    cols = list(claves) + list(valores)
+    ph = ", ".join("?" for _ in cols)
+    upd = ", ".join(f"{k}=excluded.{k}" for k in valores) or f"{list(claves)[0]}=excluded.{list(claves)[0]}"
+    ejecutar(f"INSERT INTO {tabla} ({', '.join(cols)}) VALUES ({ph}) "
+             f"ON CONFLICT ({', '.join(claves)}) DO UPDATE SET {upd}",
+             tuple(claves.values()) + tuple(valores.values()))
+
+
+# ------------------------------------------------------------------ usuarios y login
+
+def _hash(codigo: str, email: str) -> str:
+    return hashlib.sha256(f"{email}:{codigo}:{os.getenv('SECRETO', 'ta-ar')}".encode()).hexdigest()
+
+
+def crear_codigo(email: str) -> str | None:
+    """Genera un código de 6 dígitos (válido 15 min). None si se pidió hace menos de 45 s."""
+    previo = ejecutar("SELECT enviado FROM codigos WHERE email=?", (email,), uno=True)
+    if previo and previo.get("enviado"):
+        try:
+            if (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(previo["enviado"])).total_seconds() < 45:
+                return None
+        except ValueError:
+            pass
+    codigo = f"{secrets.randbelow(1_000_000):06d}"
+    expira = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=15)).isoformat(timespec="seconds")
+    _upsert("codigos", {"email": email}, {"hash": _hash(codigo, email), "expira": expira, "intentos": 0,
+                                         "enviado": ahora()})
+    return codigo
+
+
+def verificar_codigo(email: str, codigo: str) -> str | None:
+    """Devuelve un token de sesión si el código es correcto."""
+    r = ejecutar("SELECT * FROM codigos WHERE email=?", (email,), uno=True)
+    if not r or r["intentos"] >= 5 or dt.datetime.fromisoformat(r["expira"]) < dt.datetime.now(dt.timezone.utc):
+        return None
+    if not secrets.compare_digest(r["hash"], _hash(codigo.strip(), email)):
+        ejecutar("UPDATE codigos SET intentos=intentos+1 WHERE email=?", (email,))
+        return None
+    ejecutar("DELETE FROM codigos WHERE email=?", (email,))
+    return crear_sesion(email)
+
+
+def crear_sesion(email: str) -> str:
+    token = secrets.token_urlsafe(32)
+    expira = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=60)).isoformat(timespec="seconds")
+    ejecutar("INSERT INTO sesiones (token, email, expira) VALUES (?, ?, ?)", (token, email, expira))
+    if not ejecutar("SELECT email FROM usuarios WHERE email=?", (email,), uno=True):
+        ejecutar("INSERT INTO usuarios (email, creado, ultimo_login) VALUES (?, ?, ?)", (email, ahora(), ahora()))
+    else:
+        ejecutar("UPDATE usuarios SET ultimo_login=? WHERE email=?", (ahora(), email))
+    return token
+
+
+def email_de_sesion(token: str | None) -> str | None:
+    if not token:
+        return None
+    r = ejecutar("SELECT email, expira FROM sesiones WHERE token=?", (token,), uno=True)
+    if not r or dt.datetime.fromisoformat(r["expira"]) < dt.datetime.now(dt.timezone.utc):
+        return None
+    return r["email"]
+
+
+def cerrar_sesion(token: str):
+    ejecutar("DELETE FROM sesiones WHERE token=?", (token,))
+
+
+def usuario(email: str) -> dict:
+    return ejecutar("SELECT email, creado, dia_mail, hora_mail, mail_semanal FROM usuarios WHERE email=?",
+                    (email,), uno=True) or {}
+
+
+def actualizar_usuario(email: str, **campos):
+    permitidos = {k: v for k, v in campos.items() if k in ("dia_mail", "hora_mail", "mail_semanal")}
+    for k, v in permitidos.items():
+        ejecutar(f"UPDATE usuarios SET {k}=? WHERE email=?", (v, email))
+
+
+# ------------------------------------------------------------------ análisis (memoria)
+
+def guardar_analisis(id_: str, email: str | None, res: dict, semanal: bool = False):
+    d = res.get("decision", {})
+    p = res.get("paquete") or {}
+    r = p.get("resumen") or {}
+    a = p.get("arbitraje") or {}
+    ejecutar("""INSERT INTO analisis (id, email, ticker, tipo, fecha, creado, decision, exposicion, stop, objetivo,
+                horizonte, confianza, precio, precio_usd, ccl, resumen, plan, ia, semanal, datos)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+             (id_, email, res.get("ticker"), res.get("tipo"), res.get("fecha"), ahora(), d.get("decision"),
+              d.get("exposicion"), d.get("stop_loss_pct"), d.get("take_profit_pct"), d.get("horizonte_dias"),
+              d.get("confianza"), r.get("ultimo"), a.get("precio_usd"), a.get("ccl_mercado"), d.get("resumen"),
+              (res.get("plan") or "")[:4000], res.get("ia"), 1 if semanal else 0, _comprimir(res)))
+
+
+def leer_analisis(id_: str) -> dict | None:
+    r = ejecutar("SELECT datos FROM analisis WHERE id=?", (id_,), uno=True)
+    return _descomprimir(r["datos"]) if r else None
+
+
+def historial(email: str, ticker: str | None = None, limite: int = 50) -> list:
+    sql = ("SELECT id, ticker, tipo, fecha, creado, decision, exposicion, stop, objetivo, horizonte, confianza, "
+           "precio, precio_usd, ccl, resumen, ia, semanal FROM analisis WHERE email=?")
+    params = [email]
+    if ticker:
+        sql += " AND ticker=?"
+        params.append(ticker)
+    sql += " ORDER BY creado DESC LIMIT ?"
+    params.append(limite)
+    return ejecutar(sql, tuple(params), todos=True)
+
+
+def ultimo_analisis(email: str, ticker: str) -> dict | None:
+    h = historial(email, ticker, 1)
+    return h[0] if h else None
+
+
+# ------------------------------------------------------------------ estrategias seguidas
+
+def seguir(email: str, ticker: str, tipo: str, estrategia: str = ""):
+    previo = ejecutar("SELECT estrategia FROM seguimientos WHERE email=? AND ticker=?", (email, ticker), uno=True)
+    _upsert("seguimientos", {"email": email, "ticker": ticker},
+            {"tipo": tipo, "estrategia": estrategia or (previo or {}).get("estrategia", ""), "activo": 1,
+             "creado": ahora()})
+
+
+def dejar_de_seguir(email: str, ticker: str):
+    ejecutar("UPDATE seguimientos SET activo=0 WHERE email=? AND ticker=?", (email, ticker))
+
+
+def guardar_estrategia(email: str, ticker: str, estrategia: str):
+    ejecutar("UPDATE seguimientos SET estrategia=? WHERE email=? AND ticker=?", (estrategia[:2000], email, ticker))
+
+
+def seguimientos(email: str, solo_activos: bool = True) -> list:
+    sql = "SELECT * FROM seguimientos WHERE email=?" + (" AND activo=1" if solo_activos else "") + " ORDER BY ticker"
+    return ejecutar(sql, (email,), todos=True)
+
+
+def marcar_envio(email: str, ticker: str):
+    ejecutar("UPDATE seguimientos SET ultimo_envio=? WHERE email=? AND ticker=?", (ahora(), email, ticker))
+
+
+def usuarios_con_seguimientos() -> list:
+    return ejecutar("""SELECT u.email, u.dia_mail, u.hora_mail, u.mail_semanal FROM usuarios u
+                       WHERE u.mail_semanal=1 AND EXISTS (SELECT 1 FROM seguimientos s
+                       WHERE s.email=u.email AND s.activo=1)""", todos=True)
+
+
+# ------------------------------------------------------------------ portafolio
+
+def guardar_portafolio(email: str, posiciones: list, efectivo: dict, fuente: str):
+    _upsert("portafolios", {"email": email},
+            {"posiciones": json.dumps(posiciones), "efectivo": json.dumps(efectivo), "fuente": fuente,
+             "actualizado": ahora()})
+
+
+def leer_portafolio(email: str) -> dict | None:
+    r = ejecutar("SELECT * FROM portafolios WHERE email=?", (email,), uno=True)
+    if not r:
+        return None
+    return {"posiciones": json.loads(r["posiciones"] or "[]"), "efectivo": json.loads(r["efectivo"] or "{}"),
+            "fuente": r["fuente"], "actualizado": r["actualizado"]}
+
+
+# ------------------------------------------------------------------ tareas programadas
+
+def marcar_tarea(nombre: str, estado: str):
+    _upsert("tareas", {"nombre": nombre}, {"ultimo": ahora(), "estado": estado})
+
+
+def leer_tarea(nombre: str) -> dict | None:
+    return ejecutar("SELECT * FROM tareas WHERE nombre=?", (nombre,), uno=True)
