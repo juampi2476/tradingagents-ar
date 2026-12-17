@@ -36,6 +36,7 @@ from pydantic import BaseModel
 from tradingagents_ar import CONFIG
 from tradingagents_ar.agentes.grafo import TradingAgentsAR
 from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver
+from tradingagents_ar import quant as quant_mod, quant_envio
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
 from tradingagents_ar import db, seguimiento
@@ -984,6 +985,99 @@ def mercado_hoy():
 
 
 # ================================================================== TAREA SEMANAL (la llama GitHub Actions)
+
+# ================================================================== analista quant
+
+class PedidoQuantConfig(BaseModel):
+    respuestas: Optional[dict] = None   # cuestionario de riesgo (5 preguntas, 1 a 4 puntos)
+    perfil: Optional[str] = None        # o el perfil elegido a mano
+    frecuencia: Optional[str] = "mensual"
+    universo: Optional[str] = "con_cripto"
+    canal: Optional[str] = "mail"
+    tel: Optional[str] = None
+    clave_wa: Optional[str] = None
+    banda: Optional[float] = 3.0
+    activo: Optional[bool] = True
+
+
+def _quant_publico(cfg: dict | None) -> dict | None:
+    if not cfg:
+        return None
+    c = {k: v for k, v in cfg.items() if k != "clave_wa"}
+    c["tiene_clave_wa"] = bool(cfg.get("clave_wa"))
+    c["perfil_info"] = quant_mod.PERFILES.get(cfg.get("perfil", ""), {})
+    return c
+
+
+@app.get("/api/quant/config")
+def quant_config(request: Request):
+    e = _requiere_sesion(request)
+    return {"config": _quant_publico(db.leer_quant_config(e)), "perfiles": quant_mod.PERFILES,
+            "estrategias": quant_mod.ESTRATEGIAS}
+
+
+@app.post("/api/quant/config")
+def quant_config_guardar(p: PedidoQuantConfig, request: Request):
+    e = _requiere_sesion(request)
+    previo = db.leer_quant_config(e) or {}
+    if p.respuestas:
+        perfil, puntos = quant_mod.perfil_de_respuestas(p.respuestas)
+    elif p.perfil in quant_mod.PERFILES:
+        perfil, puntos = p.perfil, previo.get("puntos")
+    elif previo.get("perfil"):
+        perfil, puntos = previo["perfil"], previo.get("puntos")
+    else:
+        raise HTTPException(400, "Respondé el cuestionario de riesgo.")
+    tel = re.sub(r"[^0-9+]", "", p.tel or previo.get("tel") or "")
+    cfg = {"perfil": perfil, "puntos": puntos, "respuestas": p.respuestas or previo.get("respuestas"),
+           "frecuencia": p.frecuencia if p.frecuencia in quant_envio.FRECUENCIAS else "mensual",
+           "universo": p.universo if p.universo in ("con_cripto", "sin_cripto", "propios") else "con_cripto",
+           "canal": p.canal if p.canal in ("mail", "whatsapp", "ambos") else "mail",
+           "tel": tel, "clave_wa": (p.clave_wa or "").strip() or previo.get("clave_wa", ""),
+           "banda": max(1.0, min(10.0, p.banda or 3.0)), "activo": bool(p.activo)}
+    db.guardar_quant_config(e, cfg)
+    _QUANT_CACHE.clear()
+    return {"ok": True, "config": _quant_publico(db.leer_quant_config(e))}
+
+
+_QUANT_CACHE: dict = {}
+
+
+@app.post("/api/quant/analizar")
+def quant_analizar(request: Request):
+    e = _requiere_sesion(request)
+    cfg = db.leer_quant_config(e)
+    if not cfg:
+        raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
+    pf = db.leer_portafolio(e)
+    clave = (e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"), (pf or {}).get("actualizado"))
+    if clave not in _QUANT_CACHE:
+        res = quant_envio.generar(e, cfg, _hoy(), guardar=False)
+        if res.get("error"):
+            raise HTTPException(400, res["error"])
+        res["historial"] = [{"fecha": h["fecha"], "exposicion": h.get("exposicion"), "perfil": h.get("perfil")}
+                            for h in db.quant_historial(e, 12)]
+        _QUANT_CACHE.clear()
+        _QUANT_CACHE[clave] = json.loads(json.dumps(res, default=float))
+    return JSONResponse(_QUANT_CACHE[clave])
+
+
+@app.post("/api/quant/enviar")
+def quant_enviar(request: Request):
+    """Manda ahora mismo la recomendación (y la registra para el seguimiento en papel)."""
+    e = _requiere_sesion(request)
+    cfg = db.leer_quant_config(e)
+    if not cfg:
+        raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
+    res = quant_envio.generar(e, cfg, _hoy(), guardar=True)
+    if res.get("error"):
+        raise HTTPException(400, res["error"])
+    url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
+    det = quant_envio.enviar(e, cfg, res, url)
+    db.marcar_quant_envio(e)
+    _QUANT_CACHE.clear()
+    return {"detalle": det}
+
 
 @app.post("/api/tareas/semanal")
 def tarea_semanal(request: Request, token: str = ""):
