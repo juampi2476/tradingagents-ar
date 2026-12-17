@@ -207,7 +207,7 @@ def calcular(valuacion_cartera: dict, hasta: str, tasa_libre: float = 0.04, vist
             f["esperado"] = round(float(mu[i]) * 100, 1)
             f["riesgo"] = round(float(np.sqrt(cov[i, i])) * 100, 1)
             f["explicacion"] = _explicar(f)
-    return {"tickers": tickers, "mu": [float(x) for x in mu], "cov": cov.tolist(), "fichas": fichas,
+    return {"_series": series, "tickers": tickers, "mu": [float(x) for x in mu], "cov": cov.tolist(), "fichas": fichas,
             "pesos_actuales": {t: round(float(x), 4) for t, x in zip(tickers, w)},
             # todo lo necesario para que una librería externa rehaga el cálculo
             "bl": {"w": [float(x) for x in w], "delta": float(delta), "tau": TAU, "tasa": tasa_libre,
