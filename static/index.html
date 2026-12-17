@@ -462,6 +462,25 @@ textarea:focus{border-color:var(--ind)}
           </div>
         </div>
       </div>
+      <div class="card oculto" id="ver" style="margin-bottom:14px;border-color:rgba(34,197,94,.35)">
+        <div class="ctit"><h4>✅ Verificación con una librería independiente</h4><span class="sub" id="verInfo"></span></div>
+        <div id="verCargando" class="sub"><span class="spin"></span> Recalculando tus carteras con PyPortfolioOpt…</div>
+        <div id="verRes" class="oculto">
+          <div class="avance" id="verResumen" style="margin-top:0"></div>
+          <div class="subtabs" id="verSel" style="margin-top:12px"></div>
+          <div class="g2" style="margin-bottom:0">
+            <div><div style="height:300px"><canvas id="chVer"></canvas></div></div>
+            <div class="scroll"><table class="tbl" id="verPesos"></table></div>
+          </div>
+          <div class="scroll" style="margin-top:14px"><table class="tbl" id="verTabla"></table></div>
+          <div class="nota" style="line-height:1.6">PyPortfolioOpt es una librería abierta y muy usada para optimizar carteras, con sus propios tests. Resuelve Markowitz con otro motor matemático (cvxpy) distinto al nuestro (scipy). Se le pasan exactamente los mismos datos y el mismo tope por activo. Si los dos llegan a la misma cartera, el cálculo está bien. La limpieza de covarianza, NCO e IPO no existen en la librería: para esos se verifica la parte de optimización.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button class="btn2" onclick="bajarExcel()" id="xlsBtn">📥 Bajar todos los datos en Excel</button>
+          </div>
+          <div class="nota">El Excel trae los retornos diarios, las medias, la matriz de covarianza, los pesos de cada método, el backtest y esta verificación, para que puedas rehacer las cuentas vos (por ejemplo con COVARIANCE.S × 252).</div>
+        </div>
+        <div class="err" id="verErr"></div>
+      </div>
       <div class="card oculto" id="oRob" style="margin-bottom:14px">
         <div class="ctit"><h4>🧪 ¿Qué método le hubiera ido mejor a tu cartera?</h4><span class="sub" id="bInfo"></span></div>
         <div id="bCargando" class="sub"><span class="spin"></span> Simulando cada método mes a mes con datos que en ese momento existían…</div>
@@ -500,20 +519,6 @@ textarea:focus{border-color:var(--ind)}
           <div class="nota">Es una sugerencia calculada con datos históricos, no asesoramiento financiero. Los precios pueden cambiar entre que lo ves y operás.</div>
         </div>
         <div class="err" id="plErr"></div>
-      </div>
-      <div class="card oculto" id="ver" style="margin-bottom:14px">
-        <div class="ctit"><h4>✅ Verificación con una librería independiente</h4><span class="sub" id="verInfo"></span></div>
-        <div id="verCargando" class="sub"><span class="spin"></span> Recalculando tus carteras con PyPortfolioOpt…</div>
-        <div id="verRes" class="oculto">
-          <div class="avance" id="verResumen" style="margin-top:0"></div>
-          <div class="scroll" style="margin-top:12px"><table class="tbl" id="verTabla"></table></div>
-          <div class="nota" style="line-height:1.6">PyPortfolioOpt es una librería abierta y muy usada para optimizar carteras, con sus propios tests. Resuelve Markowitz con otro motor matemático (cvxpy) distinto al nuestro (scipy). Se le pasan exactamente los mismos datos y el mismo tope por activo. Si los dos llegan a la misma cartera, el cálculo está bien. La limpieza de covarianza, NCO e IPO no existen en la librería: para esos se verifica la parte de optimización.</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button class="btn2" onclick="bajarExcel()" id="xlsBtn">📥 Bajar todos los datos en Excel</button>
-          </div>
-          <div class="nota">El Excel trae los retornos diarios, las medias, la matriz de covarianza, los pesos de cada método, el backtest y esta verificación, para que puedas rehacer las cuentas vos (por ejemplo con COVARIANCE.S × 252).</div>
-        </div>
-        <div class="err" id="verErr"></div>
       </div>
       <div class="g2 oculto" id="oExtra">
         <div class="card scroll"><div class="ctit"><h4 id="oRebTit">⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
@@ -1104,7 +1109,7 @@ async function pfOptimizar(){
     const j = await api("portafolio/optimizar", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
     OPT = j.optimizacion;
     if(OPT.error){ $("#oErr").textContent = OPT.error; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); return; }
-    $("#oRes").classList.remove("oculto"); $("#oExtra").classList.remove("oculto"); pintarOptim(); pfRobustez();
+    $("#oRes").classList.remove("oculto"); $("#oExtra").classList.remove("oculto"); pintarOptim(); pfRobustez(); pfVerificar();
   } catch(e){ $("#oErr").textContent = e.message; }
   finally { $("#oBtn").disabled = false; $("#oBtn").textContent = "Calcular"; }
 }
@@ -1219,7 +1224,7 @@ async function pfRobustez(){
     ROB = await api("portafolio/robustez", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
     $("#bCargando").classList.add("oculto");
     if(ROB.error || ROB.backtest?.error){ $("#bErr").textContent = ROB.error || ROB.backtest.error; return; }
-    pintarRobustez(); pfPlan(); pfVerificar();
+    pintarRobustez(); pfPlan();
   } catch(e){ $("#bCargando").classList.add("oculto"); $("#bErr").textContent = e.message; }
 }
 function pintarRobustez(){
@@ -1304,11 +1309,15 @@ async function pfVerificar(){
     $("#verResumen").innerHTML = V.todo_ok
       ? `✅ <b>Todo coincide.</b> Las medias, la covarianza y las ${V.filas.length} carteras dan lo mismo con PyPortfolioOpt (tolerancia ${nf(V.tolerancias.peso_pp,0)} punto de peso).`
       : `⚠️ <b>${malos} cálculo${malos > 1 ? "s" : ""} no coincide${malos > 1 ? "n" : ""}</b> con la librería. Revisá el detalle abajo antes de usar esas carteras.`;
+    VER = V; verCartera(V.filas[0].nombre);
+    $("#verSel").innerHTML = V.filas.map(f => `<button data-c="${esc(f.nombre)}">${f.ok ? "✅" : "⚠️"} ${esc(f.nombre)}</button>`).join("");
+    document.querySelectorAll("#verSel button").forEach(b => b.onclick = () => verCartera(b.dataset.c));
+    verCartera(V.filas[0].nombre);
     $("#verTabla").innerHTML = `<tr><th>Cálculo</th><th>Resultado</th><th>Diferencia máx.</th><th>Objetivo</th><th></th></tr>` +
       `<tr><td class="t">Medias y covarianzas</td><td>${V.insumos.ok ? "✅ igual" : "⚠️ distinto"}</td><td>${nf(Math.max(V.insumos.dif_media_max, V.insumos.dif_cov_max), 6)} pp</td><td class="sub" style="font-family:inherit">mismos insumos que la librería</td><td></td></tr>` +
       V.filas.map((f,i) => `<tr><td class="t">${esc(f.nombre)}<div class="sub" style="font-weight:400;font-size:11px">${esc(f.detalle)}</div></td>
         <td>${f.ok ? "✅ coincide" : "⚠️ distinto"}</td><td>${nf(f.dif_max_pp,2)} pp</td><td class="sub" style="font-family:inherit">${esc(f.objetivo || "pesos")}</td>
-        <td><button class="mini" onclick="document.getElementById('vd${i}').classList.toggle('oculto')">ver pesos</button></td></tr>
+        <td><button class="mini" onclick="verCartera('${esc(f.nombre)}');document.getElementById('ver').scrollIntoView({behavior:'smooth'})">ver</button></td></tr>
         <tr id="vd${i}" class="oculto"><td colspan="5"><table class="tbl" style="font-size:12px"><tr><th>Activo</th><th>Nuestro</th><th>PyPortfolioOpt</th><th>Diferencia</th></tr>${f.pesos.map(p =>
           `<tr><td class="t">${esc(p.ticker)}</td><td>${nf(p.nuestro,2)}%</td><td>${nf(p.libreria,2)}%</td><td>${nf(p.nuestro - p.libreria,2)} pp</td></tr>`).join("")}</table></td></tr>`).join("");
   } catch(e){ $("#verCargando").classList.add("oculto"); $("#verErr").textContent = e.message; }
@@ -1322,6 +1331,21 @@ async function bajarExcel(){
     a.href = u; a.download = `portafolio_${new Date().toISOString().slice(0,10)}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
   } catch(e){ toast(e.message); }
   finally { b.disabled = false; b.textContent = "📥 Bajar todos los datos en Excel"; }
+}
+
+let VER = null;
+function verCartera(nombre){
+  const f = VER.filas.find(x => x.nombre === nombre); if(!f) return;
+  document.querySelectorAll("#verSel button").forEach(b => b.classList.toggle("on", b.dataset.c === nombre));
+  mk("chVer", {type:"bar", data:{labels: f.pesos.map(p => p.ticker), datasets:[
+      {label:"Nuestro cálculo", data: f.pesos.map(p => p.nuestro), backgroundColor: C.ind, borderRadius:5},
+      {label:"PyPortfolioOpt", data: f.pesos.map(p => p.libreria), backgroundColor: C.verde, borderRadius:5}]},
+    options:{maintainAspectRatio:false, plugins:{title:{display:true, text:`${nombre}: pesos lado a lado`, color:C.txt}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.raw,2)}%`}}},
+      scales:{x:{grid:{display:false}}, y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
+  $("#verPesos").innerHTML = `<tr><th>Activo</th><th>Nuestro</th><th>PyPortfolioOpt</th><th>Diferencia</th><th></th></tr>` + f.pesos.map(p => { const d = p.nuestro - p.libreria;
+    return `<tr><td class="t">${esc(p.ticker)}</td><td>${nf(p.nuestro,2)}%</td><td>${nf(p.libreria,2)}%</td><td>${nf(d,2)} pp</td><td>${Math.abs(d) <= VER.tolerancias.peso_pp ? "✅" : "⚠️"}</td></tr>`; }).join("") +
+    `<tr><td class="t">Total</td><td>${nf(f.pesos.reduce((a,p) => a + p.nuestro, 0),2)}%</td><td>${nf(f.pesos.reduce((a,p) => a + p.libreria, 0),2)}%</td><td></td><td></td></tr>` +
+    `<tr><td colspan="5" class="sub" style="font-family:inherit">${esc(f.detalle)}${f.objetivo ? " · " + esc(f.objetivo) : ""}</td></tr>`;
 }
 </script>
 </body>
