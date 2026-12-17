@@ -135,7 +135,7 @@ def _autorizar(request: Request, codigo: Optional[str]):
         if (codigo or "") != APP_CLAVE:
             raise HTTPException(401, "Código de acceso incorrecto.")
     elif (request.client.host if request.client else "") not in ("127.0.0.1", "::1", "localhost"):
-        raise HTTPException(403, "Para configurar las IA desde la página, el servidor necesita APP_CLAVE.")
+        raise HTTPException(403, "En la página publicada las IA no se configuran desde acá: cargalas en ⚙️ IA de tu Mac y corré publicar.py.")
 
 
 def _leer_archivo() -> dict:
