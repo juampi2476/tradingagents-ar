@@ -122,7 +122,8 @@ def _macro(hasta: str) -> dict:
         out["series"]["riesgo_pais"] = {"fechas": _fechas(ss.index), "valores": _lista(ss)}
     inf = macro.inflacion_mensual()
     if inf is not None and not inf.empty:
-        vis = inf[inf.index <= t - pd.Timedelta(days=45)].tail(12)
+        # el INDEC publica el dato de un mes a mediados del mes siguiente (el índice está al fin de mes)
+        vis = inf[inf.index <= t - pd.Timedelta(days=16)].tail(12)
         out["inflacion"] = [{"mes": i.strftime("%m/%Y"), "valor": _lim(v)} for i, v in vis.items()]
     return out
 
