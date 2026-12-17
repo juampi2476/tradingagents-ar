@@ -241,39 +241,44 @@ def christoffersen(hits: np.ndarray) -> dict:
     return {"lr": round(float(lr), 3), "p_valor": round(float(1 - stats.chi2.cdf(lr, 1)), 3)}
 
 
+_NU_GRID = np.concatenate([np.arange(2.5, 10, 0.25), np.arange(10, 62, 2)])
+
+
+def nu_univariado(x: np.ndarray) -> float:
+    """Grados de libertad de una t (con la misma varianza que la muestra) por máxima verosimilitud
+    en una grilla: es lo mismo que stats.t.fit con media y varianza fijas, pero cien veces más rápido."""
+    z = (x - x.mean()) / x.std(ddof=1)
+    nu = _NU_GRID[:, None]
+    esc = np.sqrt((nu - 2) / nu)
+    ll = (stats.t.logpdf(z[None, :] / esc, nu) - np.log(esc)).sum(axis=1)
+    return float(_NU_GRID[int(np.argmax(ll))])
+
+
 def validar_var(Rc: pd.DataFrame, w: np.ndarray, ventana: int = 104, betas=(0.95, 0.99)) -> dict:
     """Walk-forward: cada semana estima el VaR semanal con los 2 años anteriores (histórico,
     normal y t) y cuenta cuántas veces la pérdida real lo superó."""
-    X = Rc.values
-    rp = X @ w
+    rp = Rc.values @ w
     T = len(rp)
     if T < ventana + 52:
         return {"error": "Hace falta más historia para validar el VaR."}
-    out = {}
-    nu = None
-    for modelo in ("histórico", "normal", "t"):
-        res = {}
-        for beta in betas:
-            hits = []
-            for t in range(ventana, T):
-                hist = rp[t - ventana:t]
-                if modelo == "histórico":
-                    var = -np.quantile(hist, 1 - beta)
-                else:
-                    lg = np.log1p(hist)
-                    mu_, sd = lg.mean(), lg.std(ddof=1)
-                    if modelo == "normal":
-                        var = -np.expm1(mu_ + sd * stats.norm.ppf(1 - beta))
-                    else:
-                        if nu is None or (t - ventana) % 26 == 0:
-                            nu = max(2.5, float(stats.t.fit(lg, floc=lg.mean())[0]))
-                        var = -np.expm1(mu_ + sd * np.sqrt((nu - 2) / nu) * stats.t.ppf(1 - beta, nu))
-                hits.append(-rp[t] > var)
-            hits = np.array(hits)
+    ts = range(ventana, T)
+    vent = np.lib.stride_tricks.sliding_window_view(rp, ventana)[: T - ventana]  # ventana anterior a cada t
+    lg = np.log1p(vent)
+    mu_, sd = lg.mean(1), lg.std(1, ddof=1)
+    nus = np.empty(len(vent))
+    for j in range(0, len(vent), 26):  # la t se re-estima cada medio año
+        nus[j:j + 26] = nu_univariado(lg[j])
+    real = -rp[ventana:]
+    out = {"histórico": {}, "normal": {}, "t": {}}
+    for beta in betas:
+        vars_ = {"histórico": -np.quantile(vent, 1 - beta, axis=1),
+                 "normal": -np.expm1(mu_ + sd * stats.norm.ppf(1 - beta)),
+                 "t": -np.expm1(mu_ + sd * np.sqrt((nus - 2) / nus) * stats.t.ppf(1 - beta, nus))}
+        for modelo, var in vars_.items():
+            hits = real > var
             x, n = int(hits.sum()), len(hits)
             k1, c1 = kupiec(x, n, 1 - beta), christoffersen(hits)
-            res[str(beta)] = {"excepciones": x, "esperadas": round(n * (1 - beta), 1), "semanas": n,
-                              "kupiec": k1, "christoffersen": c1,
-                              "aprobado": bool(k1.get("p_valor", 0) > 0.05 and c1.get("p_valor", 0) > 0.05)}
-        out[modelo] = res
+            out[modelo][str(beta)] = {"excepciones": x, "esperadas": round(n * (1 - beta), 1), "semanas": n,
+                                      "kupiec": k1, "christoffersen": c1,
+                                      "aprobado": bool(k1.get("p_valor", 0) > 0.05 and c1.get("p_valor", 0) > 0.05)}
     return out
