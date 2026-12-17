@@ -603,6 +603,42 @@ def portafolio_plan(p: PedidoPlan, request: Request):
     return JSONResponse(json.loads(json.dumps(pl, default=float)))
 
 
+@app.post("/api/portafolio/verificacion")
+def portafolio_verificacion(p: PedidoOptim, request: Request):
+    """Recalcula las carteras con PyPortfolioOpt y compara."""
+    from tradingagents_ar import verificacion
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    R = cartera.retornos_optimizacion(v, _hoy())
+    if R.shape[1] < 2:
+        raise HTTPException(400, "Hacen falta al menos 2 acciones o CEDEARs con historia.")
+    res = verificacion.verificar(R, (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100)
+    return JSONResponse(json.loads(json.dumps(res, default=float)))
+
+
+@app.get("/api/portafolio/excel")
+def portafolio_excel(request: Request, tasa_libre: float = 4.0, peso_max: float = 40.0):
+    """Excel con retornos, covarianzas, pesos, backtest y verificación para rehacer las cuentas."""
+    from tradingagents_ar import verificacion
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    R = cartera.retornos_optimizacion(v, _hoy())
+    o = cartera.optimizar(v, _hoy(), tasa_libre=tasa_libre / 100, peso_max=peso_max / 100)
+    if o.get("error"):
+        raise HTTPException(400, o["error"])
+    rob = json.loads(portafolio_robustez(PedidoOptim(tasa_libre=tasa_libre, peso_max=peso_max), request).body)
+    ver = verificacion.verificar(R, tasa_libre / 100, peso_max / 100)
+    datos = verificacion.excel(R, o, rob, ver)
+    return Response(datos, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="portafolio_{_hoy()}.xlsx"'})
+
+
 # ================================================================== MERCADO EN VIVO (franja de la portada)
 
 _MERCADO = {"t": 0, "datos": None}
