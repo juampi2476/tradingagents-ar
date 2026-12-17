@@ -369,8 +369,8 @@ function escalas(extra={}){ return {x:{grid:{display:false}, ticks:{maxTicksLimi
 // ---------- inicio
 async function init(){
   ["ticker","email"].forEach(k => { const v = store.get("ta_"+k); if(v && k==="email") $("#"+k).value = v; });
+  CFG = await esperarServidor();
   try {
-    CFG = await (await fetch("api/config")).json();
     $("#modoPill").textContent = CFG.mock ? "modo prueba (sin IA)" : "en línea";
     if(CFG.mock) $("#modoPill").classList.add("warn");
     if(CFG.requiere_clave){ $("#claveBox").classList.remove("oculto"); const c = store.get("ta_clave"); if(c) $("#clave").value = c; }
@@ -386,6 +386,25 @@ async function init(){
   const q = new URLSearchParams(location.search);
   if(q.get("r")) cargarReporte(q.get("r"));
   else if(q.get("demo")) { const r = await fetch("static/demo.json"); if(r.ok) mostrar(await r.json()); }
+}
+
+// El servidor gratis se duerme tras 15 min sin uso: esperamos a que despierte (~1 min)
+async function esperarServidor(){
+  const t0 = Date.now(); let intento = 0;
+  while(true){
+    try {
+      const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 15000);
+      const r = await fetch("api/config", {cache:"no-store", signal: ctrl.signal}); clearTimeout(to);
+      const j = await r.json();
+      if(j && j.sugerencias){ $("#btn").disabled = false; $("#btn").textContent = "Analizar"; $("#err").textContent = ""; return j; }
+    } catch(e){}
+    intento++;
+    const seg = Math.round((Date.now() - t0) / 1000);
+    $("#modoPill").textContent = "despertando el servidor…"; $("#modoPill").classList.add("warn");
+    $("#btn").disabled = true; $("#btn").innerHTML = `<span class="spin"></span>Despertando el servidor… ${seg}s`;
+    $("#err").textContent = seg > 150 ? "El servidor tarda más de lo normal. Si sigue así, recargá la página." : "El servidor gratis se duerme cuando nadie lo usa. Tarda alrededor de un minuto en despertar.";
+    await new Promise(r => setTimeout(r, Math.min(5000, 1500 + intento * 500)));
+  }
 }
 
 function armarSelector(){
@@ -469,8 +488,12 @@ async function enviar(ev){
   $("#err").textContent = ""; $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…';
   store.set("ta_email", body.email); if(body.clave) store.set("ta_clave", body.clave);
   try {
-    const r = await fetch("api/analizar", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)});
-    const j = await r.json(); if(!r.ok) throw new Error(j.detail || "Error");
+    let r, j;
+    for(let k = 0; k < 2; k++){
+      try { r = await fetch("api/analizar", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)}); j = await r.json(); break; }
+      catch(e){ if(k) throw new Error("No hay conexión con el servidor. Probá de nuevo en un minuto."); CFG = await esperarServidor(); $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…'; }
+    }
+    if(!r.ok) throw new Error(j.detail || "Error");
     ID = j.id; nPasos = 0; arrancarProgreso(j.ticker, body.email);
   } catch(e){ $("#err").textContent = e.message; }
   finally { $("#btn").disabled = false; $("#btn").textContent = "Analizar"; }
