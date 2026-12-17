@@ -491,3 +491,225 @@ def veredicto(Rc: pd.DataFrame, destinos: dict, monto: float, aporte_mensual: fl
             "historia": {"mediana": round(float(np.median(todos_h)), 0), "cagr": round(float(np.median(cagr_h)) * 100, 1),
                          "prob_ganar": round(float((todos_h > invertido).mean()) * 100, 0)}}
     return out
+
+
+# ------------------------------------------------------------------ cartera óptima por simulación
+
+def _escenarios_modelos(Rc: pd.DataFrame, mu_exp: np.ndarray, n: int, años: int, semilla: int) -> list:
+    """Futuros semanales de los activos con los 3 modelos (supuesto: lo que sabe el programa)."""
+    X0 = np.clip(Rc.values.astype(np.float64), -0.95, None)
+    T, k = X0.shape
+    X = np.clip(X0 - X0.mean(0) + np.asarray(mu_exp) / SEM, -0.95, None)
+    H = años * SEM
+    out = []
+    for i, modelo in enumerate(("bootstrap", "normal", "t")):
+        rng = np.random.default_rng(semilla + i)
+        nu = R.ajustar_t(np.log1p(X)) if modelo == "t" else None
+        XS = np.empty((n, H, k), dtype=np.float32)
+        i0 = 0
+        for lote in R.generar(modelo, X, n, H, rng, nu=nu, lote=250):
+            XS[i0:i0 + len(lote)] = lote
+            i0 += len(lote)
+        if modelo != "bootstrap":
+            XS += (X.mean(0) - XS.reshape(-1, k).mean(0)).astype(np.float32)
+        np.clip(XS, -0.95, None, out=XS)
+        out.append((modelo, XS))
+    return out
+
+
+def _crecimiento(XS: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """Cuántas veces se multiplica la plata en cada futuro (cartera rebalanceada, sin aportes)."""
+    rp = (XS @ w.astype(np.float32)).astype(np.float64)
+    return np.exp(np.log1p(np.clip(rp, -0.99, None)).sum(axis=1))
+
+
+def _pulir(x0: np.ndarray, entr: list, prueba: list, lo, hi, limite: float, beta: float, pasos: int = 14) -> np.ndarray:
+    """Pulido con la cuenta EXACTA (sin aproximar el logaritmo): programación lineal sucesiva.
+    En cada paso se linealiza el crecimiento de cada futuro alrededor de los pesos actuales y se
+    resuelve el programa lineal de Rockafellar-Uryasev (máximo crecimiento con CVaR ≤ límite en cada
+    modelo) dentro de una región de confianza; se acepta el paso solo si con la cuenta exacta mejora
+    y sigue cumpliendo el límite en los futuros de entrenamiento y en los de prueba."""
+    from scipy.optimize import linprog
+    k = len(x0)
+    sets = [XS for _, XS in entr]
+
+    def evalua(w, ss):
+        lg, cv = [], []
+        for XS in ss:
+            g = _crecimiento(XS, w)
+            lg.append(np.mean(np.log(g)))
+            cv.append(R.var_cvar(1 - g, beta)[1])
+        return float(np.mean(lg)), float(max(cv))
+
+    sets = sets + [XS for _, XS in prueba]  # el pulido usa los 6 juegos de futuros
+    x = x0.copy()
+    f0, c0 = evalua(x, sets)
+    delta = 0.10
+    for _ in range(pasos):
+        # gradientes exactos de log G y de G en cada futuro
+        Gs, Ds, n_tot = [], [], 0
+        for XS in sets:
+            rp = (XS @ x.astype(np.float32)).astype(np.float64)
+            inv = 1 / (1 + np.clip(rp, -0.99, None))
+            dlog = np.einsum("nh,nhk->nk", inv, XS.astype(np.float64))  # d log G / dw
+            g = np.exp(np.log1p(np.clip(rp, -0.99, None)).sum(axis=1))
+            Gs.append(g)
+            Ds.append(dlog)
+        n = len(Gs[0])
+        m = len(sets)
+        # variables: d (k), y por modelo: alfa_m, u_m (n)
+        nv = k + m * (1 + n)
+        c = np.zeros(nv)
+        c[:k] = -np.mean([D.mean(0) for D in Ds], axis=0)   # maximizar crecimiento log linealizado
+        A, b = [], []
+        for j, (g, D) in enumerate(zip(Gs, Ds)):
+            base = k + j * (1 + n)
+            # pérdida_s ≈ 1 - g_s - g_s·(D_s d)  ;  u_s >= pérdida_s - alfa
+            Aj = np.zeros((n, nv))
+            Aj[:, :k] = -(g[:, None] * D)
+            Aj[:, base] = -1
+            Aj[np.arange(n), base + 1 + np.arange(n)] = -1
+            A.append(Aj)
+            b.append(-(1 - g))
+            # alfa + sum(u)/(n(1-beta)) <= limite
+            fila = np.zeros(nv)
+            fila[base] = 1
+            fila[base + 1: base + 1 + n] = 1 / (n * (1 - beta))
+            A.append(fila[None, :])
+            b.append([limite * 0.995])
+        A = np.vstack(A)
+        b = np.concatenate([np.ravel(v) for v in b])
+        Aeq = np.zeros((1, nv)); Aeq[0, :k] = 1
+        bounds = [(max(lo[i] - x[i], -delta), min(hi[i] - x[i], delta)) for i in range(k)]
+        for j in range(m):
+            bounds += [(None, None)] + [(0, None)] * n
+        r = linprog(c, A_ub=A, b_ub=b, A_eq=Aeq, b_eq=[0.0], bounds=bounds, method="highs")
+        if not r.success:
+            delta /= 2
+            if delta < 0.005:
+                break
+            continue
+        xn = np.clip(x + r.x[:k], lo, hi)
+        xn = xn / xn.sum()
+        f1, c1 = evalua(xn, sets)
+        if f1 > f0 + 1e-6 and c1 <= limite:
+            x, f0, c0 = xn, f1, c1
+        else:
+            delta /= 2
+            if delta < 0.005:
+                break
+    return x
+
+
+def optimo(Rc: pd.DataFrame, mu_exp: np.ndarray, lo: np.ndarray, hi: np.ndarray, limite: float,
+           años: int = 5, n: int = 400, beta: float = 0.95, semilla: int = 101) -> dict:
+    """Cartera que más hace crecer la plata a `años` años (máximo crecimiento logarítmico esperado,
+    el criterio de Kelly) sujeta a que, en el peor (1-beta) de los futuros, la pérdida promedio
+    (CVaR de Rockafellar y Uryasev) no pase de `limite`, EN CADA UNO de los 3 modelos de simulación
+    (optimización robusta: tiene que cumplir aunque el mundo se parezca al modelo más pesimista).
+
+    Cómo se resuelve: con los futuros simulados, log(1 + wᵀr) ≈ wᵀr - (wᵀr)²/2 semana a semana, así
+    el crecimiento de cada futuro es una función cuadrática cóncava de los pesos y el problema es convexo
+    (cono de segundo orden; formulación lineal del CVaR de Rockafellar-Uryasev). Después se controla con
+    la cuenta exacta sobre OTROS futuros nuevos (fuera de muestra) y, si se pasa del límite, se ajusta."""
+    import cvxpy as cp
+    k = Rc.shape[1]
+    lo = np.clip(np.asarray(lo, dtype=float), 0, 1)
+    hi = np.maximum(np.asarray(hi, dtype=float), lo)
+    if lo.sum() > 1:
+        lo = lo / lo.sum()
+    entr = _escenarios_modelos(Rc, mu_exp, n, años, semilla)
+    prueba = _escenarios_modelos(Rc, mu_exp, n, años, semilla + 50)
+    A, Ls = [], []
+    for _, XS in entr:
+        X64 = XS.astype(np.float64)
+        A.append(X64.sum(axis=1))                                  # (n, k)
+        B = np.einsum("nhk,nhj->nkj", X64, X64)                     # (n, k, k)
+        Ls.append(np.linalg.cholesky(B + np.eye(k) * 1e-10).transpose(0, 2, 1))  # B = Lᵀ L
+        del X64
+    Abar = np.mean([a.mean(0) for a in A], axis=0)
+    Bbar = np.mean([np.einsum("nij,nik->njk", L, L).mean(0) for L in Ls], axis=0)
+    Lbar = np.linalg.cholesky(Bbar + np.eye(k) * 1e-10).T
+
+    w = cp.Variable(k)
+    obj = cp.Maximize(Abar @ w - 0.5 * cp.sum_squares(Lbar @ w))
+    cvars, cons_base = [], [cp.sum(w) == 1, w >= lo, w <= hi]
+    for a, L in zip(A, Ls):
+        al = cp.Variable()
+        u = cp.Variable(n, nonneg=True)
+        Z = cp.reshape(L.reshape(n * k, k) @ w, (n, k), order="C")
+        perd = -(a @ w) + 0.5 * cp.sum(cp.square(Z), axis=1)        # -log(crecimiento) aproximado
+        cons_base.append(u >= perd - al)
+        cvars.append(al + cp.sum(u) / (n * (1 - beta)))
+
+    def exacto(wv, sets):
+        res = []
+        for modelo, XS in sets:
+            g = _crecimiento(XS, wv)
+            perd = 1 - g
+            _, cv = R.var_cvar(perd, beta)
+            res.append({"modelo": modelo, "cvar": float(cv), "mediana": float(np.median(g)),
+                        "log_medio": float(np.mean(np.log(g))), "prob_perder": float((g < 1).mean())})
+        return res
+
+    def resolver(tope_log):
+        cons = list(cons_base) + [c <= tope_log for c in cvars]
+        pr = cp.Problem(obj, cons)
+        try:
+            pr.solve(solver="CLARABEL")
+        except Exception:  # noqa: BLE001
+            pr.solve(solver="SCS")
+        if w.value is None or pr.status not in ("optimal", "optimal_inaccurate"):
+            return None
+        x = np.clip(np.asarray(w.value).ravel(), 0, None)
+        x = np.clip(x, lo, hi)
+        return x / x.sum()
+
+    # Búsqueda por bisección del límite interno: el más alto que, con la cuenta exacta en futuros
+    # nuevos, todavía cumple tu límite (así no queda ni pasada ni demasiado conservadora).
+    def peor_de(xv):
+        return max(r["cvar"] for r in exacto(xv, prueba))
+    abajo, arriba = 0.0, -np.log(1 - min(0.95, limite)) * 3
+    x, cumple, intentos = None, False, 0
+    # punto de partida rápido: un solo problema cónico con un límite interno algo más estricto;
+    # si cumple, el pulido exacto lo lleva hasta tu límite. Si no, bisección.
+    x_ini = resolver(-np.log(1 - limite) * 0.85)
+    if x_ini is not None and peor_de(x_ini) <= limite:
+        x, cumple = x_ini, True
+    else:
+        for intentos in range(1, 12):
+            medio = (abajo + arriba) / 2
+            xm = resolver(medio)
+            if xm is None:          # límite interno imposible de cumplir: hay que aflojarlo
+                abajo = medio
+            elif peor_de(xm) <= limite:
+                x, cumple, abajo = xm, True, medio
+            else:                   # se pasa de tu límite: hay que ajustarlo
+                arriba = medio
+            if arriba - abajo < 0.008:
+                break
+    if cumple and x is not None:
+        x = _pulir(x, entr, prueba, lo, hi, limite, beta)
+        del entr
+        prueba = _escenarios_modelos(Rc, mu_exp, n, años, semilla + 90)  # control final con futuros nunca vistos
+    minimo_posible = None
+    if not cumple:
+        # no se puede cumplir el límite con tus mínimos y topes: la de menor riesgo posible
+        t = cp.Variable()
+        pr = cp.Problem(cp.Minimize(t), list(cons_base) + [c <= t for c in cvars])
+        try:
+            pr.solve(solver="CLARABEL")
+        except Exception:  # noqa: BLE001
+            pr.solve(solver="SCS")
+        if w.value is not None:
+            x = np.clip(np.asarray(w.value).ravel(), lo, hi)
+            x = x / x.sum()
+            minimo_posible = max(r["cvar"] for r in exacto(x, prueba))
+    if x is None:
+        return {"error": "No se pudo resolver la optimización."}
+    chequeo = exacto(x, prueba)
+    return {"pesos": x, "limite": limite, "cumple": cumple, "minimo_posible": minimo_posible, "intentos": intentos,
+            "beta": beta, "n_por_modelo": n, "fuera_de_muestra": [
+                {"modelo": {"bootstrap": "Historia por bloques", "normal": "Normal", "t": "Colas pesadas (t)"}[r["modelo"]],
+                 "cvar": round(r["cvar"] * 100, 1), "cagr": round((r["mediana"] ** (1 / años) - 1) * 100, 1),
+                 "prob_perder": round(r["prob_perder"] * 100, 0)} for r in chequeo]}
