@@ -40,6 +40,8 @@ ESQUEMA = [
     """CREATE TABLE IF NOT EXISTS portafolios (
         email TEXT PRIMARY KEY, posiciones TEXT, efectivo TEXT, fuente TEXT, actualizado TEXT)""",
     """CREATE TABLE IF NOT EXISTS tareas (nombre TEXT PRIMARY KEY, ultimo TEXT, estado TEXT)""",
+    """CREATE TABLE IF NOT EXISTS quant_config (email TEXT PRIMARY KEY, config TEXT, actualizado TEXT, ultimo_envio TEXT)""",
+    """CREATE TABLE IF NOT EXISTS quant_historial (email TEXT, fecha TEXT, datos TEXT, PRIMARY KEY (email, fecha))""",
 ]
 
 
@@ -278,3 +280,35 @@ def marcar_tarea(nombre: str, estado: str):
 
 def leer_tarea(nombre: str) -> dict | None:
     return ejecutar("SELECT * FROM tareas WHERE nombre=?", (nombre,), uno=True)
+
+
+# ------------------------------------------------------------------ analista quant
+
+def guardar_quant_config(email: str, config: dict):
+    _upsert("quant_config", {"email": email}, {"config": json.dumps(config), "actualizado": ahora()})
+
+
+def leer_quant_config(email: str) -> dict | None:
+    r = ejecutar("SELECT config, actualizado, ultimo_envio FROM quant_config WHERE email=?", (email,), uno=True)
+    if not r:
+        return None
+    return {**json.loads(r["config"] or "{}"), "actualizado": r["actualizado"], "ultimo_envio": r["ultimo_envio"]}
+
+
+def quant_usuarios() -> list:
+    rows = ejecutar("SELECT email, config, ultimo_envio FROM quant_config", todos=True) or []
+    return [{"email": r["email"], **json.loads(r["config"] or "{}"), "ultimo_envio": r["ultimo_envio"]} for r in rows]
+
+
+def marcar_quant_envio(email: str):
+    ejecutar("UPDATE quant_config SET ultimo_envio=? WHERE email=?", (ahora(), email))
+
+
+def guardar_quant_historial(email: str, fecha: str, datos: dict):
+    _upsert("quant_historial", {"email": email, "fecha": fecha}, {"datos": _comprimir(datos)})
+
+
+def quant_historial(email: str, limite: int = 24) -> list:
+    rows = ejecutar("SELECT fecha, datos FROM quant_historial WHERE email=? ORDER BY fecha DESC LIMIT ?",
+                    (email, limite), todos=True) or []
+    return [{"fecha": r["fecha"], **(_descomprimir(r["datos"]) or {})} for r in rows]
