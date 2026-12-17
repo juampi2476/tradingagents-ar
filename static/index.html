@@ -102,6 +102,7 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
 #sTabla td,#sEstres td{white-space:nowrap}
+.qpreg{margin:12px 0 4px}.qtit{font-weight:700;font-size:14px;margin-bottom:6px}.qopt{display:block;padding:6px 10px;border:1px solid var(--borde,#2a2f4a);border-radius:10px;margin:4px 0;cursor:pointer;font-size:13.5px}.qopt:has(input:checked){border-color:var(--ind2);background:rgba(99,102,241,.12)}.qopt input{margin-right:6px}
 details.que{margin:10px 0 2px;border:1px solid var(--borde,#2a2f4a);border-radius:12px;background:rgba(99,102,241,.06)}
 details.que summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:.9rem;color:var(--txt);list-style:none}
 details.que summary::-webkit-details-marker{display:none}
@@ -278,6 +279,7 @@ textarea:focus{border-color:var(--ind)}
     <button data-v="analizar" class="on">🔍 Analizar</button>
     <button data-v="portafolio">💼 Mi portafolio</button>
     <button data-v="estrategias">⭐ Mis estrategias<span class="n oculto" id="nSeg"></span></button>
+    <button data-v="quant">🤖 Analista quant</button>
   </nav>
 
   <div class="vista on" id="v-analizar">
@@ -740,6 +742,84 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
   </div>
 
   <!-- ================= MIS ESTRATEGIAS ================= -->
+
+  <div class="vista" id="v-quant">
+    <div class="card" style="margin-bottom:14px">
+      <div class="ctit"><h4>🤖 Tu analista quant</h4><span class="sub">estrategias de papers académicos · backtest honesto · te avisa qué comprar y qué vender</span></div>
+      <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Un analista automático que cada semana, quincena o mes mira entre ~80 CEDEARs y acciones argentinas, aplica estrategias publicadas en revistas académicas (momentum, tendencia, value), arma una cartera según tu perfil de riesgo y te manda <b>qué comprar y qué vender</b> por mail o WhatsApp. No opera por vos: las órdenes las ejecutás vos en tu broker.</p>
+      <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Un "analista quant" (cuantitativo) no opina: sigue <b>reglas fijas</b> que se probaron con datos en estudios académicos. Por ejemplo: "comprá lo que subió en los últimos 12 meses" (momentum) funciona desde hace más de 100 años en casi todos los mercados, según Hurst, Ooi y Pedersen.<br><br>
+Este analista combina varias de esas reglas, las prueba con la historia (backtest) <b>pagando las comisiones de BYMA</b>, y te dice cuáles funcionaron y cuáles no. Las que no demostraron funcionar en los últimos 3 años (que se guardaron aparte para controlar) aparecen marcadas.<br><br>
+Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más en liquidez cuando el mercado está nervioso (Moreira y Muir mostraron que eso mejora el retorno por unidad de riesgo).</div></details>
+    </div>
+    <div class="g2" style="align-items:start">
+      <div class="card">
+        <div class="ctit"><h4>1. Tu perfil de riesgo</h4><span class="sub" id="qPerfilTxt"></span></div>
+        <p class="sub" style="margin-top:0">Respondé con sinceridad: no hay respuestas correctas. Define cuánto riesgo toma tu cartera.</p>
+        <div class="qpreg"><div class="qtit">1. ¿Para cuándo podrías necesitar esta plata?</div><label class="qopt"><input type="radio" name="q_horizonte" value="1"> En menos de 1 año</label><label class="qopt"><input type="radio" name="q_horizonte" value="2"> En 1 a 3 años</label><label class="qopt"><input type="radio" name="q_horizonte" value="3"> En 3 a 7 años</label><label class="qopt"><input type="radio" name="q_horizonte" value="4"> En más de 7 años</label></div><div class="qpreg"><div class="qtit">2. Si tu cartera cae 25 % en dos meses, ¿qué hacés?</div><label class="qopt"><input type="radio" name="q_caida" value="1"> Vendo todo para no perder más</label><label class="qopt"><input type="radio" name="q_caida" value="2"> Vendo una parte</label><label class="qopt"><input type="radio" name="q_caida" value="3"> No toco nada y espero</label><label class="qopt"><input type="radio" name="q_caida" value="4"> Compro más aprovechando</label></div><div class="qpreg"><div class="qtit">3. ¿Qué buscás principalmente?</div><label class="qopt"><input type="radio" name="q_objetivo" value="1"> No perder plata (aunque gane poco)</label><label class="qopt"><input type="radio" name="q_objetivo" value="2"> Ganarle a la inflación en dólares con poco riesgo</label><label class="qopt"><input type="radio" name="q_objetivo" value="3"> Crecer bastante aceptando bajones</label><label class="qopt"><input type="radio" name="q_objetivo" value="4"> El máximo retorno posible</label></div><div class="qpreg"><div class="qtit">4. ¿Cuánta experiencia tenés invirtiendo en acciones o CEDEARs?</div><label class="qopt"><input type="radio" name="q_experiencia" value="1"> Ninguna</label><label class="qopt"><input type="radio" name="q_experiencia" value="2"> Poca (menos de 1 año)</label><label class="qopt"><input type="radio" name="q_experiencia" value="3"> Algo (1 a 3 años)</label><label class="qopt"><input type="radio" name="q_experiencia" value="4"> Bastante (más de 3 años y pasé alguna crisis)</label></div><div class="qpreg"><div class="qtit">5. ¿Qué parte de tus ahorros es esta cartera?</div><label class="qopt"><input type="radio" name="q_proporcion" value="1"> Casi todos</label><label class="qopt"><input type="radio" name="q_proporcion" value="2"> Más de la mitad</label><label class="qopt"><input type="radio" name="q_proporcion" value="3"> Menos de la mitad</label><label class="qopt"><input type="radio" name="q_proporcion" value="4"> Una parte chica que podría perder</label></div>
+        <div class="nota" id="qPerfilRes" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <div class="ctit"><h4>2. Cada cuánto y por dónde</h4></div>
+        <label for="qFrec">Cada cuánto querés que revise la cartera y te mande las órdenes</label>
+        <select id="qFrec"><option value="semanal">Semanal</option><option value="quincenal">Quincenal</option><option value="mensual" selected>Mensual (recomendado: es lo que usan los papers y paga menos comisiones)</option></select>
+        <label for="qUni">Entre qué activos puede elegir</label>
+        <select id="qUni"><option value="con_cripto" selected>CEDEARs + acciones argentinas + cripto (IBIT, ETHA)</option><option value="sin_cripto">CEDEARs + acciones argentinas, sin cripto</option><option value="propios">Solo los que ya tengo</option></select>
+        <label for="qBanda">No operar si un activo está a menos de… de su objetivo</label>
+        <select id="qBanda"><option value="2">2 puntos</option><option value="3" selected>3 puntos</option><option value="5">5 puntos</option></select>
+        <label for="qCanal">Por dónde te aviso</label>
+        <select id="qCanal"><option value="mail" selected>Mail</option><option value="whatsapp">WhatsApp</option><option value="ambos">Mail + WhatsApp</option></select>
+        <div id="qWa" class="oculto">
+          <div class="fila"><div><label for="qTel">Tu WhatsApp (con código de país)</label><input id="qTel" placeholder="+54 9 351 1234567"></div>
+          <div><label for="qClave">Tu clave de CallMeBot</label><input id="qClave" placeholder="la que te manda CallMeBot"></div></div>
+          <div class="nota">WhatsApp no deja que una página te escriba gratis, salvo con <b>CallMeBot</b>, un servicio gratuito para mandarte mensajes a vos mismo. Se activa una sola vez: entrá a <b>callmebot.com</b> → "Free WhatsApp API", agendá el número que indican ahí, mandale el mensaje de activación que te piden, y te responde con tu clave. Pegala acá.</div>
+        </div>
+        <label class="switch" style="margin-top:10px"><input type="checkbox" id="qActivo" checked> Mandarme los mensajes automáticamente</label>
+        <button class="btn" id="qGuardar" onclick="quantGuardar()">Guardar y analizar</button>
+        <div class="err" id="qErr"></div>
+      </div>
+    </div>
+    <div id="qCargando" class="card oculto" style="margin-top:14px"><span class="spin"></span> El analista está bajando 16 años de precios de ~80 activos y probando las estrategias… (la primera vez del día puede tardar 1 o 2 minutos en el servidor gratis)</div>
+    <div id="qRes" class="oculto" style="margin-top:14px">
+      <div class="card" style="margin-bottom:14px;border-color:rgba(34,197,94,.35)">
+        <div class="ctit"><h4>🎯 Qué hacer hoy</h4><span class="sub" id="qHoyInfo"></span></div>
+        <div id="qHoy"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="quantEnviar()">📨 Mandármelo ahora</button><span class="sub" id="qEnvio" style="align-self:center"></span></div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Las órdenes</b> comparan tu cartera de hoy (la que cargaste en Mi portafolio) con la cartera que arma el analista. Solo te dice que operes si un activo está más lejos de su objetivo que la banda que elegiste, para no gastar en comisiones por diferencias chicas.<br><br>
+<b>Liquidez</b>: cuando el mercado está muy volátil, el analista invierte menos y te dice que dejes una parte en efectivo (dólares, caución o un fondo de liquidez). Es la idea de Moreira y Muir: bajar la exposición cuando el riesgo sube.<br><br>
+<b>Unidades</b>: cuántos CEDEARs o acciones comprar o vender, al último precio en pesos. Revisá el precio en tu broker antes de mandar la orden.</div></details>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>📋 La cartera que arma el analista</h4><span class="sub" id="qCartInfo"></span></div>
+        <div class="scroll"><table class="tbl" id="qCart"></table></div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Cada activo aparece con las estrategias que lo eligen. Si lo eligen varias a la vez, la señal es más fuerte.<br>
+• <b>12 meses</b>: cuánto subió en el último año, en dólares (lo mira el momentum).<br>
+• <b>Tendencia</b>: promedio de si subió en el último mes, en los últimos 3 y en los últimos 12 (1 = sube en los tres plazos, −1 = baja en los tres).<br>
+• <b>Value 5 años</b>: cuánto <i>bajó</i> entre hace 5 años y hace 1 año. Un número alto quiere decir que está castigado (barato).<br>
+• <b>Volatilidad</b>: cuánto se mueve por año. Los más volátiles reciben menos peso.</div></details>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>🔬 Las estrategias y si funcionan</h4><span class="sub" id="qBtInfo"></span></div>
+        <div style="height:320px"><canvas id="chQuant"></canvas></div>
+        <div class="scroll" style="margin-top:10px"><table class="tbl" id="qEst"></table></div>
+        <div class="nota" id="qPbo"></div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Cada fila es una estrategia de un paper. Se la prueba mes a mes con la historia: la decisión de cada mes usa solo los datos que había ese día, y se descuentan las comisiones de BYMA cada vez que compra o vende.<br><br>
+• <b>Anual</b> y <b>Sharpe</b>: cuánto ganó por año y cuánto ganó por unidad de riesgo (arriba de 0,5 es bueno; arriba de 1, muy bueno). El rango entre corchetes es el margen de error del Sharpe (bootstrap por bloques): si incluye el cero, podría haber sido suerte.<br>
+• <b>Últimos 3 años (prueba final)</b>: esos años se guardaron aparte y no se usaron para nada. Es el examen más honesto.<br>
+• <b>DSR (Sharpe deflactado)</b>: probabilidad de que la estrategia sea buena de verdad y no solo la ganadora de casualidad entre varias que se probaron (Bailey y López de Prado). Arriba de 95 % es una evidencia fuerte.<br>
+• <b>Rotación</b>: qué parte de la cartera se compra y se vende por año. Más rotación es más comisiones.<br><br>
+<b>Fiel o adaptada</b>: los papers originales también venden en corto (apuestan a la baja), que en BYMA no se puede hacer fácil. Acá todas solo compran, así que son <b>adaptaciones</b> y pueden rendir distinto que en el paper.</div></details>
+      </div>
+      <div class="card" style="margin-bottom:14px" id="qPapelCard">
+        <div class="ctit"><h4>📒 Seguimiento en papel</h4><span class="sub">cómo te habría ido siguiendo al analista desde que empezaste</span></div>
+        <div id="qPapel"></div>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>⚠️ Lo que tenés que saber</h4></div>
+        <ul id="qSesgos" class="sub" style="line-height:1.7;margin:0;padding-left:18px"></ul>
+        <div class="nota" style="margin-top:10px"><b>Próximas etapas</b> (con los papers que pasaste): pares cointegrados (Gatev, Goetzmann y Rouwenhorst), arbitraje estadístico con componentes principales (Avellaneda y Lee), 101 Formulaic Alphas (Kakushadze), carry (Koijen et al.), quality (Asness, Frazzini y Pedersen), machine learning (Gu, Kelly y Xiu), redes de momentum profundo (Lim, Zohren y Roberts), deep stat-arb (Guijarro-Ordóñez, Pelger y Zanotti) y noticias con modelos de lenguaje (Lopez-Lira y Tang). Se suman solo si superan las mismas pruebas.</div>
+      </div>
+    </div>
+  </div>
   <div class="vista" id="v-estrategias">
     <div class="g3">
       <div class="card">
@@ -1227,13 +1307,14 @@ async function verificarCodigo(){
 
 function vista(v){
   if(v !== "analizar" && !USR.email){
-    abrirLogin(v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
+    abrirLogin(v === "quant" ? "Entrá para que el analista quant arme tu cartera y te avise qué comprar y qué vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
     return;
   }
   document.querySelectorAll(".vistas button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".vista").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
   if(v === "portafolio") cargarPortafolio();
   if(v === "estrategias") cargarEstrategias();
+  if(v === "quant") cargarQuant();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "analizar") q.delete("v"); else q.set("v", v);
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
@@ -1906,6 +1987,107 @@ function pintarOptima(){
   ${O.fuera_de_muestra.map(f => `<tr><td>${f.modelo}</td><td>${f.cvar <= O.limite + 0.5 ? "✅" : "⚠️"} ${nf(f.cvar,1)}%</td><td>${nf(O.limite,0)}%</td><td class="${cls(f.cagr)}">${pc(f.cagr,1)}</td><td>${nf(f.prob_perder,0)}%</td></tr>`).join("")}</table></div>
   <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="PLAN_OBJ='Óptima por simulación'; pfVista('hacer'); pfPlan();">Cómo llegar a esta cartera →</button></div>`;
   $("#oRes").innerHTML = h;
+}
+
+// ================================================================== ANALISTA QUANT
+let QCFG = null, QRES = null;
+const QPERF = {conservador:"🛡️ Conservador", moderado:"⚖️ Moderado", agresivo:"🚀 Agresivo", muy_agresivo:"🔥 Muy agresivo"};
+function quantPuntos(){
+  const ks = ["horizonte","caida","objetivo","experiencia","proporcion"], r = {};
+  for(const k of ks){ const x = document.querySelector(`input[name=q_${k}]:checked`); if(!x) return null; r[k] = +x.value; }
+  return r;
+}
+function quantPerfilLocal(r){ const p = Object.values(r).reduce((a,b) => a+b, 0); return p <= 8 ? "conservador" : p <= 12 ? "moderado" : p <= 16 ? "agresivo" : "muy_agresivo"; }
+function quantMostrarPerfil(){
+  const r = quantPuntos(), pf = QCFG && QCFG.perfiles;
+  if(!r){ $("#qPerfilRes").innerHTML = "Respondé las 5 preguntas para ver tu perfil."; return; }
+  const id = quantPerfilLocal(r), info = pf ? pf[id] : null;
+  $("#qPerfilRes").innerHTML = `Tu perfil: <b>${QPERF[id]}</b>. ${info ? esc(info.desc) : ""}`;
+  $("#qPerfilTxt").textContent = QPERF[id];
+}
+async function cargarQuant(){
+  try { QCFG = await api("quant/config"); } catch(e){ return; }
+  document.querySelectorAll("#v-quant input[type=radio]").forEach(x => x.onchange = quantMostrarPerfil);
+  $("#qCanal").onchange = () => $("#qWa").classList.toggle("oculto", $("#qCanal").value === "mail");
+  const c = QCFG.config;
+  if(c){
+    if(c.respuestas) Object.entries(c.respuestas).forEach(([k,v]) => { const x = document.querySelector(`input[name=q_${k}][value="${v}"]`); if(x) x.checked = true; });
+    $("#qFrec").value = c.frecuencia; $("#qUni").value = c.universo; $("#qCanal").value = c.canal; $("#qBanda").value = String(Math.round(c.banda));
+    $("#qTel").value = c.tel || ""; $("#qClave").placeholder = c.tiene_clave_wa ? "guardada (dejá vacío para no cambiarla)" : "la que te manda CallMeBot";
+    $("#qActivo").checked = c.activo !== false;
+    $("#qWa").classList.toggle("oculto", c.canal === "mail");
+  }
+  quantMostrarPerfil();
+  if(c && !QRES) quantAnalizar();
+}
+async function quantGuardar(){
+  const r = quantPuntos(); $("#qErr").textContent = "";
+  if(!r){ $("#qErr").textContent = "Respondé las 5 preguntas del perfil de riesgo."; return; }
+  if($("#qCanal").value !== "mail" && !$("#qTel").value){ $("#qErr").textContent = "Para WhatsApp poné tu número y tu clave de CallMeBot."; return; }
+  try {
+    await api("quant/config", {method:"POST", body:{respuestas:r, frecuencia:$("#qFrec").value, universo:$("#qUni").value, canal:$("#qCanal").value,
+      tel:$("#qTel").value, clave_wa:$("#qClave").value, banda:+$("#qBanda").value, activo:$("#qActivo").checked}});
+    $("#qClave").value = ""; toast("Guardado. El analista está trabajando…");
+    QCFG = await api("quant/config"); await quantAnalizar();
+  } catch(e){ $("#qErr").textContent = e.message; }
+}
+async function quantAnalizar(){
+  $("#qCargando").classList.remove("oculto"); $("#qErr").textContent = "";
+  try { QRES = await api("quant/analizar", {method:"POST", body:{}}); $("#qRes").classList.remove("oculto"); pintarQuant(); }
+  catch(e){ $("#qErr").textContent = e.message; }
+  $("#qCargando").classList.add("oculto");
+}
+async function quantEnviar(){
+  $("#qEnvio").textContent = "Mandando…";
+  try { const r = await api("quant/enviar", {method:"POST", body:{}}); $("#qEnvio").textContent = r.detalle.join(" · "); }
+  catch(e){ $("#qEnvio").textContent = "⚠️ " + e.message; }
+}
+function pintarQuant(){
+  const Q = QRES, P = Q.perfil, O = Q.ordenes;
+  const fq = (QCFG.config || {}).frecuencia || "mensual";
+  $("#qHoyInfo").textContent = `perfil ${P.nombre} · datos al ${Q.fecha_señal.split("-").reverse().join("/")} · próxima revisión: ${fq}`;
+  let h = "";
+  if(O){
+    const ops = O.filas.filter(f => f.accion !== "mantener");
+    h += ops.length ? `<p class="ver-frase">${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras. Vendé primero y comprá con lo que entra.</p>` : `<p class="ver-frase">✅ Tu cartera está alineada con el analista: no hace falta operar.</p>`;
+    h += `<div class="scroll"><table class="tbl"><tr><th>Acción</th><th>Activo</th><th>Unidades</th><th>Peso hoy → objetivo</th><th>Monto aprox.</th></tr>` +
+      O.filas.map(f => `<tr><td><b class="${f.accion === "vender" ? "neg" : f.accion === "comprar" ? "pos" : ""}">${f.accion === "vender" ? "🔴 Vender" : f.accion === "comprar" ? "🟢 Comprar" : "⚪ Mantener"}</b></td><td><b>${esc(f.ticker)}</b></td><td>${f.unidades ?? "–"}</td><td>${nf(f.peso_actual,1)}% → <b>${nf(f.peso_objetivo,1)}%</b></td><td>${f.monto_ars ? "$ " + nf(f.monto_ars,0) : ""}</td></tr>`).join("") + `</table></div>`;
+  } else h += `<div class="nota">Cargá tu cartera en <b>💼 Mi portafolio</b> para recibir órdenes concretas (qué vender y cuántas unidades comprar). Abajo está la cartera objetivo.</div>`;
+  h += `<div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-top:12px">
+    <div class="kpi"><div class="k">Invertido</div><div class="v">${nf(Q.exposicion,0)}%</div><div class="s">el resto, liquidez</div></div>
+    <div class="kpi"><div class="k">Liquidez</div><div class="v">${nf(Q.liquidez,0)}%</div><div class="s">dólares / caución / fondo de liquidez</div></div>
+    <div class="kpi"><div class="k">Volatilidad estimada</div><div class="v">${nf(Q.vol_estimada,1)}%</div><div class="s">por año · objetivo de tu perfil: ${nf(P.vol_obj * 100,0)}%</div></div></div>`;
+  $("#qHoy").innerHTML = h;
+  // cartera
+  const nomE = id => (Q.info_estrategias[id] || {}).nombre || id;
+  $("#qCartInfo").textContent = `${Q.activos.filter(a => a.peso > 0).length} activos de ${Q.universo} analizados`;
+  $("#qCart").innerHTML = `<tr><th>Activo</th><th>Peso</th><th>Lo eligen</th><th>12 meses</th><th>Tendencia</th><th>Value 5 años</th><th>Volatilidad</th></tr>` +
+    Q.activos.filter(a => a.peso > 0 || a.n_estrategias >= 2).slice(0, 40).map(a => `<tr><td><b>${esc(a.ticker)}</b>${a.cripto ? " <span class='sub'>cripto</span>" : ""}</td><td><b>${a.peso > 0 ? nf(a.peso,1) + "%" : "–"}</b></td><td class="sub">${a.estrategias.map(nomE).join(", ") || "–"}</td><td class="${cls(a.r12)}">${a.r12 == null ? "–" : pc(a.r12,0)}</td><td>${a.tendencia == null ? "–" : (a.tendencia > 0.5 ? "↗️ " : a.tendencia < -0.5 ? "↘️ " : "➡️ ") + nf(a.tendencia,2)}</td><td>${a.value_5a == null ? "–" : pc(a.value_5a,0)}</td><td>${a.vol == null ? "–" : nf(a.vol,0) + "%"}</td></tr>`).join("");
+  // estrategias
+  $("#qBtInfo").textContent = `backtest ${Q.desde.slice(0,7)} a ${Q.hasta.slice(0,7)} · prueba final desde ${Q.corte_prueba_final.slice(0,7)} · costo ${nf(Q.costo_lado,2)}% por operación`;
+  const colE = {tsmom:C.ind, xsmom:C.amb, trend:C.cian, value:C.rosa, valmom:C.vio, cartera:C.verde};
+  mk("chQuant", {type:"line", data:{labels:Q.fechas, datasets:[...Q.estrategias.map(e => ({label:e.nombre, data:e.curva, borderColor:colE[e.id], borderWidth:e.id === "cartera" ? 3 : 1.5, pointRadius:0, tension:.1})),
+    {label:"S&P 500", data:Q.bench.curva, borderColor:C.gris, borderDash:[5,4], borderWidth:1.5, pointRadius:0}]},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:"index", intersect:false}, plugins:{legend:{position:"bottom", labels:{boxWidth:10}}, tooltip:{callbacks:{label:c => `${c.dataset.label}: ${nf(c.raw * 100,0)}`}}}, scales:{x:{grid:{display:false}, ticks:{maxTicksLimit:10}}, y:{type:"logarithmic", grid:{color:C.grid}, ticks:{callback:v => nf(v * 100,0)}}}}});
+  const fila = (n, t, pf, extra) => `<td>${t.cagr == null ? "–" : pc(t.cagr,1)}</td><td>${t.sharpe == null ? "–" : nf(t.sharpe,2)}${extra || ""}</td><td class="neg">${t.max_dd == null ? "–" : "−" + nf(t.max_dd,0) + "%"}</td><td>${pf && pf.cagr != null ? pc(pf.cagr,1) : "–"}</td><td>${pf && pf.sharpe != null ? nf(pf.sharpe,2) : "–"}</td>`;
+  let t = `<tr><th>Estrategia</th><th>Anual</th><th>Sharpe [IC 90 %]</th><th>Peor caída</th><th>Últimos 3 años</th><th>Sharpe 3 años</th><th>DSR</th><th>Rotación</th><th>Veredicto</th></tr>`;
+  Q.estrategias.forEach(e => {
+    const info = Q.info_estrategias[e.id], pf = e.prueba_final || {};
+    const robusta = pf.sharpe != null && pf.sharpe > 0.3 && e.dsr != null && e.dsr > 0.9;
+    const ver = robusta ? "✅ funcionó fuera de muestra" : (pf.sharpe != null && pf.sharpe > 0 ? "🟡 evidencia débil" : "⚠️ no demostró robustez");
+    t += `<tr><td><b style="color:${colE[e.id]}">●</b> <b>${e.nombre}</b><div class="sub">${esc(e.paper)}${info ? `<br>Fiel: ${esc(info.fiel)}<br>Adaptado: ${esc(info.adaptacion)}` : ""}</div></td>${fila(e.id, e.todo, pf, ` <span class="sub">[${nf(e.sharpe_ic90[0],2)}; ${nf(e.sharpe_ic90[1],2)}]</span>`)}<td>${e.dsr == null ? "–" : nf(e.dsr * 100,0) + "%"}</td><td>${e.todo.turnover_anual == null ? "–" : nf(e.todo.turnover_anual,0) + "%"}</td><td>${ver}</td></tr>`;
+  });
+  t += `<tr><td><b>S&P 500 (SPY)</b><div class="sub">comprar y mantener: la vara a superar</div></td>${fila("b", Q.bench.todo, Q.bench.prueba_final)}<td>–</td><td>0%</td><td></td></tr>`;
+  t += `<tr><td><b>Partes iguales</b><div class="sub">todo el universo en partes iguales</div></td>${fila("e", Q.iguales.todo, Q.iguales.prueba_final)}<td>–</td><td>–</td><td></td></tr>`;
+  $("#qEst").innerHTML = t;
+  $("#qPbo").innerHTML = (Q.pbo == null ? "" : `<b>Probabilidad de sobreajuste (PBO): ${nf(Q.pbo * 100,0)}%</b>: si eligiéramos la mejor estrategia mirando solo una mitad de la historia, en ese porcentaje de los casos sería peor que la mediana en la otra mitad (Bailey, Borwein, López de Prado y Zhu). Menos de 50 % es bueno; cerca de 0 %, muy bueno. `) +
+    `Peso de cada estrategia en tu cartera hoy: ${Object.entries(Q.asignacion_estrategias).map(([k,v]) => `${nomE(k)} ${nf(v,0)}%`).join(" · ")} (las que perdieron plata en los últimos 3 años quedan afuera hasta que se recuperen).`;
+  // papel
+  const pa = Q.papel;
+  $("#qPapel").innerHTML = pa ? `<p class="ver-frase">Desde el ${pa.desde.split("-").reverse().join("/")}, siguiendo las recomendaciones: <b class="${cls(pa.cartera)}">${pc(pa.cartera,1)}</b>, contra <b>${pc(pa.sp500,1)}</b> del S&P 500 (en dólares, sin comisiones).</p>` +
+    `<div class="scroll"><table class="tbl"><tr><th>Desde</th><th>Hasta</th><th>Analista</th><th>S&P 500</th></tr>${pa.tramos.map(x => `<tr><td>${x.desde}</td><td>${x.hasta}</td><td class="${cls(x.cartera)}">${pc(x.cartera,1)}</td><td class="${cls(x.sp500)}">${pc(x.sp500,1)}</td></tr>`).join("")}</table></div>`
+    : `<div class="sub">Empieza a contar con la primera recomendación que te mande (o cuando toques "Mandármelo ahora"). Así vas a poder ver si el analista te hace ganar plata de verdad, no solo en el backtest.</div>`;
+  $("#qSesgos").innerHTML = Q.sesgos.map(x => `<li>${esc(x)}</li>`).join("") + "<li>Es una herramienta de investigación y de práctica en papel: no ejecuta operaciones y no es asesoramiento financiero. Los resultados pasados no garantizan los futuros.</li>";
 }
 </script>
 </body>
