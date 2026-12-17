@@ -11,7 +11,7 @@ from . import db, notificar, quant
 from . import portafolio as cartera
 from .datos import mercado
 
-FRECUENCIAS = {"semanal": 7, "quincenal": 14, "mensual": 28}
+FRECUENCIAS = {"diaria": 1, "semanal": 7, "quincenal": 14, "mensual": 28}
 
 
 def _hoy() -> str:
@@ -160,11 +160,16 @@ def enviar(email: str, cfg: dict, res: dict, url: str) -> list[str]:
 def le_toca(cfg: dict, ahora: dt.datetime) -> bool:
     if not cfg.get("activo", True):
         return False
+    ar = dt.timezone(dt.timedelta(hours=-3))
+    hoy = ahora.astimezone(ar).date()
+    frec = cfg.get("frecuencia", "mensual")
+    if frec == "diaria" and hoy.weekday() >= 5:   # la diaria solo en días hábiles
+        return False
     ult = cfg.get("ultimo_envio")
     if not ult:
         return True
-    dias = (ahora - dt.datetime.fromisoformat(ult)).days
-    return dias >= FRECUENCIAS.get(cfg.get("frecuencia", "mensual"), 28) - 1
+    dias = (hoy - dt.datetime.fromisoformat(ult).astimezone(ar).date()).days
+    return dias >= max(1, FRECUENCIAS.get(frec, 28) - 1)
 
 
 def correr(url: str, log=print, forzar_email: str | None = None) -> int:
