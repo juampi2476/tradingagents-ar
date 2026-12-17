@@ -187,6 +187,7 @@ def calcular(valuacion_cartera: dict, hasta: str, tasa_libre: float = 0.04, vist
             fuentes[t].append({"fuente": "tu expectativa", "vista": round(float(u["retorno"]), 1), "confianza": c})
 
     n = len(tickers)
+    P = np.zeros((0, n))
     if filas_P:
         P = np.zeros((len(filas_P), n))
         P[np.arange(len(filas_P)), filas_P] = 1
@@ -208,6 +209,9 @@ def calcular(valuacion_cartera: dict, hasta: str, tasa_libre: float = 0.04, vist
             f["explicacion"] = _explicar(f)
     return {"tickers": tickers, "mu": [float(x) for x in mu], "cov": cov.tolist(), "fichas": fichas,
             "pesos_actuales": {t: round(float(x), 4) for t, x in zip(tickers, w)},
+            # todo lo necesario para que una librería externa rehaga el cálculo
+            "bl": {"w": [float(x) for x in w], "delta": float(delta), "tau": TAU, "tasa": tasa_libre,
+                   "pi": [float(x) for x in pi], "P": P.tolist(), "Q": [float(x) for x in Q], "omega": [float(x) for x in omega]},
             "parametros": {"prima_riesgo": ERP, "tau": TAU, "cierre_brecha_anual": CIERRE_BRECHA}}
 
 
