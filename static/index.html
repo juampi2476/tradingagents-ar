@@ -177,14 +177,91 @@ footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:40px;line-
 .oculto{display:none!important}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:gira .7s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes gira{to{transform:rotate(360deg)}}
+/* ===== navegación, mercado, cuenta ===== */
+.mercado{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;margin-bottom:6px;scrollbar-width:none}
+.mercado::-webkit-scrollbar{display:none}
+.mk{flex:0 0 auto;border:1px solid var(--borde);background:rgba(255,255,255,.025);border-radius:12px;padding:8px 12px;min-width:118px}
+.mk .k{font-size:11px;color:var(--mut)}.mk .v{font-size:15px;font-weight:700;font-family:JetBrains Mono,monospace;margin-top:2px}.mk .s{font-size:11px}
+.mk.skel{color:transparent;background:linear-gradient(90deg,rgba(255,255,255,.03),rgba(255,255,255,.07),rgba(255,255,255,.03));background-size:200% 100%;animation:sk 1.4s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.vistas{display:flex;gap:6px;margin-bottom:18px;border-bottom:1px solid var(--borde)}
+.vistas button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:11px 14px;font-size:14.5px;font-weight:700;cursor:pointer;font-family:inherit;margin-bottom:-1px}
+.vistas button.on{color:var(--txt);border-bottom-color:var(--ind2)}
+.vistas button .n{font-size:11px;background:rgba(99,102,241,.25);border-radius:999px;padding:1px 7px;margin-left:5px;color:#c7d2fe}
+.vista{display:none}.vista.on{display:block;animation:ap .3s}
+.usr{display:flex;align-items:center;gap:8px}
+.av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--vio),var(--cian));display:grid;place-items:center;font-weight:800;font-size:13px}
+.login .caja{max-width:420px;margin-top:8vh}
+.codigo{font-size:28px!important;letter-spacing:10px;text-align:center;font-family:JetBrains Mono,monospace}
+.vacio{text-align:center;padding:34px 18px;color:var(--mut)}
+.vacio .ic{font-size:40px;display:block;margin-bottom:8px}
+.vacio h3{color:var(--txt);margin:0 0 6px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.g3{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:900px){.g2,.g3{grid-template-columns:1fr}}
+.subtabs{display:flex;gap:6px;margin:10px 0 12px;flex-wrap:wrap}
+.subtabs button{border:1px solid var(--borde);background:rgba(255,255,255,.02);color:var(--mut);padding:8px 12px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit}
+.subtabs button.on{color:#fff;background:rgba(99,102,241,.22);border-color:var(--ind)}
+.soltar{border:2px dashed rgba(129,140,248,.35);border-radius:14px;padding:26px 14px;text-align:center;cursor:pointer;transition:.2s;color:var(--mut);font-size:13.5px}
+.soltar:hover,.soltar.sobre{border-color:var(--cian);background:rgba(34,211,238,.05);color:var(--txt)}
+.soltar b{color:var(--txt)}
+textarea{width:100%;background:#0a1020;border:1px solid var(--borde);color:var(--txt);padding:12px;border-radius:11px;font-size:14px;font-family:JetBrains Mono,monospace;outline:none;resize:vertical}
+textarea:focus{border-color:var(--ind)}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-size:11px;color:var(--mut);font-weight:600;text-align:right;padding:8px 6px;border-bottom:1px solid var(--borde)}
+.tbl td{padding:9px 6px;border-bottom:1px solid rgba(148,163,255,.06);text-align:right;font-family:JetBrains Mono,monospace;font-size:12.5px}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td.t{font-family:inherit;font-weight:700;font-size:13.5px}
+.tbl tr:hover td{background:rgba(255,255,255,.02)}
+.scroll{overflow-x:auto}
+.mini{font-size:11.5px;padding:4px 8px;border-radius:8px;border:1px solid var(--borde);background:rgba(255,255,255,.03);color:var(--mut);cursor:pointer;font-family:inherit;white-space:nowrap}
+.mini:hover{color:var(--txt);border-color:var(--ind)}
+.mini.on{color:#fde68a;border-color:rgba(245,158,11,.45)}
+.barp{height:6px;border-radius:6px;background:rgba(255,255,255,.06);min-width:60px}.barp i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--ind),var(--cian))}
+.carteras{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:900px){.carteras{grid-template-columns:1fr 1fr}}
+.cart{border:1px solid var(--borde);border-radius:14px;padding:12px;background:rgba(255,255,255,.02);cursor:pointer;transition:.15s}
+.cart.on{border-color:var(--cian);background:rgba(34,211,238,.06)}
+.cart .n{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+.cart .n i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.cart .r{font-size:20px;font-weight:800;margin:6px 0 2px;font-family:JetBrains Mono,monospace}
+.cart .s{font-size:11.5px;color:var(--mut)}
+.heat td{text-align:center!important;font-size:11.5px;min-width:46px}
+.est-card{border:1px solid var(--borde);border-radius:16px;padding:16px;background:linear-gradient(180deg,var(--card),var(--bg2));margin-bottom:12px}
+.est-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.est-cab h3{margin:0;font-size:22px;font-family:JetBrains Mono,monospace}
+.bd{font-size:12px;font-weight:800;padding:4px 10px;border-radius:8px;color:#fff;letter-spacing:.5px}
+.bd.COMPRAR,.bd.LARGO{background:#16a34a}.bd.VENDER,.bd.CORTO{background:#e11d48}.bd.MANTENER,.bd.NEUTRAL{background:#b45309}
+.linea{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.linea .p{font-size:11px;border:1px solid var(--borde);border-radius:8px;padding:4px 7px;color:var(--mut);text-decoration:none}
+.linea .p b{font-size:10.5px;margin-left:4px}
+.linea .p.COMPRAR b,.linea .p.LARGO b{color:#86efac}.linea .p.VENDER b,.linea .p.CORTO b{color:#fda4af}.linea .p.MANTENER b,.linea .p.NEUTRAL b{color:#fcd34d}
+.avance{margin-top:12px;border-left:3px solid var(--cian);background:rgba(34,211,238,.06);padding:10px 12px;border-radius:0 10px 10px 0;font-size:13px;line-height:1.55}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(30px);background:#1e293b;border:1px solid var(--ind);color:var(--txt);padding:11px 18px;border-radius:12px;font-size:13.5px;z-index:90;opacity:0;transition:.3s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.switch{display:flex;align-items:center;gap:10px;font-size:13.5px;cursor:pointer}
+.switch input{width:auto}
+.mailok{display:inline-block}
+@media(max-width:640px){.usr .sub{display:none}#modoPill{display:none}.logo p{display:none}.logo h1{font-size:16px}.vistas button{padding:10px 8px;font-size:13px}header{flex-wrap:wrap}}
+.seguir-cta{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;border-radius:12px;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.25);font-size:13px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="logo"><div class="m">TA</div><div><h1>TradingAgents-AR</h1><p>Mesa de análisis con agentes de IA · BYMA · MATba-Rofex</p></div></div>
-    <div style="display:flex;gap:8px;align-items:center"><span class="pill" id="modoPill">conectando…</span><button class="btn2" onclick="abrirPanel()">⚙️ IA</button><button class="btn2" id="nuevoBtn" style="display:none" onclick="nuevo()">+ Nuevo análisis</button></div>
+    <div style="display:flex;gap:8px;align-items:center"><span class="pill" id="modoPill">conectando…</span><span id="usrBox"></span><button class="btn2" onclick="abrirPanel()">⚙️ IA</button><button class="btn2" id="nuevoBtn" style="display:none" onclick="nuevo()">+ Nuevo análisis</button></div>
   </header>
+  <div class="mercado" id="mercado">
+    <div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div>
+  </div>
+  <nav class="vistas">
+    <button data-v="analizar" class="on">🔍 Analizar</button>
+    <button data-v="portafolio">💼 Mi portafolio</button>
+    <button data-v="estrategias">⭐ Mis estrategias<span class="n oculto" id="nSeg"></span></button>
+  </nav>
+
+  <div class="vista on" id="v-analizar">
 
   <!-- FORMULARIO -->
   <section class="hero" id="formSec">
@@ -207,7 +284,7 @@ footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:40px;line-
       </div>
       <datalist id="lista"></datalist>
       <div class="chips" id="chips"></div>
-      <label for="email">Tu mail (te llega el informe completo)</label>
+      <label for="email" id="emailLbl">Tu mail (te llega el informe completo)</label>
       <input id="email" type="email" placeholder="vos@gmail.com" required autocomplete="email">
       <div id="iaBox"><label for="ia" style="display:flex;justify-content:space-between">Motor de IA <a href="#" onclick="abrirPanel();return false" style="font-size:12px">⚙️ configurar IA</a></label><select id="ia"></select><div class="nota" id="iaNota" style="margin-top:6px"></div></div>
       <div id="claveBox" class="oculto"><label for="clave">Código de acceso</label><input id="clave" type="password" placeholder="••••••"></div>
@@ -234,6 +311,7 @@ footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:40px;line-
         <div class="sub" id="rPrecioSub"></div>
         <div class="dec"><div class="badge" id="rBadge"></div><div class="sub" id="rFecha"></div></div>
         <div class="resumen" id="rResumen"></div>
+        <div id="rAvance"></div>
         <div class="sub" id="rIA" style="margin-top:10px;font-size:12px"></div>
         <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button></div>
       </div>
@@ -249,6 +327,7 @@ footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:40px;line-
       </div>
     </div>
 
+    <div id="rSeguir" style="margin:-4px 0 14px"></div>
     <div class="kpis" id="kpis"></div>
 
     <div class="tabs" id="tabs">
@@ -324,6 +403,113 @@ footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:40px;line-
     </div>
   </section>
 
+  </div><!-- /v-analizar -->
+
+  <!-- ================= MI PORTAFOLIO ================= -->
+  <div class="vista" id="v-portafolio">
+    <div class="g3">
+      <div class="card" id="pfCargar">
+        <div class="ctit"><h4>Cargá tu portafolio</h4><span class="sub" id="pfFuente"></span></div>
+        <div class="subtabs" id="pfModos">
+          <button data-m="archivo" class="on">📄 Archivo del broker</button>
+          <button data-m="texto">✍️ Escribirlo</button>
+          <button data-m="iol">🔗 InvertirOnline</button>
+        </div>
+        <div data-pm="archivo">
+          <label class="soltar" id="soltar"><input type="file" id="pfArchivo" accept=".xlsx,.xls,.csv,.txt" class="oculto">
+            <b>Arrastrá acá el Excel o CSV de tu tenencia</b><br>o tocá para elegirlo</label>
+          <div class="nota">Sirve el archivo de <b>Balanz, Cocos, IOL, Bull Market, PPI, Allaria</b> y otros: buscá “Tenencia” o “Portafolio” y exportalo a Excel. Detecta solo las columnas de ticker y cantidad.</div>
+        </div>
+        <div data-pm="texto" class="oculto">
+          <textarea id="pfTexto" rows="7" placeholder="Un activo por línea, ticker y cantidad:&#10;AAPL 10&#10;GGAL 200&#10;NVDA 15&#10;pesos 150000&#10;US$ 500"></textarea>
+          <button class="btn" style="margin-top:10px" onclick="pfSubirTexto()">Guardar portafolio</button>
+        </div>
+        <div data-pm="iol" class="oculto">
+          <div class="fila"><div><label for="iolU">Usuario de IOL</label><input id="iolU" autocomplete="username"></div><div><label for="iolC">Contraseña</label><input id="iolC" type="password" autocomplete="current-password"></div></div>
+          <button class="btn" onclick="pfIOL()">Traer mi portafolio de IOL</button>
+          <div class="nota">Usa la API oficial de InvertirOnline (tenés que tenerla habilitada en tu cuenta). La contraseña se usa una sola vez para leer la tenencia y no se guarda. Solo lectura: no puede operar.</div>
+        </div>
+        <div class="err" id="pfErr"></div>
+      </div>
+      <div class="card" id="pfResumen">
+        <div class="vacio"><span class="ic">💼</span><h3>Todavía no cargaste tu portafolio</h3>Subí el archivo de tu broker o escribilo, y te calculo cuánto vale, la frontera eficiente y los pesos óptimos.</div>
+      </div>
+    </div>
+
+    <div id="pfDetalle" class="oculto">
+      <div class="g2">
+        <div class="card"><div class="ctit"><h4>Composición</h4><span class="sub">por valor en pesos</span></div><div style="height:270px"><canvas id="chPf"></canvas></div></div>
+        <div class="card scroll"><div class="ctit"><h4>Tenencia</h4><span class="sub" id="pfFecha"></span></div><table class="tbl" id="pfTabla"></table></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>📐 Frontera eficiente y pesos óptimos</h4><span class="sub">Markowitz · retornos en dólares CCL · 2 años</span></div>
+        <div class="fila" style="grid-template-columns:1fr 1fr auto;align-items:end;gap:10px">
+          <div><label for="oTasa">Tasa libre de riesgo (USD, % anual)</label><input id="oTasa" type="number" step="0.5" value="4"></div>
+          <div><label for="oMax">Peso máximo por activo (%)</label><input id="oMax" type="number" step="5" value="40" min="10" max="100"></div>
+          <button class="btn" style="margin:0;width:auto;padding:12px 18px" id="oBtn" onclick="pfOptimizar()">Calcular</button>
+        </div>
+        <div class="err" id="oErr"></div>
+        <div id="oRes" class="oculto">
+          <div class="carteras" id="oCarteras"></div>
+          <div class="g2" style="margin-bottom:0">
+            <div><div style="height:340px"><canvas id="chFront"></canvas></div><div class="nota">Cada punto gris es una cartera posible con tus activos. La línea es la frontera eficiente: el máximo retorno esperado para cada nivel de riesgo.</div></div>
+            <div><div style="height:340px"><canvas id="chPesos"></canvas></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="g2 oculto" id="oExtra">
+        <div class="card scroll"><div class="ctit"><h4>⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
+        <div class="card scroll"><div class="ctit"><h4>🔗 Correlación entre tus activos</h4></div><table class="tbl heat" id="oCorr"></table><div class="nota">Cerca de 1: se mueven juntos (poca diversificación). Cerca de 0 o negativo: se compensan.</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MIS ESTRATEGIAS ================= -->
+  <div class="vista" id="v-estrategias">
+    <div class="g3">
+      <div class="card">
+        <div class="ctit"><h4>⭐ Seguir un activo</h4></div>
+        <p class="sub" style="margin-top:0;line-height:1.55">Anotá tu estrategia y cada semana los agentes vuelven a analizar el activo teniéndola en cuenta, comparan con el análisis anterior y te mandan el avance por mail.</p>
+        <div class="fila"><div><label for="sTk">Ticker</label><input id="sTk" list="lista" placeholder="AAPL" style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div><div><label for="sTipo">Tipo</label><select id="sTipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div></div>
+        <label for="sEst">Tu estrategia (opcional)</label>
+        <textarea id="sEst" rows="3" placeholder="Ej.: Compré a $27.000, quiero sumar si baja de $25.000 y tomar ganancia arriba de $33.000. Horizonte 6 meses."></textarea>
+        <button class="btn" id="sBtn" onclick="seguirNuevo()">⭐ Seguir</button>
+        <div class="err" id="sErr"></div>
+      </div>
+      <div class="card">
+        <div class="ctit"><h4>✉️ Mail semanal</h4></div>
+        <label class="switch"><input type="checkbox" id="prefSem" onchange="guardarPrefs()"> Mandarme cada semana el avance de mis estrategias</label>
+        <label for="prefDia">Día</label>
+        <select id="prefDia" onchange="guardarPrefs()"><option value="0">Lunes</option><option value="1">Martes</option><option value="2">Miércoles</option><option value="3">Jueves</option><option value="4">Viernes</option><option value="5">Sábado</option><option value="6">Domingo</option></select>
+        <div class="nota">Llega a <b id="prefMail"></b> alrededor de las 10 de la mañana.</div>
+        <button class="btn2" style="margin-top:12px" id="ahoraBtn" onclick="enviarAhora()">📨 Mandarme el informe ahora</button>
+      </div>
+    </div>
+    <div id="estLista"></div>
+    <div class="card oculto" id="buscBox"><div class="ctit"><h4>🕘 Buscaste hace poco</h4><span class="sub">quedan guardados en tu historial</span></div><div class="linea" id="buscados"></div></div>
+  </div>
+
+  <!-- ================= LOGIN ================= -->
+  <div id="login" class="modal login oculto" onclick="if(event.target===this)cerrarLogin()">
+    <div class="caja">
+      <div class="ctit"><h4 style="font-size:18px">Entrá con tu mail</h4><button class="btn2" onclick="cerrarLogin()">✕</button></div>
+      <p class="sub" style="line-height:1.55;margin-top:0" id="lMotivo">Así se guardan tus búsquedas, tu portafolio y tus estrategias. Sin contraseñas: te mandamos un código.</p>
+      <div id="lPaso1">
+        <label for="lMail">Tu mail</label><input id="lMail" type="email" autocomplete="email" placeholder="vos@gmail.com" onkeydown="if(event.key==='Enter')pedirCodigo()">
+        <button class="btn" id="lBtn1" onclick="pedirCodigo()">Mandame el código</button>
+      </div>
+      <div id="lPaso2" class="oculto">
+        <div class="sub" id="lInfo" style="line-height:1.5"></div>
+        <label for="lCod">Código de 6 números</label><input id="lCod" class="codigo" inputmode="numeric" maxlength="6" autocomplete="one-time-code" oninput="if(this.value.length===6)verificarCodigo()">
+        <button class="btn" id="lBtn2" onclick="verificarCodigo()">Entrar</button>
+        <div class="nota"><a href="#" onclick="lVolver();return false">Usar otro mail</a> · <a href="#" onclick="pedirCodigo(true);return false">Reenviar código</a></div>
+      </div>
+      <div class="err" id="lErr"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
   <div id="panel" class="modal oculto" onclick="if(event.target===this)cerrarPanel()">
     <div class="caja">
       <div class="ctit"><h4 style="font-size:18px">⚙️ Inteligencias artificiales</h4><button class="btn2" onclick="cerrarPanel()">✕ Cerrar</button></div>
@@ -369,7 +555,9 @@ function escalas(extra={}){ return {x:{grid:{display:false}, ticks:{maxTicksLimi
 // ---------- inicio
 async function init(){
   ["ticker","email"].forEach(k => { const v = store.get("ta_"+k); if(v && k==="email") $("#"+k).value = v; });
+  initExtra();
   CFG = await esperarServidor();
+  cargarMercado(); await cargarUsuario(); refrescarLista();
   try {
     $("#modoPill").textContent = CFG.mock ? "modo prueba (sin IA)" : "en línea";
     if(CFG.mock) $("#modoPill").classList.add("warn");
@@ -384,6 +572,7 @@ async function init(){
   document.querySelectorAll("#segRango button").forEach(b => b.onclick = () => { rango = +b.dataset.n; document.querySelectorAll("#segRango button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); });
   document.querySelectorAll("#chkOv input").forEach(i => i.onchange = graficoPrecio);
   const q = new URLSearchParams(location.search);
+  if(q.get("v")) vista(q.get("v"));
   if(q.get("r")) cargarReporte(q.get("r"));
   else if(q.get("demo")) { const r = await fetch("static/demo.json"); if(r.ok) mostrar(await r.json()); }
 }
@@ -483,7 +672,7 @@ async function cargarReporte(id){
 // ---------- enviar
 async function enviar(ev){
   ev.preventDefault();
-  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto"};
+  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: USR.email || $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto"};
   store.set("ta_ia", body.ia);
   $("#err").textContent = ""; $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…';
   store.set("ta_email", body.email); if(body.clave) store.set("ta_clave", body.clave);
@@ -495,6 +684,7 @@ async function enviar(ev){
     }
     if(!r.ok) throw new Error(j.detail || "Error");
     ID = j.id; nPasos = 0; arrancarProgreso(j.ticker, body.email);
+    if(USR.email) setTimeout(refrescarLista, 1000);
   } catch(e){ $("#err").textContent = e.message; }
   finally { $("#btn").disabled = false; $("#btn").textContent = "Analizar"; }
 }
@@ -519,6 +709,7 @@ async function sondear(){
       ETAPAS.forEach(([k],n) => { const el = $("#et-"+k); el.className = "et" + (n < i ? " ok" : n === i ? " act" : ""); });
       $("#barra").style.width = Math.max(5, (i+1)/ETAPAS.length*100) + "%"; }
     if(j.estado === "listo"){ clearInterval(timer); ETAPAS.forEach(([k]) => $("#et-"+k).className = "et ok"); $("#barra").style.width = "100%";
+      if(j.id_reporte) ID = j.id_reporte;
       setTimeout(() => { $("#progreso").style.display = "none"; mostrar(j.resultado, j.mail); history.replaceState(null, "", "?r="+ID); }, 600); return; }
     if(j.estado === "error"){ clearInterval(timer); $("#progTit").innerHTML = `<span class="neg">No se pudo completar el análisis:</span> ${esc(j.error)}`; return; }
   } catch(e){ $("#log").insertAdjacentHTML("beforeend", `<div class="neg">${esc(e.message)}</div>`); }
@@ -566,6 +757,7 @@ function mostrar(res, mail){
   $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v==="ars"?"on":""}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); });
 
+  pintarSeguir();
   tab("graf"); graficoPrecio(); graficosOsc(); graficosArb(); futuro();
   analisis(); debate(); macro(); noticias(); fundamentos();
   window.scrollTo({top:0, behavior:"smooth"});
@@ -683,6 +875,268 @@ function fundamentos(){
 }
 
 init();
+
+// ================================================================ CUENTA, VISTAS, MERCADO
+let USR = {email: null}, PF = null, OPT = null, carteraSel = "Máximo Sharpe", tLogin = null;
+const DIAS = ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
+const COL_CART = {"Actual":"#f59e0b","Mínima varianza":"#22d3ee","Máximo Sharpe":"#22c55e","Mismo riesgo, más retorno":"#a78bfa"};
+function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 3200); }
+async function api(ruta, opt={}){
+  const o = {...opt, headers:{...(opt.body && !(opt.body instanceof FormData) ? {"content-type":"application/json"} : {}), ...(opt.headers||{})}};
+  if(o.body && typeof o.body === "object" && !(o.body instanceof FormData)) o.body = JSON.stringify(o.body);
+  const r = await fetch("api/" + ruta, o); let j = {}; try { j = await r.json(); } catch(e){}
+  if(r.status === 401 && ruta !== "login/verificar"){ USR = {email:null}; pintarUsuario(); }
+  if(!r.ok) throw Object.assign(new Error(j.detail || "Error " + r.status), {status: r.status});
+  return j;
+}
+
+async function cargarUsuario(){
+  try { USR = await api("yo"); } catch(e){ USR = {email:null}; }
+  pintarUsuario();
+}
+function pintarUsuario(){
+  const u = USR.email;
+  $("#usrBox").innerHTML = u
+    ? `<div class="usr"><div class="av">${esc(u[0].toUpperCase())}</div><span class="sub" style="max-width:170px;overflow:hidden;text-overflow:ellipsis">${esc(u)}</span><button class="btn2" onclick="salir()">Salir</button></div>`
+    : `<button class="btn2" onclick="abrirLogin()">👤 Entrar</button>`;
+  $("#nSeg").textContent = USR.seguimientos || ""; $("#nSeg").classList.toggle("oculto", !USR.seguimientos);
+  if(u){ $("#email").value = u; $("#email").readOnly = true; $("#email").required = false; $("#emailLbl").textContent = "Te llega a tu mail (cuenta iniciada)"; }
+  else { $("#email").readOnly = false; $("#email").required = true; $("#emailLbl").textContent = "Tu mail (te llega el informe completo)"; }
+  if(RES) pintarSeguir();
+}
+async function salir(){ try { await api("logout", {method:"POST"}); } catch(e){} USR = {email:null}; PF = null; pintarUsuario(); vista("analizar"); toast("Sesión cerrada"); }
+
+function abrirLogin(motivo, despues){
+  tLogin = despues || null;
+  $("#lMotivo").textContent = motivo || "Así se guardan tus búsquedas, tu portafolio y tus estrategias. Sin contraseñas: te mandamos un código.";
+  $("#lMail").value = $("#email").value || store.get("ta_email") || ""; $("#lErr").textContent = "";
+  lVolver(); $("#login").classList.remove("oculto"); setTimeout(() => $("#lMail").focus(), 50);
+}
+function cerrarLogin(){ $("#login").classList.add("oculto"); }
+function lVolver(){ $("#lPaso1").classList.remove("oculto"); $("#lPaso2").classList.add("oculto"); }
+async function pedirCodigo(reenviar){
+  const m = $("#lMail").value.trim(); $("#lErr").textContent = "";
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){ $("#lErr").textContent = "Escribí un mail válido."; return; }
+  $("#lBtn1").disabled = true; $("#lBtn1").innerHTML = '<span class="spin"></span>Enviando…';
+  try {
+    const j = await api("login/codigo", {method:"POST", body:{email:m}});
+    $("#lPaso1").classList.add("oculto"); $("#lPaso2").classList.remove("oculto");
+    $("#lInfo").innerHTML = j.enviado ? `Te mandamos un código a <b>${esc(m)}</b>. Si no aparece en un minuto, mirá en Spam o Promociones.` : `${esc(j.aviso || "")} Tu código: <b style="font-size:16px">${esc(j.codigo)}</b>`;
+    $("#lCod").value = ""; setTimeout(() => $("#lCod").focus(), 50);
+    if(reenviar) toast("Código reenviado");
+  } catch(e){ $("#lErr").textContent = e.message; if(e.status === 429){ $("#lPaso1").classList.add("oculto"); $("#lPaso2").classList.remove("oculto"); $("#lInfo").innerHTML = `Usá el código que ya te mandamos a <b>${esc(m)}</b>.`; } }
+  finally { $("#lBtn1").disabled = false; $("#lBtn1").textContent = "Mandame el código"; }
+}
+async function verificarCodigo(){
+  const m = $("#lMail").value.trim(), c = $("#lCod").value.trim(); $("#lErr").textContent = "";
+  if(c.length !== 6) return;
+  $("#lBtn2").disabled = true;
+  try {
+    await api("login/verificar", {method:"POST", body:{email:m, codigo:c}});
+    store.set("ta_email", m); cerrarLogin(); await cargarUsuario(); toast("¡Listo! Entraste como " + m);
+    const f = tLogin; tLogin = null; if(f) f();
+  } catch(e){ $("#lErr").textContent = e.message; $("#lCod").select(); }
+  finally { $("#lBtn2").disabled = false; }
+}
+
+function vista(v){
+  if(v !== "analizar" && !USR.email){
+    abrirLogin(v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
+    return;
+  }
+  document.querySelectorAll(".vistas button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.querySelectorAll(".vista").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
+  if(v === "portafolio") cargarPortafolio();
+  if(v === "estrategias") cargarEstrategias();
+  if(v === "analizar") Object.values(charts).forEach(c => c.resize());
+  const q = new URLSearchParams(location.search); if(v === "analizar") q.delete("v"); else q.set("v", v);
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+}
+
+async function cargarMercado(){
+  try {
+    const m = await api("mercado"), D = m.dolares || {}, it = [];
+    const dol = (k, n) => D[k] && it.push([n, "$ " + nf(D[k].valor, 0), D[k].var_30d != null ? `<span class="${cls(D[k].var_30d)}">${pc(D[k].var_30d,1)} 30d</span>` : ""]);
+    dol("contadoconliqui", "Dólar CCL"); dol("bolsa", "Dólar MEP"); dol("blue", "Dólar blue"); dol("oficial", "Dólar oficial");
+    if(m.brecha != null) it.push(["Brecha CCL", nf(m.brecha,1) + "%", ""]);
+    if(m.riesgo_pais?.valor) it.push(["Riesgo país", nf(m.riesgo_pais.valor,0), m.riesgo_pais.hace_30d ? `<span class="${cls(-(m.riesgo_pais.valor - m.riesgo_pais.hace_30d))}">${m.riesgo_pais.valor - m.riesgo_pais.hace_30d > 0 ? "+" : ""}${nf(m.riesgo_pais.valor - m.riesgo_pais.hace_30d,0)} pb 30d</span>` : ""]);
+    if(m.inflacion) it.push(["Inflación " + (m.inflacion.mes || ""), nf(m.inflacion.valor,1) + "%", "mensual"]);
+    (m.indices || []).forEach(x => it.push([x.nombre, nf(x.valor, x.valor > 10000 ? 0 : 2), `<span class="${cls(x.var)}">${pc(x.var)}</span>`]));
+    $("#mercado").innerHTML = it.map(([k,v,s]) => `<div class="mk"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+  } catch(e){ $("#mercado").innerHTML = ""; }
+}
+
+// ================================================================ SEGUIR DESDE UN ANÁLISIS
+function pintarSeguir(){
+  const tk = RES?.paquete?.instrumento?.ticker || RES?.ticker; if(!tk) return;
+  const av = RES.avance;
+  $("#rAvance").innerHTML = av?.texto ? `<div class="avance">📈 <b>Avance de tu estrategia.</b> ${esc(av.texto)}${av.stop_tocado ? " ⚠️ Tocó el stop loss anterior." : ""}${av.objetivo_tocado ? " 🎯 Llegó al objetivo anterior." : ""}</div>` : "";
+  const seguido = (USR.lista || []).includes(tk);
+  $("#rSeguir").innerHTML = seguido
+    ? `<div class="seguir-cta">⭐ Seguís <b>${esc(tk)}</b>: cada ${DIAS[USR.dia_mail || 0]} te llega el avance. <button class="mini" onclick="vista('estrategias')">Ver mis estrategias</button></div>`
+    : `<div class="seguir-cta">⭐ <span style="flex:1">¿Querés que los agentes sigan <b>${esc(tk)}</b> y te manden el avance por mail cada semana?</span><button class="btn2" onclick="seguirActual()">Seguir ${esc(tk)}</button></div>`;
+}
+async function seguirActual(){
+  const tk = RES?.paquete?.instrumento?.ticker || RES?.ticker, tipo = RES?.paquete?.instrumento?.tipo;
+  if(!USR.email){ abrirLogin(`Entrá con tu mail para seguir ${tk} y recibir el avance cada semana.`, seguirActual); return; }
+  try { await api("seguir", {method:"POST", body:{ticker: tk, tipo}}); await refrescarLista(); toast(`⭐ Ahora seguís ${tk}. Anotá tu estrategia en "Mis estrategias".`); }
+  catch(e){ toast(e.message); }
+}
+async function refrescarLista(){
+  if(!USR.email){ USR.lista = []; return; }
+  try { const j = await api("estrategias"); USR.lista = j.seguidos.map(s => s.ticker); USR.seguimientos = j.seguidos.length; ESTR = j; } catch(e){}
+  pintarUsuario();
+}
+
+// ================================================================ PORTAFOLIO
+function pfModo(m){
+  document.querySelectorAll("#pfModos button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  document.querySelectorAll("[data-pm]").forEach(d => d.classList.toggle("oculto", d.dataset.pm !== m));
+}
+async function cargarPortafolio(){
+  try { const j = await api("portafolio"); if(j.portafolio) pintarPortafolio(j); } catch(e){ $("#pfErr").textContent = e.message; }
+}
+async function pfEnviar(promesa, btn){
+  $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
+  if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
+  try { const j = await promesa(); pintarPortafolio(j); OPT = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  catch(e){ $("#pfErr").textContent = e.message; }
+  finally { if(b){ b.disabled = false; b.textContent = txt; } }
+}
+function pfSubirTexto(){ pfEnviar(() => api("portafolio/texto", {method:"POST", body:{texto: $("#pfTexto").value}}), "#pfCargar [data-pm=texto] .btn"); }
+function pfIOL(){ const u = $("#iolU").value.trim(), c = $("#iolC").value; if(!u || !c){ $("#pfErr").textContent = "Completá usuario y contraseña de IOL."; return; }
+  pfEnviar(() => api("portafolio/iol", {method:"POST", body:{usuario:u, clave:c}}), "#pfCargar [data-pm=iol] .btn").finally(() => $("#iolC").value = ""); }
+function pfArchivo(f){ if(!f) return; const fd = new FormData(); fd.append("archivo", f);
+  $("#soltar").innerHTML = `<span class="spin"></span> Leyendo <b>${esc(f.name)}</b>…`;
+  pfEnviar(() => api("portafolio/archivo", {method:"POST", body: fd})).finally(() => $("#soltar").innerHTML = `<input type="file" id="pfArchivo" accept=".xlsx,.xls,.csv,.txt" class="oculto"><b>Arrastrá acá el Excel o CSV de tu tenencia</b><br>o tocá para elegirlo`, enganchar()); }
+function enganchar(){ const i = $("#pfArchivo"); if(i) i.onchange = () => pfArchivo(i.files[0]); }
+
+function pintarPortafolio(j){
+  PF = j; const V = j.valuacion, pf = j.portafolio;
+  $("#pfFuente").textContent = "Cargado: " + (pf.fuente || "") ;
+  $("#pfTexto").value = pf.posiciones.map(p => `${p.ticker} ${p.cantidad}`).join("\n") + (pf.efectivo?.ARS ? `\npesos ${pf.efectivo.ARS}` : "") + (pf.efectivo?.USD ? `\nUS$ ${pf.efectivo.USD}` : "");
+  const nAct = V.posiciones.length;
+  $("#pfResumen").innerHTML = `<div class="ctit"><h4>Tu portafolio hoy</h4><span class="sub">CCL $ ${nf(V.ccl,2)}</span></div>
+    <div style="font-size:34px;font-weight:800;letter-spacing:-.5px">$ ${nf(V.total_ars,0)}</div>
+    <div class="sub" style="font-size:15px;margin-bottom:14px">≈ US$ ${nf(V.total_usd,0)} al dólar CCL</div>
+    <div class="kpis" style="grid-template-columns:1fr 1fr;margin:0">
+      <div class="kpi"><div class="k">Activos</div><div class="v">${nAct}</div><div class="s">${V.sin_precio?.length ? "sin precio: " + esc(V.sin_precio.join(", ")) : "todos con precio"}</div></div>
+      <div class="kpi"><div class="k">Efectivo</div><div class="v">$ ${nf(V.efectivo_ars,0)}</div><div class="s">${nf(V.total_ars ? V.efectivo_ars / V.total_ars * 100 : 0,1)}% del total</div></div>
+      <div class="kpi"><div class="k">Mayor posición</div><div class="v">${esc(V.posiciones[0]?.ticker || "–")}</div><div class="s">${nf((V.posiciones[0]?.peso || 0)*100,1)}% del total</div></div>
+      <div class="kpi"><div class="k">Concentración</div><div class="v">${nf(V.posiciones.reduce((a,p) => a + p.peso*p.peso, 0) * 100, 0)}</div><div class="s">índice HHI (100 = un solo activo)</div></div>
+    </div>`;
+  $("#pfDetalle").classList.remove("oculto");
+  $("#pfFecha").textContent = "precios al " + V.fecha.split("-").reverse().join("/");
+  $("#pfTabla").innerHTML = `<tr><th>Activo</th><th>Cantidad</th><th>Precio</th><th>Valor $</th><th>US$</th><th>Peso</th><th></th></tr>` +
+    V.posiciones.map(p => `<tr><td class="t">${esc(p.ticker)} <span class="sub" style="font-weight:400;font-size:11px">${esc(p.tipo)}</span></td><td>${nf(p.cantidad,0)}</td><td>${nf(p.precio)}</td><td>${nf(p.valor_ars,0)}</td><td>${nf(p.valor_usd,0)}</td>
+      <td><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">${nf(p.peso*100,1)}%<div class="barp" style="width:60px"><i style="width:${p.peso*100}%"></i></div></div></td>
+      <td style="white-space:nowrap"><button class="mini" onclick="analizarTk('${esc(p.ticker)}')">🔍</button> <button class="mini ${p.seguido ? "on" : ""}" onclick="seguirTk('${esc(p.ticker)}', this)">${p.seguido ? "⭐" : "☆"}</button></td></tr>`).join("") +
+    (V.efectivo_ars ? `<tr><td class="t">Efectivo</td><td></td><td></td><td>${nf(V.efectivo_ars,0)}</td><td>${nf(V.ccl ? V.efectivo_ars / V.ccl : null,0)}</td><td>${nf(V.efectivo_ars / V.total_ars * 100,1)}%</td><td></td></tr>` : "");
+  const pal = [C.ind, C.cian, C.verde, C.amb, C.vio, C.rosa, "#38bdf8", "#facc15", "#fb7185", "#34d399", "#c084fc", C.gris];
+  const lab = V.posiciones.map(p => p.ticker), val = V.posiciones.map(p => p.valor_ars);
+  if(V.efectivo_ars){ lab.push("Efectivo"); val.push(V.efectivo_ars); }
+  mk("chPf", {type:"doughnut", data:{labels: lab, datasets:[{data: val, backgroundColor: lab.map((_,i) => pal[i % pal.length]), borderColor:"#0c1224", borderWidth:2}]},
+    options:{maintainAspectRatio:false, cutout:"62%", plugins:{legend:{position:"right"}, tooltip:{callbacks:{label: c => ` ${c.label}: $ ${nf(c.raw,0)} (${nf(c.raw / val.reduce((a,b)=>a+b,0) * 100,1)}%)`}}}}});
+}
+
+async function pfOptimizar(){
+  $("#oErr").textContent = ""; $("#oBtn").disabled = true; $("#oBtn").innerHTML = '<span class="spin"></span>Calculando…';
+  try {
+    const j = await api("portafolio/optimizar", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
+    OPT = j.optimizacion;
+    if(OPT.error){ $("#oErr").textContent = OPT.error; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); return; }
+    $("#oRes").classList.remove("oculto"); $("#oExtra").classList.remove("oculto"); pintarOptim();
+  } catch(e){ $("#oErr").textContent = e.message; }
+  finally { $("#oBtn").disabled = false; $("#oBtn").textContent = "Calcular"; }
+}
+function pintarOptim(){
+  const O = OPT, act = O.carteras.find(c => c.nombre === "Actual");
+  $("#oCarteras").innerHTML = O.carteras.map(c => `<div class="cart ${c.nombre === carteraSel ? "on" : ""}" onclick="carteraSel='${c.nombre}';pintarOptim()">
+    <div class="n"><i style="background:${COL_CART[c.nombre]}"></i>${esc(c.nombre)}</div>
+    <div class="r ${cls(c.ret)}">${pc(c.ret,1)}</div><div class="s">retorno esperado/año (USD)</div>
+    <div class="s" style="margin-top:4px">riesgo ${nf(c.vol,1)}% · Sharpe <b style="color:var(--txt)">${nf(c.sharpe,2)}</b>${c.nombre !== "Actual" && act ? ` <span class="${cls(c.sharpe - act.sharpe)}">(${c.sharpe - act.sharpe > 0 ? "+" : ""}${nf(c.sharpe - act.sharpe,2)})</span>` : ""}</div></div>`).join("");
+  const ds = [
+    {type:"scatter", label:"Carteras posibles", data: O.nube.map(p => ({x:p.vol, y:p.ret})), pointRadius:1.6, backgroundColor:"rgba(139,147,181,.22)", order:5},
+    {type:"line", label:"Frontera eficiente", data: O.frontera.map(p => ({x:p.vol, y:p.ret})), borderColor: C.cian, borderWidth:2.5, pointRadius:0, tension:.3, order:2},
+    {type:"scatter", label:"Activos", data: O.activos.map(a => ({x:a.vol, y:a.ret, t:a.ticker})), pointRadius:5, pointStyle:"rectRot", backgroundColor:"#e6e9f5", order:3},
+    ...O.carteras.map(c => ({type:"scatter", label:c.nombre, data:[{x:c.vol, y:c.ret}], pointRadius: c.nombre === carteraSel ? 10 : 7, pointBorderWidth:2, pointBorderColor:"#fff", backgroundColor: COL_CART[c.nombre], order:1}))];
+  mk("chFront", {data:{datasets: ds}, options:{maintainAspectRatio:false, interaction:{mode:"nearest", intersect:true},
+    scales:{x:{type:"linear", title:{display:true, text:"Riesgo (volatilidad anual %)"}, grid:{color:C.grid}}, y:{title:{display:true, text:"Retorno esperado anual % (USD)"}, grid:{color:C.grid}}},
+    plugins:{legend:{labels:{filter: i => i.text !== "Carteras posibles"}}, tooltip:{callbacks:{label: c => `${c.raw.t || c.dataset.label}: retorno ${nf(c.raw.y,1)}% · riesgo ${nf(c.raw.x,1)}%`}}}}});
+  const sel = O.carteras.find(c => c.nombre === carteraSel) || O.carteras[2];
+  mk("chPesos", {type:"bar", data:{labels: O.tickers, datasets:[
+      {label:"Actual", data: O.tickers.map(t => act.pesos[t]*100), backgroundColor: COL_CART["Actual"] + "aa", borderRadius:5},
+      ...(sel.nombre !== "Actual" ? [{label: sel.nombre, data: O.tickers.map(t => sel.pesos[t]*100), backgroundColor: COL_CART[sel.nombre], borderRadius:5}] : [])]},
+    options:{maintainAspectRatio:false, plugins:{title:{display:true, text:"Pesos: actual vs " + sel.nombre, color:C.txt}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.raw,1)}%`}}}, scales:{x:{grid:{display:false}}, y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
+  $("#oReb").innerHTML = `<tr><th>Activo</th><th>Hoy</th><th>Objetivo</th><th>Diferencia $</th><th>Acción</th></tr>` + O.rebalanceo.map(r => {
+    const acc = !r.unidades ? `<span class="sub">mantener</span>` : r.unidades > 0 ? `<span class="pos">comprar ${r.unidades}</span>` : `<span class="neg">vender ${-r.unidades}</span>`;
+    return `<tr><td class="t">${esc(r.ticker)}</td><td>${nf(r.actual_ars,0)}</td><td>${nf(r.objetivo_ars,0)}</td><td class="${cls(r.diferencia_ars)}">${r.diferencia_ars > 0 ? "+" : ""}${nf(r.diferencia_ars,0)}</td><td>${acc}</td></tr>`; }).join("") +
+    (O.excluidos?.length ? `<tr><td colspan="5" class="sub" style="font-family:inherit">Fuera de la optimización (bonos, futuros o sin historia): ${esc(O.excluidos.join(", "))}</td></tr>` : "");
+  const M = O.correlacion, col = v => v >= 0 ? `rgba(244,63,94,${Math.min(.75, v*.75)})` : `rgba(34,211,238,${Math.min(.75, -v*.75)})`;
+  $("#oCorr").innerHTML = `<tr><th></th>${M.tickers.map(t => `<th style="text-align:center">${esc(t)}</th>`).join("")}</tr>` +
+    M.matriz.map((f,i) => `<tr><td class="t">${esc(M.tickers[i])}</td>${f.map(v => `<td style="background:${col(v)}">${nf(v,2)}</td>`).join("")}</tr>`).join("");
+}
+
+function analizarTk(t){ vista("analizar"); nuevo(); $("#ticker").value = t; $("#tipo").value = ""; window.scrollTo({top:0, behavior:"smooth"}); $("#ticker").focus(); toast(`Tocá "Analizar" para correr los agentes sobre ${t}`); }
+async function seguirTk(t, b){
+  try {
+    if((USR.lista || []).includes(t)){ await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); toast(`Dejaste de seguir ${t}`); }
+    else { await api("seguir", {method:"POST", body:{ticker:t}}); toast(`⭐ Ahora seguís ${t}`); }
+    await refrescarLista(); if(b){ const s = (USR.lista || []).includes(t); b.classList.toggle("on", s); b.textContent = s ? "⭐" : "☆"; }
+  } catch(e){ toast(e.message); }
+}
+
+// ================================================================ ESTRATEGIAS
+let ESTR = null;
+async function cargarEstrategias(){
+  $("#prefMail").textContent = USR.email || ""; $("#prefSem").checked = !!USR.mail_semanal; $("#prefDia").value = USR.dia_mail || 0;
+  if(!ESTR) $("#estLista").innerHTML = `<div class="card vacio"><span class="spin"></span> Cargando…</div>`;
+  try { ESTR = await api("estrategias"); } catch(e){ $("#estLista").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  USR.lista = ESTR.seguidos.map(s => s.ticker); USR.seguimientos = ESTR.seguidos.length; pintarUsuario();
+  const fc = f => f ? f.slice(0,10).split("-").reverse().join("/") : "";
+  $("#estLista").innerHTML = ESTR.seguidos.length ? ESTR.seguidos.map(s => {
+    const u = s.ultimo, h = (s.historial || []).slice().reverse();
+    let av = "";
+    if(h.length >= 2 && h[0].precio && u.precio){ const v = (u.precio / h[0].precio - 1) * 100; av = `<div class="avance">Desde que lo seguís (${fc(h[0].fecha)}) el precio ${v >= 0 ? "subió" : "bajó"} <b class="${cls(v)}">${nf(Math.abs(v),1)}%</b> en pesos. ${h.length} análisis guardados.</div>`; }
+    return `<div class="est-card"><div class="est-cab">
+        <div><h3>${esc(s.ticker)} ${u ? `<span class="bd ${esc(u.decision)}">${esc(u.decision)}</span>` : ""}</h3>
+          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · $ ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail semanal, o tocá Analizar ahora."}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
+      ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
+      ${av}
+      <label>Tu estrategia para ${esc(s.ticker)}</label>
+      <textarea rows="2" data-tk="${esc(s.ticker)}" onchange="guardarEstrategia(this)" placeholder="Precio de compra, objetivo, hasta cuándo pensás tenerlo… Los agentes lo leen en cada análisis.">${esc(s.estrategia || "")}</textarea>
+      ${h.length ? `<div class="linea">${h.map(x => `<a class="p ${esc(x.decision)}" href="?r=${esc(x.id)}" title="$ ${nf(x.precio)}">${fc(x.fecha)}<b>${esc(x.decision)}</b></a>`).join("")}</div>` : ""}
+    </div>`; }).join("")
+    : `<div class="card vacio"><span class="ic">⭐</span><h3>Todavía no seguís ningún activo</h3>Agregá uno arriba, o tocá “Seguir” al final de cualquier análisis.</div>`;
+  $("#buscBox").classList.toggle("oculto", !ESTR.buscados.length);
+  $("#buscados").innerHTML = ESTR.buscados.map(b => `<span class="p ${esc(b.decision)}" style="display:inline-flex;gap:6px;align-items:center"><a href="?r=${esc(b.id)}" style="color:var(--txt);text-decoration:none;font-weight:700">${esc(b.ticker)}</a> ${fc(b.fecha)}<b>${esc(b.decision)}</b> <button class="mini" onclick="seguirTk('${esc(b.ticker)}').then(cargarEstrategias)">☆ Seguir</button></span>`).join("");
+}
+async function seguirNuevo(){
+  const t = $("#sTk").value.trim().toUpperCase(); $("#sErr").textContent = "";
+  if(!t){ $("#sErr").textContent = "Escribí un ticker."; return; }
+  try { await api("seguir", {method:"POST", body:{ticker:t, tipo: $("#sTipo").value || null, estrategia: $("#sEst").value}}); $("#sTk").value = ""; $("#sEst").value = ""; toast(`⭐ Ahora seguís ${t}`); cargarEstrategias(); }
+  catch(e){ $("#sErr").textContent = e.message; }
+}
+async function guardarEstrategia(el){ try { await api("estrategia", {method:"POST", body:{ticker: el.dataset.tk, estrategia: el.value}}); toast("Estrategia guardada"); } catch(e){ toast(e.message); } }
+async function dejarSeguir(t){ if(!confirm(`¿Dejar de seguir ${t}? El historial de análisis queda guardado.`)) return; try { await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); cargarEstrategias(); } catch(e){ toast(e.message); } }
+async function guardarPrefs(){ try { USR = {...USR, ...(await api("preferencias", {method:"POST", body:{dia_mail: +$("#prefDia").value, mail_semanal: $("#prefSem").checked}}))}; toast("Preferencias guardadas"); } catch(e){ toast(e.message); } }
+async function enviarAhora(){
+  if(!(USR.lista || []).length){ toast("Primero seguí al menos un activo."); return; }
+  $("#ahoraBtn").disabled = true;
+  try { const j = await api("estrategias/enviar-ahora", {method:"POST"}); toast(j.mensaje); } catch(e){ toast(e.message); }
+  finally { setTimeout(() => $("#ahoraBtn").disabled = false, 4000); }
+}
+
+function initExtra(){
+  document.querySelectorAll(".vistas button").forEach(b => b.onclick = () => vista(b.dataset.v));
+  document.querySelectorAll("#pfModos button").forEach(b => b.onclick = () => pfModo(b.dataset.m));
+  enganchar();
+  const z = $("#soltar");
+  ["dragenter","dragover"].forEach(e => z.addEventListener(e, ev => { ev.preventDefault(); z.classList.add("sobre"); }));
+  ["dragleave","drop"].forEach(e => z.addEventListener(e, ev => { ev.preventDefault(); z.classList.remove("sobre"); }));
+  z.addEventListener("drop", ev => pfArchivo(ev.dataTransfer.files[0]));
+}
 </script>
 </body>
 </html>
