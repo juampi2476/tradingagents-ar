@@ -584,6 +584,7 @@ class PedidoPlan(BaseModel):
     peso_max: Optional[float] = 40.0
     banda: Optional[float] = 5.0
     usar_efectivo: Optional[bool] = False
+    objetivo: Optional[str] = "recomendada"
 
 
 @app.post("/api/portafolio/plan")
@@ -599,7 +600,8 @@ def portafolio_plan(p: PedidoPlan, request: Request):
     o = cartera.optimizar(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100)
     if o.get("error"):
         raise HTTPException(400, o["error"])
-    pl = cartera.plan(v, o, rob, banda=max(0.5, min(20.0, p.banda or 5)) / 100, usar_efectivo=bool(p.usar_efectivo))
+    pl = cartera.plan(v, o, rob, banda=max(0.5, min(20.0, p.banda or 5)) / 100, usar_efectivo=bool(p.usar_efectivo),
+                      objetivo=p.objetivo or "recomendada")
     return JSONResponse(json.loads(json.dumps(pl, default=float)))
 
 
@@ -637,6 +639,43 @@ def portafolio_excel(request: Request, tasa_libre: float = 4.0, peso_max: float 
     datos = verificacion.excel(R, o, rob, ver)
     return Response(datos, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="portafolio_{_hoy()}.xlsx"'})
+
+
+@app.post("/api/portafolio/situacion")
+def portafolio_situacion(p: PedidoOptim, request: Request):
+    """Cómo está la cartera hoy: ganancia, rendimientos por plazo, caída y riesgo."""
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    s = cartera.situacion(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100)
+    return JSONResponse(json.loads(json.dumps({"valuacion": v, "situacion": s}, default=float)))
+
+
+class PedidoCostos(BaseModel):
+    costos: dict
+
+
+@app.post("/api/portafolio/costos")
+def portafolio_costos(p: PedidoCostos, request: Request):
+    """Guarda el precio promedio de compra de cada activo (en pesos por unidad)."""
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    for x in pf["posiciones"]:
+        if x["ticker"] in p.costos:
+            try:
+                c = float(p.costos[x["ticker"]] or 0)
+            except (TypeError, ValueError):
+                continue
+            if c > 0:
+                x["costo"] = c
+            else:
+                x.pop("costo", None)
+    db.guardar_portafolio(e, pf["posiciones"], pf["efectivo"], pf.get("fuente") or "manual")
+    return portafolio_ver_(e)
 
 
 # ================================================================== MERCADO EN VIVO (franja de la portada)
