@@ -20,6 +20,8 @@ from .instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, resolver
 COL_TICKER = ["ticker", "símbolo", "simbolo", "especie", "instrumento", "activo", "código", "codigo", "symbol", "titulo", "título"]
 COL_CANT = ["cantidad", "nominales", "tenencia", "cant", "qty", "cantidad disponible", "valor nominal", "vn", "unidades"]
 COL_VALOR = ["valorizado", "valuación", "valuacion", "monto", "total", "valor actual", "importe", "valor"]
+COL_COSTO = ["precio promedio", "ppc", "costo promedio", "precio promedio de compra", "precio de compra", "p. promedio",
+             "precio compra", "costo unitario", "pcio. promedio", "promedio", "costo"]
 COL_PRECIO = ["último precio", "ultimo precio", "precio", "cotización", "cotizacion", "último", "ultimo"]
 EFECTIVO = {"$": "ARS", "PESOS": "ARS", "ARS": "ARS", "CAUCION": "ARS", "US$": "USD", "USD": "USD",
             "DOLARES": "USD", "DÓLARES": "USD", "MEP": "USD", "DOLAR MEP": "USD", "USD MEP": "USD"}
@@ -47,6 +49,8 @@ def _numero(v) -> float | None:
     # formato argentino 1.234,56 -> 1234.56
     if "," in s and s.rfind(",") > s.rfind("."):
         s = s.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", s):  # 28.000 o 1.234.567: punto de miles argentino
+        s = s.replace(".", "")
     else:
         s = s.replace(",", "")
     try:
@@ -79,14 +83,19 @@ def leer_texto(texto: str) -> tuple[list, dict]:
         txts = [p for p in partes if p not in nums]
         if not nums or not txts:
             continue
-        nombre, cant = " ".join(txts).upper(), _numero(nums[0])
+        nombre, cant = " ".join(t for t in txts if t != "@").upper(), _numero(nums[0])
         if nombre in EFECTIVO:
             ef[EFECTIVO[nombre]] = ef.get(EFECTIVO[nombre], 0) + cant
             continue
         t = _ticker(txts[0])
         if t and cant:
-            pos[t] = pos.get(t, 0) + cant
-    return [{"ticker": t, "cantidad": c} for t, c in pos.items()], ef
+            p = pos.setdefault(t, {"ticker": t, "cantidad": 0.0})
+            costo = _numero(nums[1]) if len(nums) > 1 else None
+            if costo:  # precio promedio ponderado si el activo aparece dos veces
+                previo = p.get("costo")
+                p["costo"] = costo if not previo else (previo * p["cantidad"] + costo * cant) / (p["cantidad"] + cant)
+            p["cantidad"] += cant
+    return list(pos.values()), ef
 
 
 def leer_archivo(contenido: bytes, nombre: str) -> tuple[list, dict]:
@@ -115,7 +124,11 @@ def leer_archivo(contenido: bytes, nombre: str) -> tuple[list, dict]:
         df = crudo.iloc[enc + 1:].copy()
         df.columns = [str(x) for x in crudo.iloc[enc].tolist()]
         ct, cc = _buscar_col(df.columns, COL_TICKER), _buscar_col(df.columns, COL_CANT)
-        cv, cp = _buscar_col(df.columns, COL_VALOR), _buscar_col(df.columns, COL_PRECIO)
+        ck = _buscar_col(df.columns, COL_COSTO)
+        cv = _buscar_col(df.columns, COL_VALOR)
+        cp = _buscar_col([c for c in df.columns if c != ck], COL_PRECIO)
+        if cv == ck:
+            cv = _buscar_col([c for c in df.columns if c != ck], COL_VALOR)
         for _, f in df.iterrows():
             crudo_t = str(f.get(ct, "")).strip().upper()
             cant = _numero(f.get(cc)) if cc else None
@@ -133,6 +146,8 @@ def leer_archivo(contenido: bytes, nombre: str) -> tuple[list, dict]:
                 p["valor_informado"] = p.get("valor_informado", 0) + valor
             if cp and _numero(f.get(cp)):
                 p["precio_informado"] = _numero(f.get(cp))
+            if ck and _numero(f.get(ck)):
+                p["costo"] = _numero(f.get(ck))
     return list(pos.values()), ef
 
 
@@ -155,6 +170,7 @@ def importar_iol(usuario: str, clave: str) -> tuple[list, dict]:
         pos.append({"ticker": tick, "cantidad": float(a.get("cantidad") or 0),
                     "valor_informado": float(a.get("valorizado") or 0) or None,
                     "precio_informado": float(a.get("ultimoPrecio") or 0) or None,
+                    "costo": float(a.get("ppc") or 0) or None,
                     "tipo_iol": t.get("tipo"), "descripcion": t.get("descripcion")})
     ef = {}
     try:
@@ -195,8 +211,15 @@ def valuar(posiciones: list, efectivo: dict, hasta: str) -> dict:
         else:
             sin_precio.append(t)
             continue
-        filas.append({"ticker": t, "tipo": tipo, "cantidad": p["cantidad"], "precio": precio,
-                      "valor_ars": round(valor, 2), "valor_usd": round(valor / ccl, 2) if ccl else None})
+        fila = {"ticker": t, "tipo": tipo, "cantidad": p["cantidad"], "precio": precio,
+                "valor_ars": round(valor, 2), "valor_usd": round(valor / ccl, 2) if ccl else None}
+        if p.get("costo"):
+            div = 100 if tipo == "bono" and precio and precio > 1000 else 1
+            invertido = p["cantidad"] * p["costo"] / div
+            fila.update({"costo": p["costo"], "invertido_ars": round(invertido, 2),
+                         "ganancia_ars": round(valor - invertido, 2),
+                         "ganancia_pct": round((valor / invertido - 1) * 100, 2) if invertido else None})
+        filas.append(fila)
     total_tit = sum(f["valor_ars"] for f in filas)
     ef_ars = float(efectivo.get("ARS", 0) or 0) + float(efectivo.get("USD", 0) or 0) * (ccl or 0)
     total = total_tit + ef_ars
@@ -376,7 +399,7 @@ def _n(x, d=2):
 
 
 def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar_efectivo: bool = False,
-         castigo_inestabilidad: float = 0.03) -> dict:
+         castigo_inestabilidad: float = 0.03, objetivo: str = "recomendada") -> dict:
     """Arma la cartera objetivo y los pasos concretos para llegar a ella.
 
     1) Ancla robusta (López de Prado et al.): entre los métodos que no dependen de pronósticos
@@ -442,6 +465,21 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
     elif ipo not in car:
         porque.append("IPO (Butler y Kwon) no se usa: hacen falta 2 años de historia en común entre tus activos.")
 
+    # el usuario puede pedir otra cartera de destino en vez de la recomendada
+    if objetivo != "recomendada" and objetivo in car:
+        w_obj, nombre, ipo_usado = np.array([car[objetivo]["pesos"][t] for t in tickers]), objetivo, False
+        porque = [{"Mismo riesgo, más retorno": "Destino elegido: la cartera con el MISMO riesgo que la tuya pero el mayor retorno "
+                                                 "esperado posible con tus activos (Markowitz clásico).",
+                   "Máximo Sharpe": "Destino elegido: la cartera con el mejor retorno por unidad de riesgo (Markowitz clásico).",
+                   "Mínima varianza": "Destino elegido: la cartera de menor riesgo posible con tus activos."}.get(
+                      objetivo, f"Destino elegido: {objetivo}.")]
+        if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe"):
+            porque.append("Ojo: el retorno esperado sale del promedio de los últimos 2 años, que es lo más difícil de estimar. "
+                          + (f"En el backtest, el Markowitz clásico tuvo Sharpe {_n(bt['Markowitz clásico']['sharpe'])} fuera de muestra"
+                             f" y sus pesos se mueven ±{_n(inest.get('Markowitz clásico', 0), 1)} puntos si cambian un poco los datos. "
+                             if bt.get("Markowitz clásico") else "")
+                          + "Por eso conviene no ir todo de una y revisar cada mes.")
+
     def met(w):
         r, v = float(w @ mu), float(np.sqrt(w @ cov @ w))
         return {"ret": round(r * 100, 2), "vol": round(v * 100, 2), "sharpe": round((r - tasa) / v, 2) if v else None}
@@ -455,8 +493,8 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
     w_act = np.array([valores[t] / invertido for t in tickers]) if invertido else np.zeros(len(tickers))
     filas = []
     for i, t in enumerate(tickers):
-        objetivo = total * w_obj[i]
-        dif = objetivo - valores[t]
+        monto_obj = total * w_obj[i]
+        dif = monto_obj - valores[t]
         p_act, p_obj = valores[t] / total if total else 0, w_obj[i]
         precio = pos[t].get("precio") or 0
         filas.append({"ticker": t, "peso_actual": round(p_act * 100, 1), "peso_objetivo": round(float(p_obj) * 100, 1),
@@ -511,8 +549,11 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
     if excl:
         reglas.append(f"No se tocan {', '.join(excl)} (bonos, futuros o sin historia suficiente): quedan como están.")
 
-    return {"objetivo": {"nombre": nombre, "ancla": ancla, "con_ipo": ipo_usado,
+    return {"destino": objetivo, "recomendada": {"nombre": f"70 % {ancla} + 30 % IPO" if ipo_usado else ancla} if objetivo == "recomendada" else None,
+            "objetivo": {"nombre": nombre, "ancla": ancla, "con_ipo": ipo_usado,
                          "pesos": {t: round(float(x), 4) for t, x in zip(tickers, w_obj)}, **met(w_obj)},
+            "backtest_destino": bt.get(ancla) if objetivo == "recomendada" else
+            bt.get("Markowitz clásico") if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe") else None,
             "actual": met(w_act), "backtest_ancla": bt.get(ancla), "backtest_ipo": bt.get(ipo) if ipo_usado else None,
             "backtest_1n": bt.get("Partes iguales (1/N)"), "porque": porque, "pasos": orden,
             "resumen": {"total_ars": round(total, 2), "ventas_ars": round(sum(f["monto_ars"] for f in ventas), 2),
@@ -526,3 +567,100 @@ def retornos_optimizacion(valuacion: dict, hasta: str) -> pd.DataFrame:
     """Exactamente los mismos retornos que usa optimizar() (últimas 504 ruedas, USD CCL)."""
     pos = [p for p in valuacion["posiciones"] if p["tipo"] in ("cedear", "local", "otro")]
     return _retornos_usd([p["ticker"] for p in pos], hasta, 1825).tail(504)
+
+
+# ------------------------------------------------------------------ cómo está la cartera hoy
+
+def situacion(valuacion: dict, hasta: str, tasa_libre: float = 0.04) -> dict:
+    """Rendimiento de la cartera TAL COMO ESTÁ HOY (mismas cantidades) en distintos plazos,
+    en pesos y en dólares CCL, más ganancia contra el precio de compra si se conoce."""
+    pos = valuacion["posiciones"]
+    ccl = mercado.serie_ccl(hasta, 420)
+    precios = {}
+    for p in pos:
+        df = mercado.precios(f"{p['ticker']}.BA", hasta, 400)
+        if not df.empty:
+            div = 100 if p["tipo"] == "bono" and p.get("precio") and p["precio"] > 1000 else 1
+            precios[p["ticker"]] = df["Close"] * p["cantidad"] / div
+    out = {"fecha": hasta}
+    # ganancia contra precio de compra
+    con_costo = [p for p in pos if p.get("invertido_ars")]
+    if con_costo:
+        inv = sum(p["invertido_ars"] for p in con_costo)
+        val = sum(p["valor_ars"] for p in con_costo)
+        out["ganancia"] = {"invertido_ars": round(inv, 2), "valor_ars": round(val, 2),
+                           "ganancia_ars": round(val - inv, 2), "ganancia_pct": round((val / inv - 1) * 100, 2) if inv else None,
+                           "activos_con_costo": len(con_costo), "activos_total": len(pos)}
+    if not precios:
+        return out
+    V = pd.DataFrame(precios).sort_index().ffill(limit=5)
+    V = V[V.index >= V.dropna().index.min()] if not V.dropna().empty else V
+    V = V.fillna(0)
+    total_ars = V.sum(axis=1) + float(valuacion.get("efectivo_ars") or 0)
+    c = ccl.reindex(total_ars.index).ffill().bfill() if ccl is not None and not ccl.empty else None
+    total_usd = total_ars / c if c is not None else None
+    paso = max(1, len(total_ars) // 260)
+    out["serie"] = {"fechas": [d.strftime("%Y-%m-%d") for d in total_ars.index[::paso]],
+                    "ars": [round(float(x), 2) for x in total_ars.values[::paso]],
+                    "usd": [round(float(x), 2) for x in total_usd.values[::paso]] if total_usd is not None else None}
+
+    def rend(serie, dias):
+        if serie is None or len(serie) < 2:
+            return None
+        ini = serie[serie.index <= serie.index[-1] - pd.Timedelta(days=dias)]
+        if ini.empty:
+            return None
+        return round(float(serie.iloc[-1] / ini.iloc[-1] - 1) * 100, 2)
+
+    plazos = [("1 semana", 7), ("1 mes", 30), ("3 meses", 91), ("6 meses", 182), ("1 año", 365)]
+    inicio_anio = pd.Timestamp(year=pd.Timestamp(hasta).year, month=1, day=1)
+    filas = [{"plazo": n, "ars": rend(total_ars, d), "usd": rend(total_usd, d)} for n, d in plazos]
+    ya = total_ars[total_ars.index < inicio_anio]
+    if not ya.empty:
+        filas.insert(4, {"plazo": "En el año", "ars": round(float(total_ars.iloc[-1] / ya.iloc[-1] - 1) * 100, 2),
+                         "usd": round(float(total_usd.iloc[-1] / total_usd[total_usd.index < inicio_anio].iloc[-1] - 1) * 100, 2)
+                         if total_usd is not None else None})
+    out["rendimientos"] = filas
+    base = total_usd if total_usd is not None else total_ars
+    r = np.log(base).diff().dropna()
+    r = r[r.abs() < 0.35]
+    pico = base.cummax()
+    out["riesgo"] = {"vol_anual": round(float(r.std() * np.sqrt(252)) * 100, 2),
+                     "max_caida": round(float((base / pico - 1).min()) * 100, 2),
+                     "caida_actual": round(float(base.iloc[-1] / pico.iloc[-1] - 1) * 100, 2),
+                     "max_valor": round(float(pico.iloc[-1]), 2),
+                     "fecha_max": pico.idxmax().strftime("%Y-%m-%d"),
+                     "moneda": "USD" if total_usd is not None else "ARS"}
+    anual = rend(base, 365)
+    if anual is not None and out["riesgo"]["vol_anual"]:
+        out["riesgo"]["sharpe_1a"] = round((anual / 100 - tasa_libre) / (out["riesgo"]["vol_anual"] / 100), 2)
+    # por activo: rendimiento y aporte al riesgo
+    act = []
+    Ru = {}
+    for t, serie_v in precios.items():
+        pr = serie_v.dropna()
+        pu = pr / c.reindex(pr.index).ffill().bfill() if c is not None else pr
+        Ru[t] = np.log(pu).diff()
+        act.append({"ticker": t, "r_1m_usd": rend(pu, 30), "r_1a_usd": rend(pu, 365), "r_1m_ars": rend(pr, 30), "r_1a_ars": rend(pr, 365)})
+    R = pd.DataFrame(Ru).dropna()
+    R = R[(R.abs() < 0.35).all(axis=1)].tail(252)
+    if len(R) > 30 and R.shape[1] >= 1:
+        pesos = {p["ticker"]: p["valor_ars"] for p in pos if p["ticker"] in R.columns}
+        tot = sum(pesos.values()) or 1
+        w = np.array([pesos[t] / tot for t in R.columns])
+        S = R.cov().values * 252
+        var = float(w @ S @ w)
+        aporte = w * (S @ w) / var if var > 0 else w
+        for a in act:
+            if a["ticker"] in R.columns:
+                a["aporte_riesgo"] = round(float(aporte[list(R.columns).index(a["ticker"])]) * 100, 1)
+    pesos_v = {p["ticker"]: p.get("peso", 0) for p in pos}
+    for a in act:
+        a["peso"] = round(pesos_v.get(a["ticker"], 0) * 100, 1)
+    act.sort(key=lambda a: -(a["peso"] or 0))
+    out["activos"] = act
+    validos = [a for a in act if a.get("r_1a_usd") is not None]
+    if validos:
+        out["mejor"] = max(validos, key=lambda a: a["r_1a_usd"])["ticker"]
+        out["peor"] = min(validos, key=lambda a: a["r_1a_usd"])["ticker"]
+    return out
