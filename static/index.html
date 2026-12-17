@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradingAgents-AR · Mesa de análisis con IA</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%236366f1%22/%3E%3Cstop offset=%221%22 stop-color=%22%2322d3ee%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22url(%23g)%22/%3E%3Cpath d=%22M12 44l12-12 9 8 19-20%22 stroke=%22white%22 stroke-width=%226%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="static/vendor/chart.umd.min.js"></script>
+<script src="static/vendor/marked.min.js"></script>
+<script src="static/vendor/purify.min.js"></script>
+<style>
+:root{
+  --bg:#070b17; --bg2:#0c1224; --card:#111933; --card2:#151f3d; --borde:rgba(148,163,255,.12);
+  --txt:#e6e9f5; --mut:#8b93b5; --dim:#5d6688;
+  --ind:#6366f1; --ind2:#818cf8; --cian:#22d3ee; --verde:#22c55e; --rojo:#f43f5e; --amb:#f59e0b; --vio:#a78bfa; --rosa:#ec4899;
+  --r:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(1200px 600px at 10% -10%,rgba(99,102,241,.18),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(34,211,238,.10),transparent 60%),var(--bg);min-height:100vh}
+a{color:var(--ind2)}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 18px 60px}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:22px}
+.logo{display:flex;align-items:center;gap:12px}
+.logo .m{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--ind),var(--cian));display:grid;place-items:center;font-weight:800;font-size:18px;box-shadow:0 8px 30px rgba(99,102,241,.35)}
+.logo h1{font-size:19px;margin:0;font-weight:800;letter-spacing:-.3px}
+.logo p{margin:2px 0 0;color:var(--mut);font-size:12.5px}
+.pill{font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--borde);color:var(--mut);background:rgba(255,255,255,.02)}
+.pill.warn{color:#fbbf24;border-color:rgba(245,158,11,.35)}
+.card{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--borde);border-radius:var(--r);padding:18px}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-bottom:18px}
+@media(max-width:900px){.hero{grid-template-columns:1fr}}
+.hero h2{font-size:28px;line-height:1.15;margin:4px 0 10px;letter-spacing:-.6px}
+.hero h2 span{background:linear-gradient(90deg,var(--ind2),var(--cian));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .lead{color:var(--mut);font-size:14px;line-height:1.6;margin:0 0 14px}
+.flujo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--mut)}
+.feats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.feats div{background:rgba(255,255,255,.025);border:1px solid var(--borde);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:3px}
+.feats i{font-style:normal;font-size:18px}
+.feats b{font-size:13px}
+.feats span{font-size:12px;color:var(--mut);line-height:1.45}
+.flujo b{color:var(--txt);font-weight:600;background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.25);padding:4px 8px;border-radius:8px}
+label{display:block;font-size:12px;color:var(--mut);margin:12px 0 6px;font-weight:500}
+input,select{width:100%;background:#0a1020;border:1px solid var(--borde);color:var(--txt);padding:12px 13px;border-radius:11px;font-size:15px;font-family:inherit;outline:none;transition:.15s}
+input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,102,241,.2)}
+.fila{display:grid;grid-template-columns:1.3fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:12px;padding:5px 9px;border-radius:8px;border:1px solid var(--borde);background:rgba(255,255,255,.03);color:var(--mut);cursor:pointer;font-family:JetBrains Mono,monospace}
+.chip:hover{color:var(--txt);border-color:var(--ind)}
+.btn{margin-top:16px;width:100%;border:0;border-radius:12px;padding:14px;font-size:15px;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(90deg,var(--ind),#4f46e5 50%,#0891b2);box-shadow:0 10px 30px rgba(79,70,229,.35);transition:.15s;font-family:inherit}
+.btn:hover{transform:translateY(-1px)}
+.btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.btn2{border:1px solid var(--borde);background:rgba(255,255,255,.04);color:var(--txt);padding:8px 12px;border-radius:10px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.btn2:hover{border-color:var(--ind)}
+.err{color:#fda4af;font-size:13px;margin-top:10px;min-height:18px}
+.nota{font-size:11.5px;color:var(--dim);margin-top:10px;line-height:1.5}
+
+/* progreso */
+#progreso{display:none;margin-bottom:18px}
+.etapas{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:14px 0}
+@media(max-width:700px){.etapas{grid-template-columns:repeat(4,1fr)}}
+.et{border:1px solid var(--borde);border-radius:12px;padding:10px;text-align:center;font-size:12px;color:var(--dim);background:rgba(255,255,255,.02);transition:.3s}
+.et .ic{font-size:20px;display:block;margin-bottom:4px;filter:grayscale(1);opacity:.5}
+.et.act{color:var(--txt);border-color:var(--ind);background:rgba(99,102,241,.12);box-shadow:0 0 0 3px rgba(99,102,241,.12)}
+.et.act .ic{filter:none;opacity:1;animation:lat 1.2s infinite}
+.et.ok{color:#86efac;border-color:rgba(34,197,94,.35)}
+.et.ok .ic{filter:none;opacity:1}
+@keyframes lat{50%{transform:scale(1.15)}}
+.barra{height:6px;background:rgba(255,255,255,.06);border-radius:9px;overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ind),var(--cian));transition:width .6s}
+.log{font-family:JetBrains Mono,monospace;font-size:12px;color:var(--mut);max-height:150px;overflow:auto;margin-top:12px;line-height:1.7}
+.log div::before{content:"› ";color:var(--ind2)}
+
+/* resultado */
+#resultado{display:none}
+.top{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;margin-bottom:18px}
+@media(max-width:900px){.top{grid-template-columns:1fr}}
+.tk{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tk h3{font-size:34px;margin:0;letter-spacing:-1px;font-weight:800}
+.tk .nom{color:var(--mut);font-size:15px}
+.tag{font-size:11px;padding:3px 8px;border-radius:6px;background:rgba(34,211,238,.12);color:var(--cian);border:1px solid rgba(34,211,238,.25);text-transform:uppercase;letter-spacing:.5px;font-weight:600}
+.precio{font-size:26px;font-weight:700;margin:10px 0 2px;font-family:JetBrains Mono,monospace}
+.sub{color:var(--mut);font-size:13px}
+.dec{display:flex;align-items:center;gap:16px;margin-top:16px;flex-wrap:wrap}
+.badge{font-size:26px;font-weight:900;letter-spacing:1px;padding:12px 24px;border-radius:14px;color:#fff}
+.b-COMPRAR,.b-LARGO{background:linear-gradient(135deg,#16a34a,#22c55e);box-shadow:0 10px 30px rgba(34,197,94,.35)}
+.b-VENDER,.b-CORTO{background:linear-gradient(135deg,#be123c,#f43f5e);box-shadow:0 10px 30px rgba(244,63,94,.35)}
+.b-MANTENER,.b-NEUTRAL{background:linear-gradient(135deg,#b45309,#f59e0b);box-shadow:0 10px 30px rgba(245,158,11,.3)}
+.resumen{font-size:14.5px;line-height:1.6;color:#cfd4ea;margin-top:14px;background:rgba(255,255,255,.03);border:1px solid var(--borde);padding:12px 14px;border-radius:12px}
+.params{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.param{background:rgba(255,255,255,.03);border:1px solid var(--borde);border-radius:12px;padding:12px}
+.param .k{font-size:11.5px;color:var(--mut)}
+.param .v{font-size:20px;font-weight:700;margin-top:4px;font-family:JetBrains Mono,monospace}
+.medidor{height:7px;border-radius:9px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}
+.medidor i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,var(--ind),var(--cian))}
+.acciones{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.mailok{font-size:12.5px;padding:7px 10px;border-radius:9px}
+.mailok.si{background:rgba(34,197,94,.1);color:#86efac;border:1px solid rgba(34,197,94,.3)}
+.mailok.no{background:rgba(244,63,94,.08);color:#fda4af;border:1px solid rgba(244,63,94,.3)}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--borde);border-radius:14px;padding:12px 14px}
+.kpi .k{font-size:11.5px;color:var(--mut)}
+.kpi .v{font-size:19px;font-weight:700;margin-top:4px;font-family:JetBrains Mono,monospace}
+.kpi .s{font-size:11px;color:var(--dim);margin-top:2px}
+.pos{color:#4ade80}.neg{color:#fb7185}.neu{color:var(--mut)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;position:sticky;top:0;z-index:5;background:rgba(7,11,23,.85);backdrop-filter:blur(10px);padding:10px 0}
+.tab{border:1px solid var(--borde);background:rgba(255,255,255,.02);color:var(--mut);padding:9px 14px;border-radius:10px;cursor:pointer;font-size:13.5px;font-weight:600;font-family:inherit}
+.tab.on{color:#fff;background:linear-gradient(90deg,rgba(99,102,241,.35),rgba(34,211,238,.15));border-color:rgba(129,140,248,.5)}
+.panel{display:none}.panel.on{display:block;animation:ap .3s}
+@keyframes ap{from{opacity:0;transform:translateY(4px)}}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:900px){.g2,.g3{grid-template-columns:1fr}}
+.ctit{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ctit h4{margin:0;font-size:15px;font-weight:700}
+.ctit .sub{font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--borde);border-radius:10px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--mut);padding:7px 11px;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600}
+.seg button.on{background:rgba(99,102,241,.3);color:#fff}
+.chk{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:8px}
+.chk label{display:flex;align-items:center;gap:5px;margin:0;cursor:pointer}
+.chk input{width:auto}
+.alto{position:relative;height:340px}.medio{position:relative;height:180px}.bajo{position:relative;height:140px}
+.md{font-size:14px;line-height:1.65;color:#d3d8ec}
+.md h1,.md h2,.md h3{font-size:15px;color:#fff;margin:14px 0 6px}
+.md table{border-collapse:collapse;width:100%;font-size:13px;margin:10px 0}
+.md th,.md td{border:1px solid var(--borde);padding:6px 8px;text-align:left}
+.md th{background:rgba(99,102,241,.12)}
+.sub code,.md code{font-family:JetBrains Mono,monospace;font-size:12px}
+.md p{margin:8px 0}
+.analista{border-top:3px solid var(--ind)}
+.analista h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px}
+.chat{display:flex;flex-direction:column;gap:12px}
+.burb{max-width:86%;border-radius:16px;padding:12px 14px;border:1px solid var(--borde)}
+.burb .q{font-size:12px;font-weight:700;margin-bottom:4px}
+.burb.alcista{align-self:flex-start;background:rgba(34,197,94,.07);border-color:rgba(34,197,94,.3);border-bottom-left-radius:4px}
+.burb.alcista .q{color:#4ade80}
+.burb.bajista{align-self:flex-end;background:rgba(244,63,94,.07);border-color:rgba(244,63,94,.3);border-bottom-right-radius:4px}
+.burb.bajista .q{color:#fb7185}
+.riesgo h4{text-transform:capitalize}
+.r-agresivo{border-top:3px solid var(--rojo)}.r-neutral{border-top:3px solid var(--amb)}.r-conservador{border-top:3px solid var(--verde)}
+.dol{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+@media(max-width:900px){.dol{grid-template-columns:repeat(2,1fr)}}
+.news{display:flex;flex-direction:column;gap:2px}
+.nw{display:block;padding:10px 10px;border-radius:10px;text-decoration:none;color:var(--txt);border:1px solid transparent}
+.nw:hover{background:rgba(255,255,255,.03);border-color:var(--borde)}
+.nw .t{font-size:13.5px;line-height:1.45;font-weight:500}
+.nw .f{font-size:11.5px;color:var(--mut);margin-top:3px}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th,table.t td{padding:8px 10px;border-bottom:1px solid var(--borde);text-align:right;font-family:JetBrains Mono,monospace}
+table.t th:first-child,table.t td:first-child{text-align:left;font-family:Inter,sans-serif}
+table.t th{color:var(--mut);font-weight:600;font-size:12px}
+.mult{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.aviso{font-size:12.5px;color:#fcd34d;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);padding:9px 12px;border-radius:10px;margin-top:10px}
+@media(max-width:600px){.logo p,#modoPill{display:none}.hero h2{font-size:23px}.tk h3{font-size:28px}.badge{font-size:21px;padding:10px 18px}.feats{grid-template-columns:1fr}}
+.btn2{white-space:nowrap}
+.modal{position:fixed;inset:0;background:rgba(3,6,15,.72);backdrop-filter:blur(6px);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:30px 14px;overflow:auto}
+.modal .caja{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--borde);border-radius:18px;padding:20px;width:100%;max-width:860px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.ajustes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.plista{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:700px){.plista,.ajustes{grid-template-columns:1fr}}
+.prov{border:1px solid var(--borde);border-radius:14px;padding:12px;background:rgba(255,255,255,.02)}
+.prov.on{border-color:rgba(34,197,94,.35)}
+.prov .cab{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.prov .cab b{font-size:14px}
+.prov .fila2{display:flex;gap:6px}
+.prov code,.res code{font-family:JetBrains Mono,monospace;font-size:11.5px;color:#c7d2fe}
+.prov input{padding:9px 10px;font-size:13px;font-family:JetBrains Mono,monospace}
+.prov .res{font-size:12px;margin-top:7px;line-height:1.45;min-height:16px}
+.est{font-size:11px;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.est.si{background:rgba(34,197,94,.12);color:#86efac}.est.no{background:rgba(148,163,184,.1);color:var(--mut)}
+.gr{font-size:10.5px;color:#67e8f9;border:1px solid rgba(34,211,238,.3);border-radius:6px;padding:1px 6px;margin-left:6px}
+footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:40px;line-height:1.6}
+.oculto{display:none!important}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:gira .7s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes gira{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><div class="m">TA</div><div><h1>TradingAgents-AR</h1><p>Mesa de análisis con agentes de IA · BYMA · MATba-Rofex</p></div></div>
+    <div style="display:flex;gap:8px;align-items:center"><span class="pill" id="modoPill">conectando…</span><button class="btn2" onclick="abrirPanel()">⚙️ IA</button><button class="btn2" id="nuevoBtn" style="display:none" onclick="nuevo()">+ Nuevo análisis</button></div>
+  </header>
+
+  <!-- FORMULARIO -->
+  <section class="hero" id="formSec">
+    <div class="card">
+      <div class="tag" style="display:inline-block">Paper: TradingAgents (arXiv 2412.20138)</div>
+      <h2>Un equipo de <span>analistas, traders y gestores de riesgo</span> de IA analiza tu activo</h2>
+      <p class="lead">Elegí un CEDEAR, una acción de BYMA o un futuro de MATba-Rofex. Cuatro analistas estudian precios, CCL, macro argentina, noticias y balances; un alcista y un bajista debaten; el trader propone y el equipo de riesgo discute antes de que el gestor decida. Te queda todo acá y en tu mail.</p>
+      <div class="flujo"><b>📊 Analistas</b>→<b>🐂🐻 Debate</b>→<b>💼 Trader</b>→<b>🛡️ Riesgo</b>→<b>🎯 Gestor</b>→<b>✉️ Mail</b></div>
+      <div class="feats">
+        <div><i>💵</i><b>Precio en dólares CCL</b><span>Medí el resultado en USD, no en pesos inflados.</span></div>
+        <div><i>⚖️</i><b>Arbitraje CEDEAR</b><span>Prima o descuento contra el subyacente en Nueva York.</span></div>
+        <div><i>🇦🇷</i><b>Macro local</b><span>Dólares, brecha, riesgo país e inflación al día.</span></div>
+        <div><i>📰</i><b>Noticias en español</b><span>Ámbito, Infobae, La Nación, Cronista y más.</span></div>
+      </div>
+    </div>
+    <form class="card" id="form" autocomplete="on" onsubmit="enviar(event)">
+      <div class="fila">
+        <div><label for="ticker">Ticker</label><input id="ticker" list="lista" placeholder="AAPL, GGAL, DLR/ENE27…" required style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div>
+        <div><label for="tipo">Tipo</label><select id="tipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div>
+      </div>
+      <datalist id="lista"></datalist>
+      <div class="chips" id="chips"></div>
+      <label for="email">Tu mail (te llega el informe completo)</label>
+      <input id="email" type="email" placeholder="vos@gmail.com" required autocomplete="email">
+      <div id="iaBox"><label for="ia" style="display:flex;justify-content:space-between">Motor de IA <a href="#" onclick="abrirPanel();return false" style="font-size:12px">⚙️ configurar IA</a></label><select id="ia"></select><div class="nota" id="iaNota" style="margin-top:6px"></div></div>
+      <div id="claveBox" class="oculto"><label for="clave">Código de acceso</label><input id="clave" type="password" placeholder="••••••"></div>
+      <button class="btn" id="btn" type="submit">Analizar</button>
+      <div class="err" id="err"></div>
+      <div class="nota">Un análisis tarda 1 a 3 minutos. No es asesoramiento financiero: es un sistema experimental.</div>
+    </form>
+  </section>
+
+  <!-- PROGRESO -->
+  <section class="card" id="progreso">
+    <div class="ctit"><h4 id="progTit">Analizando…</h4><span class="sub" id="crono">0 s</span></div>
+    <div class="barra"><i id="barra"></i></div>
+    <div class="etapas" id="etapas"></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <!-- RESULTADO -->
+  <section id="resultado">
+    <div class="top">
+      <div class="card">
+        <div class="tk"><h3 id="rTicker"></h3><span class="nom" id="rNombre"></span><span class="tag" id="rTipo"></span></div>
+        <div class="precio" id="rPrecio"></div>
+        <div class="sub" id="rPrecioSub"></div>
+        <div class="dec"><div class="badge" id="rBadge"></div><div class="sub" id="rFecha"></div></div>
+        <div class="resumen" id="rResumen"></div>
+        <div class="sub" id="rIA" style="margin-top:10px;font-size:12px"></div>
+        <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button></div>
+      </div>
+      <div class="card">
+        <div class="ctit"><h4>Operación sugerida</h4><span class="sub" id="rProv"></span></div>
+        <div class="params">
+          <div class="param"><div class="k">Exposición</div><div class="v" id="pExp"></div><div class="medidor"><i id="mExp"></i></div></div>
+          <div class="param"><div class="k">Confianza</div><div class="v" id="pConf"></div><div class="medidor"><i id="mConf"></i></div></div>
+          <div class="param"><div class="k">Stop loss</div><div class="v neg" id="pStop"></div><div class="sub" id="pStopP"></div></div>
+          <div class="param"><div class="k">Objetivo</div><div class="v pos" id="pTp"></div><div class="sub" id="pTpP"></div></div>
+          <div class="param" style="grid-column:span 2"><div class="k">Horizonte</div><div class="v" id="pHor"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="tabs" id="tabs">
+      <button class="tab on" data-p="graf">📈 Gráficos</button>
+      <button class="tab" data-p="anal">🧠 Análisis</button>
+      <button class="tab" data-p="deb">🐂🐻 Debate</button>
+      <button class="tab" data-p="mac">🇦🇷 Macro</button>
+      <button class="tab" data-p="not">📰 Noticias</button>
+      <button class="tab" data-p="fun">🏢 Fundamentos</button>
+    </div>
+
+    <div class="panel on" id="p-graf">
+      <div class="card" style="margin-bottom:16px">
+        <div class="ctit"><h4 id="gTit">Precio</h4>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div class="seg" id="segMon"></div>
+            <div class="seg" id="segRango"><button data-n="21">1M</button><button data-n="63">3M</button><button data-n="126" class="on">6M</button><button data-n="260">1A</button></div>
+          </div>
+        </div>
+        <div class="chk" id="chkOv">
+          <label><input type="checkbox" data-o="sma50" checked>SMA 50</label>
+          <label><input type="checkbox" data-o="sma200" checked>SMA 200</label>
+          <label><input type="checkbox" data-o="ema10">EMA 10</label>
+          <label><input type="checkbox" data-o="boll" checked>Bollinger</label>
+        </div>
+        <div class="alto"><canvas id="cPrecio"></canvas></div>
+        <div class="bajo" style="margin-top:6px"><canvas id="cVol"></canvas></div>
+      </div>
+      <div class="g2">
+        <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
+        <div class="card"><div class="ctit"><h4>MACD</h4><span class="sub">histograma, MACD y señal</span></div><div class="medio"><canvas id="cMacd"></canvas></div></div>
+      </div>
+      <div class="g2" style="margin-top:16px" id="arbBox">
+        <div class="card"><div class="ctit"><h4>Prima / descuento vs subyacente</h4><span class="sub" id="arbSub"></span></div><div class="medio"><canvas id="cPrima"></canvas></div><div id="arbAviso"></div></div>
+        <div class="card"><div class="ctit"><h4>Local en USD CCL vs subyacente</h4><span class="sub">base 100</span></div><div class="medio"><canvas id="cComp"></canvas></div></div>
+      </div>
+      <div class="card oculto" style="margin-top:16px" id="futBox"><div class="ctit"><h4>Curva de dólar futuro (MATba-Rofex)</h4><span class="sub" id="futSub"></span></div><div class="g2"><div class="medio"><canvas id="cCurva"></canvas></div><div id="futTabla"></div></div></div>
+    </div>
+
+    <div class="panel" id="p-anal">
+      <div class="g2" style="margin-bottom:16px">
+        <div class="card" style="border-top:3px solid var(--cian)"><div class="ctit"><h4>🎯 Plan de inversión</h4><span class="sub">facilitador del debate</span></div><div class="md" id="aPlan"></div></div>
+        <div class="card" style="border-top:3px solid var(--vio)"><div class="ctit"><h4>💼 Propuesta del trader</h4></div><div class="md" id="aTrader"></div></div>
+      </div>
+      <div class="g2" id="aInformes"></div>
+    </div>
+
+    <div class="panel" id="p-deb">
+      <div class="card" style="margin-bottom:16px"><div class="ctit"><h4>Debate de inversión</h4><span class="sub">🐂 alcista · 🐻 bajista</span></div><div class="chat" id="dChat"></div></div>
+      <h4 style="margin:6px 0 10px">🛡️ Equipo de riesgo</h4>
+      <div class="g3" id="dRiesgo"></div>
+    </div>
+
+    <div class="panel" id="p-mac">
+      <div class="dol" id="mDol"></div>
+      <div class="g2">
+        <div class="card"><div class="ctit"><h4>Dólares (1 año)</h4></div><div class="alto" style="height:260px"><canvas id="cDol"></canvas></div></div>
+        <div class="card"><div class="ctit"><h4>Riesgo país</h4><span class="sub" id="mRp"></span></div><div class="alto" style="height:260px"><canvas id="cRp"></canvas></div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="ctit"><h4>Inflación mensual (INDEC)</h4><span class="sub">últimos datos publicados</span></div><div class="medio" style="height:200px"><canvas id="cInf"></canvas></div></div>
+    </div>
+
+    <div class="panel" id="p-not">
+      <div class="g3">
+        <div class="card"><div class="ctit"><h4 id="nTit">Del activo</h4></div><div class="news" id="nAct"></div></div>
+        <div class="card"><div class="ctit"><h4>Mercado argentino</h4></div><div class="news" id="nLoc"></div></div>
+        <div class="card"><div class="ctit"><h4>Contexto global</h4></div><div class="news" id="nGlo"></div></div>
+      </div>
+    </div>
+
+    <div class="panel" id="p-fun">
+      <div class="card" id="fBox"></div>
+    </div>
+  </section>
+
+  <div id="panel" class="modal oculto" onclick="if(event.target===this)cerrarPanel()">
+    <div class="caja">
+      <div class="ctit"><h4 style="font-size:18px">⚙️ Inteligencias artificiales</h4><button class="btn2" onclick="cerrarPanel()">✕ Cerrar</button></div>
+      <p class="sub" style="line-height:1.55;margin-top:0">Pegá la clave de cada IA que quieras usar y tocá <b>Probar</b>. Cada una usa sola su modelo más potente; si una falla, el análisis se pasa a otra. Las claves se guardan en el servidor y nunca se vuelven a mostrar completas.</p>
+      <div id="pCodigoBox" class="oculto" style="margin-bottom:12px"><label for="pCodigo">Código de acceso</label><input id="pCodigo" type="password" placeholder="el mismo de la página"></div>
+      <div class="err" id="pErr"></div>
+      <div id="pAviso"></div>
+      <div class="ajustes">
+        <div><label for="pCalidad">Calidad</label><select id="pCalidad" onchange="guardarAjustes()"><option value="maxima">Máxima · modelos más potentes</option><option value="economica">Económica · modelos rápidos y baratos</option></select></div>
+        <div><label for="pEsfuerzo">Razonamiento</label><select id="pEsfuerzo" onchange="guardarAjustes()"><option value="low">Bajo · más rápido</option><option value="medium">Medio</option><option value="high">Alto · piensa más, tarda más</option></select></div>
+      </div>
+      <div id="pLista" class="plista"></div>
+    </div>
+  </div>
+
+  <footer>TradingAgents-AR · adaptación al mercado argentino del framework de Xiao, Sun, Luo y Wang (2024).<br>
+  Datos: Yahoo Finance, ArgentinaDatos, Google News, Primary/MATba-Rofex. Pueden tener demoras o errores. No es asesoramiento financiero.</footer>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const ETAPAS = [["datos","📥","Datos"],["analistas","📊","Analistas"],["debate","🐂","Debate"],["trader","💼","Trader"],["riesgo","🛡️","Riesgo"],["gestor","🎯","Gestor"],["mail","✉️","Mail"]];
+const C = {ind:"#818cf8",cian:"#22d3ee",verde:"#22c55e",rojo:"#f43f5e",amb:"#f59e0b",vio:"#a78bfa",rosa:"#ec4899",gris:"#64748b",txt:"#e6e9f5",mut:"#8b93b5",grid:"rgba(148,163,255,.07)"};
+let CFG = {}, RES = null, ID = null, charts = {}, rango = 126, moneda = "ars", nPasos = 0, timer = null, t0 = 0;
+
+Chart.defaults.color = C.mut; Chart.defaults.font.family = "Inter"; Chart.defaults.font.size = 11;
+Chart.defaults.borderColor = C.grid; Chart.defaults.animation.duration = 500;
+Chart.defaults.plugins.legend.labels.boxWidth = 10; Chart.defaults.plugins.legend.labels.boxHeight = 10;
+Chart.defaults.plugins.tooltip.backgroundColor = "rgba(12,18,36,.95)"; Chart.defaults.plugins.tooltip.borderColor = "rgba(129,140,248,.4)"; Chart.defaults.plugins.tooltip.borderWidth = 1;
+Chart.defaults.interaction = {mode: "index", intersect: false};
+
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const md = s => DOMPurify.sanitize(marked.parse(s || ""));
+const nf = (x, d=2) => x == null || isNaN(x) ? "–" : Number(x).toLocaleString("es-AR", {minimumFractionDigits:d, maximumFractionDigits:d});
+const pc = (x, d=2) => x == null ? "–" : (x > 0 ? "+" : "") + nf(x, d) + "%";
+const cls = x => x == null ? "neu" : x > 0 ? "pos" : x < 0 ? "neg" : "neu";
+const ult = (arr, n) => arr ? arr.slice(-n) : [];
+
+function mk(id, cfg){ if(charts[id]) charts[id].destroy(); const el = document.getElementById(id); if(!el) return; charts[id] = new Chart(el, cfg); }
+function escalas(extra={}){ return {x:{grid:{display:false}, ticks:{maxTicksLimit:8, maxRotation:0, callback(v){const l=this.getLabelForValue(v); return l ? l.slice(5).split("-").reverse().join("/") : ""}}}, y:{grid:{color:C.grid}, ...extra}} }
+
+// ---------- inicio
+async function init(){
+  ["ticker","email"].forEach(k => { const v = store.get("ta_"+k); if(v && k==="email") $("#"+k).value = v; });
+  try {
+    CFG = await (await fetch("api/config")).json();
+    $("#modoPill").textContent = CFG.mock ? "modo prueba (sin IA)" : "en línea";
+    if(CFG.mock) $("#modoPill").classList.add("warn");
+    if(CFG.requiere_clave){ $("#claveBox").classList.remove("oculto"); const c = store.get("ta_clave"); if(c) $("#clave").value = c; }
+    armarSelector();
+    $("#lista").innerHTML = CFG.sugerencias.map(s => `<option value="${s.ticker}">${esc(s.nombre)} · ${s.tipo}</option>`).join("");
+  } catch(e){ $("#modoPill").textContent = "sin conexión con el servidor"; }
+  const pop = ["AAPL","NVDA","MELI","SPY","TSLA","GGAL","YPFD","PAMP","VIST","DLR/ENE27"];
+  $("#chips").innerHTML = pop.map(t => `<span class="chip" onclick="$('#ticker').value='${t}'">${t}</span>`).join("");
+  $("#etapas").innerHTML = ETAPAS.map(([k,i,n]) => `<div class="et" id="et-${k}"><span class="ic">${i}</span>${n}</div>`).join("");
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => tab(b.dataset.p));
+  document.querySelectorAll("#segRango button").forEach(b => b.onclick = () => { rango = +b.dataset.n; document.querySelectorAll("#segRango button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); });
+  document.querySelectorAll("#chkOv input").forEach(i => i.onchange = graficoPrecio);
+  const q = new URLSearchParams(location.search);
+  if(q.get("r")) cargarReporte(q.get("r"));
+  else if(q.get("demo")) { const r = await fetch("static/demo.json"); if(r.ok) mostrar(await r.json()); }
+}
+
+function armarSelector(){
+  const ias = CFG.ias || [], todas = CFG.ias_todas || [];
+  if(CFG.mock){ $("#ia").innerHTML = `<option value="auto">Modo prueba (sin IA)</option>`; $("#iaNota").textContent = "El servidor está en modo prueba. Cargá una clave en ⚙️ IA para usar IA de verdad."; return; }
+  let h = ias.length ? `<option value="auto">Automático · la mejor disponible (${esc(ias[0].nombre)})</option>` : `<option value="auto">— Cargá una clave en ⚙️ IA —</option>`;
+  h += todas.map(p => `<option value="${p.id}" ${p.configurado ? "" : "disabled"}>${esc(p.nombre)}${p.gratis ? " · gratis" : ""}${p.configurado ? "" : " · sin clave"}</option>`).join("");
+  $("#ia").innerHTML = h;
+  const g = store.get("ta_ia"); if(g && [...$("#ia").options].some(o => o.value === g && !o.disabled)) $("#ia").value = g;
+  $("#iaNota").textContent = ias.length ? `${ias.length} IA lista${ias.length > 1 ? "s" : ""}. Cada una usa su modelo más potente y, si falla, el análisis se pasa sola a otra.` : "Todavía no hay ninguna IA con clave.";
+  $("#modoPill").textContent = ias.length ? "en línea" : "sin IA configurada"; $("#modoPill").classList.toggle("warn", !ias.length);
+}
+
+// ---------- panel de IA
+const codigoAdmin = () => ($("#pCodigo").value || $("#clave").value || store.get("ta_clave") || "");
+async function admin(ruta, extra={}){
+  const r = await fetch("api/ia/" + ruta, {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({codigo: codigoAdmin(), ...extra})});
+  const j = await r.json(); if(!r.ok){ if(r.status === 401) $("#pCodigoBox").classList.remove("oculto"); throw new Error(j.detail || "Error"); }
+  if($("#pCodigo").value) store.set("ta_clave", $("#pCodigo").value);
+  return j;
+}
+function abrirPanel(){ $("#panel").classList.remove("oculto"); if(CFG.requiere_clave && !codigoAdmin()) $("#pCodigoBox").classList.remove("oculto"); cargarPanel(); }
+function cerrarPanel(){ $("#panel").classList.add("oculto"); }
+async function refrescarConfig(){ try { CFG = await (await fetch("api/config")).json(); armarSelector(); } catch(e){} }
+async function cargarPanel(est){
+  $("#pErr").textContent = "";
+  try { est = est || await admin("estado"); } catch(e){ $("#pErr").textContent = e.message; $("#pLista").innerHTML = ""; return; }
+  $("#pCalidad").value = est.calidad || "maxima"; $("#pEsfuerzo").value = est.esfuerzo || "medium";
+  $("#pAviso").innerHTML = est.en_servidor_publico ? `<div class="aviso" style="margin:0 0 12px">En Hugging Face, las claves que guardes acá se borran cuando el servidor se reinicia. Para que queden fijas, cargalas también en <b>Settings → Variables and secrets</b> del Space.</div>` : "";
+  $("#pLista").innerHTML = est.proveedores.map(p => `
+    <div class="prov ${p.configurado ? "on" : ""}" id="pv-${p.id}">
+      <div class="cab"><b>${esc(p.nombre)}${p.gratis ? '<span class="gr">gratis</span>' : ""}</b><span class="est ${p.configurado ? "si" : "no"}">${p.configurado ? "✓ " + esc(p.mascara || "configurada") : "sin clave"}</span></div>
+      <div class="fila2"><input type="password" id="k-${p.id}" placeholder="${p.id === "ollama" ? "http://localhost:11434" : "pegá la clave"}" autocomplete="off">
+        <button class="btn2" onclick="guardarClave('${p.id}')">Guardar</button></div>
+      <div class="fila2" style="margin-top:6px;justify-content:space-between;align-items:center">
+        <a href="${esc(p.web)}" target="_blank" rel="noopener" style="font-size:12px">Sacar clave ↗</a>
+        <span style="display:flex;gap:6px">${p.configurado ? `<button class="btn2" onclick="probarIA('${p.id}')">Probar</button><button class="btn2" onclick="quitarClave('${p.id}')">Quitar</button>` : ""}</span></div>
+      <div class="res" id="r-${p.id}"></div>
+    </div>`).join("");
+}
+async function guardarClave(id){
+  const v = $("#k-"+id).value.trim(); if(!v){ $("#r-"+id).innerHTML = `<span class="neg">Pegá la clave primero.</span>`; return; }
+  $("#r-"+id).innerHTML = '<span class="spin"></span>Guardando…';
+  try { const est = await admin("clave", {proveedor:id, clave:v}); await cargarPanel(est); await refrescarConfig(); probarIA(id); }
+  catch(e){ $("#r-"+id).innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
+}
+async function quitarClave(id){
+  if(!confirm("¿Quitar la clave de esta IA del servidor?")) return;
+  try { const est = await admin("clave", {proveedor:id, clave:""}); await cargarPanel(est); await refrescarConfig(); }
+  catch(e){ $("#r-"+id).innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
+}
+async function probarIA(id){
+  $("#r-"+id).innerHTML = '<span class="spin"></span>Probando…';
+  try { const r = await admin("probar", {proveedor:id});
+    $("#r-"+id).innerHTML = r.ok ? `<span class="pos">✓ Funciona (${r.segundos}s).</span> Profundo: <code>${esc(r.modelo_profundo || "–")}</code> · rápido: <code>${esc(r.modelo_rapido || "–")}</code>`
+                                 : `<span class="neg">✗ ${esc(r.error)}</span>`; }
+  catch(e){ $("#r-"+id).innerHTML = `<span class="neg">${esc(e.message)}</span>`; }
+}
+async function guardarAjustes(){
+  try { await admin("ajustes", {calidad: $("#pCalidad").value, esfuerzo: $("#pEsfuerzo").value}); $("#pErr").innerHTML = `<span class="pos">Ajustes guardados.</span>`; }
+  catch(e){ $("#pErr").textContent = e.message; }
+}
+
+function tab(p){
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  document.querySelectorAll(".panel").forEach(x => x.classList.toggle("on", x.id === "p-"+p));
+  Object.values(charts).forEach(c => c.resize());
+}
+
+async function cargarReporte(id){
+  $("#formSec").style.display = "none"; $("#nuevoBtn").style.display = "";
+  try { const r = await fetch("api/reporte/"+id); if(!r.ok) throw new Error((await r.json()).detail); ID = id; mostrar(await r.json()); }
+  catch(e){ $("#formSec").style.display = ""; $("#err").textContent = e.message || "No se pudo cargar el informe."; }
+}
+
+// ---------- enviar
+async function enviar(ev){
+  ev.preventDefault();
+  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto"};
+  store.set("ta_ia", body.ia);
+  $("#err").textContent = ""; $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…';
+  store.set("ta_email", body.email); if(body.clave) store.set("ta_clave", body.clave);
+  try {
+    const r = await fetch("api/analizar", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)});
+    const j = await r.json(); if(!r.ok) throw new Error(j.detail || "Error");
+    ID = j.id; nPasos = 0; arrancarProgreso(j.ticker, body.email);
+  } catch(e){ $("#err").textContent = e.message; }
+  finally { $("#btn").disabled = false; $("#btn").textContent = "Analizar"; }
+}
+
+function arrancarProgreso(tk, mail){
+  $("#formSec").style.display = "none"; $("#resultado").style.display = "none"; $("#nuevoBtn").style.display = "";
+  $("#progreso").style.display = "block"; $("#log").innerHTML = ""; $("#barra").style.width = "3%";
+  $("#progTit").innerHTML = `<span class="spin"></span>Analizando <b>${esc(tk)}</b> · el informe va a llegar a ${esc(mail)}`;
+  document.querySelectorAll(".et").forEach(e => e.className = "et");
+  t0 = Date.now(); clearInterval(timer);
+  timer = setInterval(() => $("#crono").textContent = Math.round((Date.now()-t0)/1000) + " s", 1000);
+  sondear();
+}
+
+async function sondear(){
+  try {
+    const r = await fetch(`api/estado/${ID}?desde=${nPasos}`); const j = await r.json();
+    if(!r.ok) throw new Error(j.detail);
+    j.pasos.forEach(p => { $("#log").insertAdjacentHTML("beforeend", `<div>${esc(p.texto)} <span style="color:var(--dim)">· ${p.t}s</span></div>`); });
+    nPasos = j.n_pasos; $("#log").scrollTop = 1e6;
+    if(j.etapa){ const i = ETAPAS.findIndex(e => e[0] === j.etapa);
+      ETAPAS.forEach(([k],n) => { const el = $("#et-"+k); el.className = "et" + (n < i ? " ok" : n === i ? " act" : ""); });
+      $("#barra").style.width = Math.max(5, (i+1)/ETAPAS.length*100) + "%"; }
+    if(j.estado === "listo"){ clearInterval(timer); ETAPAS.forEach(([k]) => $("#et-"+k).className = "et ok"); $("#barra").style.width = "100%";
+      setTimeout(() => { $("#progreso").style.display = "none"; mostrar(j.resultado, j.mail); history.replaceState(null, "", "?r="+ID); }, 600); return; }
+    if(j.estado === "error"){ clearInterval(timer); $("#progTit").innerHTML = `<span class="neg">No se pudo completar el análisis:</span> ${esc(j.error)}`; return; }
+  } catch(e){ $("#log").insertAdjacentHTML("beforeend", `<div class="neg">${esc(e.message)}</div>`); }
+  setTimeout(sondear, 1500);
+}
+
+function nuevo(){ history.replaceState(null, "", location.pathname); $("#resultado").style.display = "none"; $("#progreso").style.display = "none"; $("#formSec").style.display = ""; $("#nuevoBtn").style.display = "none"; window.scrollTo(0,0); }
+function copiarLink(){ const u = location.origin + location.pathname + "?r=" + ID; navigator.clipboard?.writeText(u); $("#linkBtn").textContent = "✓ Link copiado"; setTimeout(() => $("#linkBtn").textContent = "🔗 Copiar link del informe", 2000); }
+
+// ---------- mostrar resultado
+function mostrar(res, mail){
+  RES = res; const P = res.paquete || {}, d = res.decision, I = P.instrumento || {ticker: res.ticker, tipo: res.tipo}, R = P.resumen || {};
+  $("#formSec").style.display = "none"; $("#resultado").style.display = "block"; $("#nuevoBtn").style.display = "";
+  $("#rTicker").textContent = I.ticker; $("#rNombre").textContent = I.nombre || ""; $("#rTipo").textContent = I.tipo;
+  $("#rPrecio").innerHTML = `$ ${nf(R.ultimo)} <span class="${cls(R.var_1d)}" style="font-size:16px">${pc(R.var_1d)}</span>`;
+  const A = P.arbitraje;
+  $("#rPrecioSub").textContent = A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
+  $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision;
+  $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
+  $("#rResumen").textContent = d.resumen;
+  $("#rProv").textContent = res.proveedor === "mock" ? "modo prueba" : (res.llamadas_llm ? res.llamadas_llm + " llamadas a la IA" : "");
+  const porProv = {}; (res.modelos || []).forEach(m => (porProv[m.nombre] = porProv[m.nombre] || []).push(m.modelo));
+  $("#rIA").innerHTML = Object.keys(porProv).length ? "🤖 " + Object.entries(porProv).map(([n, ms]) => `<b>${esc(n)}</b> ${ms.map(x => `<code>${esc(x)}</code>`).join(" + ")}`).join(" · ") : (res.ia ? "🤖 " + esc(res.ia) : "");
+  $("#rMail").innerHTML = mail ? `<span class="mailok ${mail.ok ? "si" : "no"}">${mail.ok ? "✉️ Informe enviado a tu mail" : "✉️ No se pudo enviar el mail: " + esc(mail.detalle)}</span>` : "";
+  $("#linkBtn").style.display = ID ? "" : "none";
+  $("#pExp").textContent = Math.round(d.exposicion*100) + "%"; $("#mExp").style.width = d.exposicion*100 + "%";
+  $("#pConf").textContent = Math.round(d.confianza*100) + "%"; $("#mConf").style.width = d.confianza*100 + "%";
+  $("#pStop").textContent = "-" + nf(d.stop_loss_pct, 1) + "%"; $("#pTp").textContent = "+" + nf(d.take_profit_pct, 1) + "%";
+  if(R.ultimo){ $("#pStopP").textContent = "$ " + nf(R.ultimo*(1-d.stop_loss_pct/100)); $("#pTpP").textContent = "$ " + nf(R.ultimo*(1+d.take_profit_pct/100)); }
+  $("#pHor").textContent = d.horizonte_dias + " días";
+
+  const k = [
+    ["RSI 14", nf(R.rsi,1), R.rsi > 70 ? "sobrecompra" : R.rsi < 30 ? "sobreventa" : "neutral", R.rsi > 70 ? "neg" : R.rsi < 30 ? "pos" : ""],
+    ["MACD hist.", nf(R.macd_hist,2), R.macd_hist > 0 ? "momentum alcista" : "momentum bajista", cls(R.macd_hist)],
+    ["Retorno 20d", pc(R.ret_20d), "en pesos", cls(R.ret_20d)],
+    A ? ["Retorno 20d USD", pc(A.ret_usd_20d), "en dólares CCL", cls(A.ret_usd_20d)] : ["Retorno 60d", pc(R.ret_60d), "en pesos", cls(R.ret_60d)],
+    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad", nf(R.volat,1)+"%", "anualizada 20d", ""],
+    ["Rango 52 sem.", nf(R.min_52s,0) + " – " + nf(R.max_52s,0), "mín – máx", ""],
+  ];
+  $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");
+
+  // monedas
+  const ops = [["ars","Pesos"]]; if(A) ops.push(["usd","USD CCL"]); if(P.externo) ops.push(["ext", I.externo + " (USD)"]);
+  moneda = "ars";
+  $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v==="ars"?"on":""}">${esc(t)}</button>`).join("");
+  document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); });
+
+  tab("graf"); graficoPrecio(); graficosOsc(); graficosArb(); futuro();
+  analisis(); debate(); macro(); noticias(); fundamentos();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+function graficoPrecio(){
+  const P = RES.paquete || {}; let src = P.precio, tit = `${P.instrumento?.ticker} en pesos (BYMA)`, fx = 2;
+  if(moneda === "ext" && P.externo){ src = P.externo; tit = `${P.instrumento.externo} en EE.UU. (USD)`; }
+  if(!src){ $("#gTit").textContent = "Sin datos de precio"; return; }
+  const n = rango, f = ult(src.fechas, n);
+  let close = ult(src.close, n);
+  const ov = {}; document.querySelectorAll("#chkOv input").forEach(i => ov[i.dataset.o] = i.checked);
+  const ds = [];
+  if(moneda === "usd" && P.arbitraje){
+    const s = P.arbitraje.serie; tit = `${P.instrumento.ticker} en dólares CCL`; fx = 4;
+    ds.push({label:"Precio en USD CCL", data: ult(s.usd_ccl, n), borderColor:C.verde, backgroundColor:"rgba(34,197,94,.08)", fill:true, borderWidth:2, pointRadius:0, tension:.2});
+    mk("cPrecio", {type:"line", data:{labels: ult(s.fechas, n), datasets: ds}, options:{maintainAspectRatio:false, scales: escalas(), plugins:{legend:{position:"top", align:"end"}}}});
+  } else {
+    ds.push({label:"Cierre", data: close, borderColor:C.ind, backgroundColor: ctx => { const g = ctx.chart.ctx.createLinearGradient(0,0,0,340); g.addColorStop(0,"rgba(129,140,248,.30)"); g.addColorStop(1,"rgba(129,140,248,0)"); return g; }, fill:true, borderWidth:2.2, pointRadius:0, tension:.15, order:1});
+    if(ov.sma50) ds.push({label:"SMA 50", data: ult(src.sma50, n), borderColor:C.amb, borderWidth:1.5, pointRadius:0, fill:false});
+    if(ov.sma200) ds.push({label:"SMA 200", data: ult(src.sma200, n), borderColor:C.rojo, borderWidth:1.5, pointRadius:0, fill:false});
+    if(ov.ema10) ds.push({label:"EMA 10", data: ult(src.ema10, n), borderColor:C.cian, borderWidth:1.2, pointRadius:0, fill:false});
+    if(ov.boll){ ds.push({label:"Bollinger sup.", data: ult(src.boll_sup, n), borderColor:"rgba(148,163,184,.5)", borderDash:[4,4], borderWidth:1, pointRadius:0, fill:false});
+                 ds.push({label:"Bollinger inf.", data: ult(src.boll_inf, n), borderColor:"rgba(148,163,184,.5)", borderDash:[4,4], borderWidth:1, pointRadius:0, fill:"-1", backgroundColor:"rgba(148,163,184,.05)"}); }
+    mk("cPrecio", {type:"line", data:{labels:f, datasets:ds}, options:{maintainAspectRatio:false, scales: escalas({ticks:{callback: v => nf(v, v < 100 ? 2 : 0)}}), plugins:{legend:{position:"top", align:"end"}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.parsed.y, fx)}`}}}}});
+  }
+  $("#gTit").textContent = tit;
+  const vs = ult(src.volumen, n), cl = ult(src.close, n);
+  mk("cVol", {type:"bar", data:{labels:f, datasets:[{label:"Volumen", data: vs, backgroundColor: cl.map((c,i) => i && c < cl[i-1] ? "rgba(244,63,94,.45)" : "rgba(34,197,94,.45)"), borderWidth:0}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{grid:{color:C.grid}, ticks:{maxTicksLimit:3, callback: v => v >= 1e6 ? (v/1e6).toFixed(1)+"M" : v >= 1e3 ? (v/1e3).toFixed(0)+"k" : v}}}}});
+}
+
+function graficosOsc(){
+  const s = (RES.paquete || {}).precio; if(!s) return; const n = 126, f = ult(s.fechas, n);
+  mk("cRsi", {type:"line", data:{labels:f, datasets:[
+    {label:"RSI", data: ult(s.rsi, n), borderColor:C.vio, borderWidth:2, pointRadius:0},
+    {label:"70", data: f.map(() => 70), borderColor:"rgba(244,63,94,.5)", borderDash:[5,4], borderWidth:1, pointRadius:0},
+    {label:"30", data: f.map(() => 30), borderColor:"rgba(34,197,94,.5)", borderDash:[5,4], borderWidth:1, pointRadius:0, fill:"-1", backgroundColor:"rgba(167,139,250,.05)"}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales: escalas({min:0, max:100, ticks:{stepSize:25}})}});
+  const h = ult(s.macd_hist, n);
+  mk("cMacd", {type:"bar", data:{labels:f, datasets:[
+    {type:"bar", label:"Histograma", data:h, backgroundColor: h.map(v => v >= 0 ? "rgba(34,197,94,.55)" : "rgba(244,63,94,.55)"), order:2},
+    {type:"line", label:"MACD", data: ult(s.macd, n), borderColor:C.cian, borderWidth:1.6, pointRadius:0, order:1},
+    {type:"line", label:"Señal", data: ult(s.macd_senal, n), borderColor:C.amb, borderWidth:1.6, pointRadius:0, order:1}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{position:"top", align:"end"}}, scales: escalas()}});
+}
+
+function graficosArb(){
+  const A = (RES.paquete || {}).arbitraje; $("#arbBox").style.display = A ? "" : "none"; if(!A) return;
+  const s = A.serie, n = 126, f = ult(s.fechas, n), pr = ult(s.prima, n);
+  $("#arbSub").textContent = `ratio ${A.ratio}:1 · prom. 60d ${pc(A.prima_prom_60)}`;
+  $("#arbAviso").innerHTML = A.ratio_dudoso ? `<div class="aviso">⚠️ El ratio cargado (${A.ratio}) no coincide con el implícito (${nf(A.ratio_implicito,1)}). Puede haber habido un split: verificá en BYMA.</div>` : "";
+  mk("cPrima", {type:"line", data:{labels:f, datasets:[{label:"Prima %", data: pr, borderColor:C.rosa, borderWidth:1.8, pointRadius:0, fill:{target:"origin", above:"rgba(244,63,94,.15)", below:"rgba(34,197,94,.15)"}}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{display:false}, tooltip:{callbacks:{label: c => " " + pc(c.parsed.y)}}}, scales: escalas({ticks:{callback: v => v + "%"}})}});
+  const u = ult(s.usd_ccl, n), e = ult(s.externo, n), b0 = u.find(x => x != null), b1 = e.find(x => x != null);
+  mk("cComp", {type:"line", data:{labels:f, datasets:[
+    {label:`${RES.paquete.instrumento.ticker} en USD CCL`, data: u.map(x => x == null ? null : x/b0*100), borderColor:C.verde, borderWidth:2, pointRadius:0},
+    {label:`${RES.paquete.instrumento.externo} (USD)`, data: e.map(x => x == null ? null : x/b1*100), borderColor:C.ind, borderWidth:2, pointRadius:0}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{position:"top", align:"end"}}, scales: escalas()}});
+}
+
+function futuro(){
+  const F = (RES.paquete || {}).futuro; $("#futBox").classList.toggle("oculto", !(F && F.curva && F.curva.length)); if(!F || !F.curva?.length) return;
+  $("#futSub").textContent = `spot mayorista $ ${nf(F.spot)}`;
+  mk("cCurva", {type:"line", data:{labels: F.curva.map(c => c.ticker), datasets:[{label:"TNA implícita %", data: F.curva.map(c => c.tna), borderColor:C.cian, borderWidth:2, pointRadius:4, yAxisID:"y"}]}, options:{maintainAspectRatio:false, scales:{y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
+  $("#futTabla").innerHTML = `<table class="t"><tr><th>Contrato</th><th>Precio</th><th>Devaluación</th><th>TNA</th></tr>${F.curva.map(c => `<tr><td>${c.ticker}</td><td>${nf(c.precio)}</td><td>${pc(c.devaluacion)}</td><td>${nf(c.tna,1)}%</td></tr>`).join("")}</table>`;
+}
+
+function analisis(){
+  $("#aPlan").innerHTML = md(RES.plan); $("#aTrader").innerHTML = md(RES.propuesta_trader);
+  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro:["🇦🇷","Analista macro argentino"]};
+  $("#aInformes").innerHTML = Object.entries(RES.informes || {}).map(([k,v]) => `<div class="card analista"><h4>${N[k]?.[0]||""} ${N[k]?.[1]||k}</h4><div class="md">${md(v)}</div></div>`).join("");
+}
+
+function debate(){
+  $("#dChat").innerHTML = (RES.debate || []).map(m => `<div class="burb ${m.quien}"><div class="q">${m.quien === "alcista" ? "🐂 Investigador alcista" : "🐻 Investigador bajista"} · ronda ${m.ronda}</div><div class="md">${md(m.texto)}</div></div>`).join("") || `<div class="md">${md(RES.debate_inversion)}</div>`;
+  const ic = {agresivo:"🔥", neutral:"⚖️", conservador:"🛡️"};
+  $("#dRiesgo").innerHTML = (RES.debate_riesgo_lista || []).map(m => `<div class="card riesgo r-${m.quien}"><h4>${ic[m.quien]||""} ${m.quien}</h4><div class="md">${md(m.texto)}</div></div>`).join("");
+}
+
+function macro(){
+  const M = (RES.paquete || {}).macro || {}; const D = M.dolares || {};
+  let h = Object.values(D).map(v => `<div class="kpi"><div class="k">Dólar ${esc(v.nombre)}</div><div class="v">$ ${nf(v.valor)}</div><div class="s ${cls(v.var_30d)}">${pc(v.var_30d,1)} en 30 días</div></div>`).join("");
+  if(M.brecha != null) h += `<div class="kpi"><div class="k">Brecha CCL / oficial</div><div class="v">${pc(M.brecha,1)}</div><div class="s">diferencia cambiaria</div></div>`;
+  $("#mDol").innerHTML = h;
+  const S = M.series || {};
+  const fechas = S.contadoconliqui?.fechas || S.oficial?.fechas || [];
+  const lin = (k, lab, col) => { if(!S[k]) return null; const m = {}; S[k].fechas.forEach((f,i) => m[f] = S[k].valores[i]);
+    return {label: lab, data: fechas.map(f => m[f] ?? null), borderColor: col, borderWidth:1.8, pointRadius:0, spanGaps:true}; };
+  const ds = [lin("oficial","Oficial",C.ind), lin("contadoconliqui","CCL",C.verde), lin("blue","Blue",C.cian)].filter(Boolean);
+  mk("cDol", {type:"line", data:{labels: fechas, datasets: ds}, options:{maintainAspectRatio:false, scales: escalas(), plugins:{legend:{position:"top", align:"end"}}}});
+  if(S.riesgo_pais){ $("#mRp").textContent = M.riesgo_pais ? `hoy ${nf(M.riesgo_pais.valor,0)} pb · hace 30d ${nf(M.riesgo_pais.hace_30d,0)}` : "";
+    mk("cRp", {type:"line", data:{labels:S.riesgo_pais.fechas, datasets:[{label:"Riesgo país (pb)", data:S.riesgo_pais.valores, borderColor:C.amb, backgroundColor:"rgba(245,158,11,.08)", fill:true, borderWidth:1.8, pointRadius:0}]}, options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales: escalas()}}); }
+  if(M.inflacion?.length) mk("cInf", {type:"bar", data:{labels: M.inflacion.map(x => x.mes), datasets:[{label:"Inflación mensual %", data: M.inflacion.map(x => x.valor), backgroundColor:"rgba(129,140,248,.6)", borderRadius:6}]}, options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
+}
+
+function noticias(){
+  const N = (RES.paquete || {}).noticias || {};
+  const l = a => (a && a.length) ? a.map(n => `<a class="nw" href="${esc(n.link)}" target="_blank" rel="noopener"><div class="t">${esc(n.titulo)}</div><div class="f">${esc(n.fuente)} · ${esc(n.fecha)}</div></a>`).join("") : `<div class="sub">Sin noticias.</div>`;
+  $("#nTit").textContent = "Sobre " + ((RES.paquete || {}).instrumento?.nombre || RES.ticker);
+  $("#nAct").innerHTML = l(N.activo); $("#nLoc").innerHTML = l(N.local); $("#nGlo").innerHTML = l(N.global);
+}
+
+function fundamentos(){
+  const F = (RES.paquete || {}).fundamentos;
+  if(!F){ $("#fBox").innerHTML = `<div class="sub">Sin fundamentos para este instrumento.</div>`; return; }
+  let h = `<div class="ctit"><h4>${esc(F.empresa || F.ticker)}</h4><span class="sub">${esc([F.sector, F.industria, F.pais].filter(Boolean).join(" · "))}</span></div>`;
+  if(F.descripcion) h += `<p class="md" style="color:var(--mut)">${esc(F.descripcion)}…</p>`;
+  if(F.multiplos?.length) h += `<div class="mult">${F.multiplos.map(m => `<div class="kpi"><div class="k">${esc(m.nombre)}</div><div class="v">${m.nombre === "Capitalización" ? "US$ " + nf(m.valor/1e9,1) + " B" : ["Margen neto","ROE"].includes(m.nombre) ? nf(m.valor*100,1)+"%" : nf(m.valor)}</div></div>`).join("")}</div>`;
+  if(F.balances){ const B = F.balances;
+    h += `<div class="g2" style="margin-top:12px"><div class="medio" style="height:240px"><canvas id="cBal"></canvas></div><div style="overflow:auto"><table class="t"><tr><th>Millones</th>${B.periodos.map(p => `<th>${p}</th>`).join("")}</tr>${Object.entries(B.filas).map(([k,v]) => `<tr><td>${esc(k)}</td>${v.map(x => `<td>${nf(x,0)}</td>`).join("")}</tr>`).join("")}</table></div></div>`; }
+  $("#fBox").innerHTML = h;
+  if(F.balances){ const B = F.balances, cols = [C.ind, C.cian, C.verde, C.amb, C.vio];
+    mk("cBal", {type:"bar", data:{labels:B.periodos, datasets: Object.entries(B.filas).filter(([k]) => ["Ingresos","Resultado operativo","Ganancia neta"].includes(k)).map(([k,v],i) => ({label:k, data:v, backgroundColor:cols[i], borderRadius:5}))}, options:{maintainAspectRatio:false, plugins:{legend:{position:"top"}}, scales:{x:{grid:{display:false}}, y:{grid:{color:C.grid}}}}}); }
+}
+
+init();
+</script>
+</body>
+</html>
