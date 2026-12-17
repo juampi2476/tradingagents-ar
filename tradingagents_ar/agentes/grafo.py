@@ -1,0 +1,202 @@
+"""Flujo de agentes del paper TradingAgents, adaptado a Argentina.
+
+  1. Equipo de analistas (técnico, fundamentos, noticias, macro AR)
+  2. Debate alcista vs bajista  -> facilitador escribe el plan de inversión
+  3. Trader                     -> propuesta concreta
+  4. Debate de riesgo (agresivo / neutral / conservador)
+  5. Gestor del fondo           -> decisión final en JSON
+
+Diferencia con el paper: en vez de que cada analista llame herramientas en modo
+ReAct, los datos se bajan antes y se les pasan ya armados. Es más barato (menos
+llamadas), más reproducible y evita que el modelo pida datos futuros.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import numpy as np
+import pandas as pd
+
+from ..config import CONFIG
+from ..instrumentos import Instrumento, resolver
+from ..llm import LLM, extraer_json
+from ..datos import fundamentales, macro, mercado, noticias, rofex
+from . import prompts as P
+
+
+class TradingAgentsAR:
+    def __init__(self, proveedor: str | None = None, verbose: bool = True):
+        self.llm = LLM(proveedor)
+        self.verbose = verbose
+
+    # ------------------------------------------------------------------ datos
+    def _datos(self, inst: Instrumento, fecha: str) -> dict:
+        d = {}
+        if inst.es_futuro:
+            df = rofex.historico(inst.ticker, fecha, 400)
+            d["df"] = df
+            d["tecnico"] = mercado.reporte_tecnico(df, f"Futuro {inst.ticker}") if not df.empty else \
+                "Sin serie del futuro."
+            d["tecnico"] += "\n" + rofex.reporte_futuro(inst, fecha)
+            sub = inst.ticker.split("/")[0]
+            ref = resolver(sub) if sub not in ("DLR",) and "." not in sub else None
+            d["fundamentos"] = fundamentales.reporte_fundamental(ref, fecha) if ref else \
+                "Derivado de tipo de cambio/commodity: ver macro."
+        else:
+            df = mercado.precios(inst.yahoo_local, fecha, 400)
+            d["df"] = df
+            tec = mercado.reporte_tecnico(df, f"{inst.ticker} en BYMA (ARS)")
+            if CONFIG["medir_en_ccl"] and not df.empty:
+                usd = mercado.serie_en_usd(df, fecha)
+                if len(usd) > 30:
+                    tec += (f"En USD CCL: último {usd.iloc[-1]:.4f}, retorno 20d "
+                            f"{usd.pct_change(20).iloc[-1] * 100:+.2f}%, 60d {usd.pct_change(60).iloc[-1] * 100:+.2f}%.\n")
+            if inst.yahoo_externo:
+                ext = mercado.precios(inst.yahoo_externo, fecha, 400)
+                tec += "\n" + mercado.reporte_tecnico(ext, f"Subyacente {inst.yahoo_externo} en EE.UU. (USD)", 5)
+            tec += "\n" + mercado.analisis_arbitraje(inst, fecha)
+            d["tecnico"] = tec
+            d["fundamentos"] = fundamentales.reporte_fundamental(inst, fecha)
+        n = CONFIG["max_noticias"]
+        d["noticias"] = noticias.noticias_activo(inst.nombre_busqueda, fecha, 14, n) + "\n" + \
+            noticias.noticias_global(fecha, 7, 8)
+        d["macro"] = macro.reporte_macro(fecha) + "\n" + noticias.noticias_mercado_local(fecha, 7, n)
+        d["puntaje"] = _puntaje_tecnico(d["df"])
+        return d
+
+    # ------------------------------------------------------------------ flujo
+    def decidir(self, ticker: str, fecha: str | None = None, tipo: str | None = None,
+                posicion_actual: float = 0.0, progreso=None, incluir_paquete: bool = False) -> dict:
+        """progreso: función opcional progreso(etapa, texto) para mostrar avance (página web)."""
+        fecha = fecha or dt.date.today().isoformat()
+        inst = resolver(ticker, tipo)
+        avisar = progreso or (lambda etapa, texto: None)
+        acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
+        self._log(f"\n=== {inst.ticker} ({inst.tipo}) al {fecha} ===")
+        avisar("datos", "Descargando precios, CCL, macro, noticias y balances")
+        d = self._datos(inst, fecha)
+        if d["df"] is None or d["df"].empty:
+            raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
+        sc = d["puntaje"]
+        cab = f"Activo: {inst.ticker} ({inst.tipo}). Fecha de decisión: {fecha}. " \
+              f"Posición actual: {posicion_actual:.0%} del capital.\n\n"
+
+        # 1) Analistas
+        inf = {}
+        nombres_an = {"tecnico": "técnico", "fundamentos": "de fundamentos", "noticias": "de noticias",
+                      "macro": "macro argentino"}
+        for clave, sist, datos in [("tecnico", P.ANALISTA_TECNICO, d["tecnico"]),
+                                   ("fundamentos", P.ANALISTA_FUNDAMENTOS, d["fundamentos"]),
+                                   ("noticias", P.ANALISTA_NOTICIAS, d["noticias"]),
+                                   ("macro", P.ANALISTA_MACRO, d["macro"])]:
+            avisar("analistas", f"Analista {nombres_an[clave]} trabajando")
+            inf[clave] = self.llm.chat(sist, cab + datos, mock=f"[mock {clave}] puntaje técnico {sc:+.2f}")
+            self._log(f"[analista {clave}] listo")
+        informes = "\n\n".join(f"## Informe {k}\n{v}" for k, v in inf.items())
+
+        # 2) Debate de inversión
+        historia = ""
+        debate = []
+        for r in range(CONFIG["rondas_debate_inversion"]):
+            for nombre, sist in [("ALCISTA", P.INVESTIGADOR_ALCISTA), ("BAJISTA", P.INVESTIGADOR_BAJISTA)]:
+                avisar("debate", f"Investigador {nombre.lower()} argumentando (ronda {r + 1})")
+                msg = self.llm.chat(sist, f"{cab}{informes}\n\n## Debate hasta ahora\n{historia or '(empezás vos)'}",
+                                    profundo=True, mock=f"[mock {nombre}]")
+                historia += f"\n**{nombre} (ronda {r + 1}):** {msg}\n"
+                debate.append({"quien": nombre.lower(), "ronda": r + 1, "texto": msg})
+            self._log(f"[debate inversión] ronda {r + 1}")
+        avisar("debate", "El facilitador decide quién ganó el debate")
+        plan = self.llm.chat(P.FACILITADOR, f"{cab}{informes}\n\n## Debate\n{historia}", profundo=True,
+                             mock=f"[mock plan] {'alcista' if sc > 0 else 'bajista'}")
+
+        # 3) Trader
+        avisar("trader", "El trader arma la operación")
+        propuesta = self.llm.chat(P.TRADER.replace("{acciones}", acciones),
+                                  f"{cab}{informes}\n\n## Plan de inversión\n{plan}", profundo=True,
+                                  mock=f"[mock trader] PROPUESTA FINAL: **{_mock_accion(sc, inst)}**")
+        self._log("[trader] propuesta lista")
+
+        # 4) Debate de riesgo
+        hist_r = ""
+        debate_r = []
+        for r in range(CONFIG["rondas_debate_riesgo"]):
+            for perfil, sist in P.RIESGO.items():
+                avisar("riesgo", f"Analista de riesgo {perfil} opinando")
+                msg = self.llm.chat(sist + " " + P.CONTEXTO_AR,
+                                    f"{cab}## Propuesta del trader\n{propuesta}\n\n## Informes\n{informes}\n\n"
+                                    f"## Debate de riesgo hasta ahora\n{hist_r or '(empezás vos)'}",
+                                    profundo=True, mock=f"[mock riesgo {perfil}]")
+                hist_r += f"\n**{perfil.upper()}:** {msg}\n"
+                debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
+        self._log("[riesgo] debate listo")
+
+        # 5) Gestor
+        avisar("gestor", "El gestor del fondo toma la decisión final")
+        resp = self.llm.chat(P.GESTOR.replace("{acciones}", acciones),
+                             f"{cab}## Plan\n{plan}\n\n## Propuesta del trader\n{propuesta}\n\n"
+                             f"## Debate de riesgo\n{hist_r}", profundo=True,
+                             mock=lambda _: _mock_json(sc, inst))
+        dec = _normalizar(extraer_json(resp), inst)
+        self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
+        res = {"ticker": inst.ticker, "tipo": inst.tipo, "fecha": fecha, "decision": dec,
+               "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
+               "debate_riesgo": hist_r, "debate": debate, "debate_riesgo_lista": debate_r,
+               "llamadas_llm": self.llm.llamadas, "tokens": self.llm.tokens,
+               "ia": self.llm.descripcion(), "modelos": self.llm.modelos_usados()}
+        if incluir_paquete:
+            from ..datos import paquete
+            avisar("final", "Armando gráficos e informe")
+            res["paquete"] = paquete.armar(inst, fecha, d["df"])
+        return res
+
+    def _log(self, s):
+        if self.verbose:
+            print(s)
+
+
+# ---------------------------------------------------------------- utilidades
+
+def _normalizar(j: dict, inst: Instrumento) -> dict:
+    validas = ["LARGO", "NEUTRAL", "CORTO"] if inst.es_futuro else ["COMPRAR", "MANTENER", "VENDER"]
+    dec = str(j.get("decision", "")).upper().strip()
+    if dec not in validas:
+        dec = "NEUTRAL" if inst.es_futuro else "MANTENER"
+
+    def num(k, defecto, lo, hi):
+        try:
+            return float(min(max(float(j.get(k, defecto)), lo), hi))
+        except (TypeError, ValueError):
+            return defecto
+    return {"decision": dec, "exposicion": num("exposicion", 0.0, 0, 1),
+            "stop_loss_pct": num("stop_loss_pct", 8, 0, 100), "take_profit_pct": num("take_profit_pct", 15, 0, 500),
+            "horizonte_dias": int(num("horizonte_dias", 20, 1, 365)), "confianza": num("confianza", 0.5, 0, 1),
+            "resumen": str(j.get("resumen", "Sin resumen."))}
+
+
+def _puntaje_tecnico(df: pd.DataFrame) -> float:
+    """Puntaje simple -1..+1 (solo lo usa el modo mock, para probar sin LLM)."""
+    if df is None or len(df) < 60:
+        return 0.0
+    d = mercado.indicadores(df).iloc[-1]
+    s = 0.0
+    s += 0.4 if d.macd_hist > 0 else -0.4
+    s += 0.3 if d.Close > d.sma_50 else -0.3
+    if d.rsi_14 > 70:
+        s -= 0.3
+    elif d.rsi_14 < 30:
+        s += 0.3
+    return float(np.clip(s, -1, 1))
+
+
+def _mock_accion(sc, inst):
+    if inst.es_futuro:
+        return "LARGO" if sc > 0.2 else "CORTO" if sc < -0.2 else "NEUTRAL"
+    return "COMPRAR" if sc > 0.2 else "VENDER" if sc < -0.2 else "MANTENER"
+
+
+def _mock_json(sc, inst):
+    return "```json\n" + json.dumps({
+        "decision": _mock_accion(sc, inst), "exposicion": round(min(abs(sc), 1), 2),
+        "stop_loss_pct": 8, "take_profit_pct": 15, "horizonte_dias": 20, "confianza": 0.5,
+        "resumen": f"Decisión de prueba (mock) con puntaje técnico {sc:+.2f}."}) + "\n```"
