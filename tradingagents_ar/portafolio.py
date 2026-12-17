@@ -520,3 +520,9 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
                         "rotacion_pct": round(rotacion * 100, 1), "costo_ars": round(costo, 2), "tramos": tramos,
                         "banda_pp": round(banda * 100, 1), "escala_compras": round(escala, 3)},
             "reglas": reglas}
+
+
+def retornos_optimizacion(valuacion: dict, hasta: str) -> pd.DataFrame:
+    """Exactamente los mismos retornos que usa optimizar() (últimas 504 ruedas, USD CCL)."""
+    pos = [p for p in valuacion["posiciones"] if p["tipo"] in ("cedear", "local", "otro")]
+    return _retornos_usd([p["ticker"] for p in pos], hasta, 1825).tail(504)
