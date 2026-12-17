@@ -784,6 +784,7 @@ class PedidoSimular(BaseModel):
     objetivo_usd: Optional[float] = None
 
 
+_SIM_BASE: dict = {}
 _SIMULACIONES: dict = {}
 
 
@@ -805,64 +806,87 @@ def portafolio_simular(p: PedidoSimular, request: Request):
              p.modelo, p.objetivo_usd)
     if clave in _SIMULACIONES:
         return JSONResponse(_SIMULACIONES[clave])
-    ex = _expectativas(e, pf, v, tasa)
-    if ex.get("error"):
-        raise HTTPException(400, ex["error"])
-    series = ex["_series"]
-    t = ex["tickers"]
-    mins = _minimos(pf)
-    C = expect.carteras(ex, tasa, pmax, mins, conservar=cons)
-    # cartera recomendada por los papers (métodos robustos)
-    rec, metodo_rec = None, "HRP"
-    try:
-        o = cartera.optimizar(v, _hoy(), tasa_libre=tasa, peso_max=pmax)
-        if not o.get("error"):
-            rob = json.loads(portafolio_robustez(PedidoOptim(tasa_libre=p.tasa_libre, peso_max=p.peso_max), request).body)
-            pl = cartera.plan(v, o, rob, objetivo="recomendada")
-            metodo_rec = pl["objetivo"]["ancla"]
-            w = np.array([pl["objetivo"]["pesos"].get(x, 0.0) for x in t])
-            rec = w / w.sum() if w.sum() > 0 else None
-    except Exception:  # noqa: BLE001
-        rec = None
-    destinos = {"Tu cartera actual": np.array([ex["pesos_actuales"][x] for x in t])}
-    for k in ("Mismo riesgo, más retorno", "Máximo Sharpe", "Mínima varianza"):
-        destinos[k] = np.array([C["carteras"][k]["pesos"][x] for x in t])
-    if rec is not None:
-        destinos["Recomendada por los papers"] = rec
-    Rfull = sim.retornos(series)[t]
-    Rc = Rfull.dropna()
-    if len(Rc) < 104:
-        raise HTTPException(400, "Hacen falta al menos 2 años de historia en común entre tus activos para simular.")
+    base_clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons)
+    B = _SIM_BASE.get(base_clave)
+    if B is None:
+        ex = _expectativas(e, pf, v, tasa)
+        if ex.get("error"):
+            raise HTTPException(400, ex["error"])
+        series = ex["_series"]
+        t = ex["tickers"]
+        mins = _minimos(pf)
+        C = expect.carteras(ex, tasa, pmax, mins, conservar=cons)
+        # cartera recomendada por los papers (métodos robustos)
+        rec, metodo_rec = None, "HRP"
+        try:
+            o = cartera.optimizar(v, _hoy(), tasa_libre=tasa, peso_max=pmax)
+            if not o.get("error"):
+                rob = json.loads(portafolio_robustez(PedidoOptim(tasa_libre=p.tasa_libre, peso_max=p.peso_max), request).body)
+                pl = cartera.plan(v, o, rob, objetivo="recomendada")
+                metodo_rec = pl["objetivo"]["ancla"]
+                w = np.array([pl["objetivo"]["pesos"].get(x, 0.0) for x in t])
+                rec = w / w.sum() if w.sum() > 0 else None
+        except Exception:  # noqa: BLE001
+            rec = None
+        destinos = {"Tu cartera actual": np.array([ex["pesos_actuales"][x] for x in t])}
+        for k in ("Mismo riesgo, más retorno", "Máximo Sharpe", "Mínima varianza"):
+            destinos[k] = np.array([C["carteras"][k]["pesos"][x] for x in t])
+        if rec is not None:
+            destinos["Recomendada por los papers"] = rec
+        Rfull = sim.retornos(series)[t]
+        Rc = Rfull.dropna()
+        if len(Rc) < 104:
+            raise HTTPException(400, "Hacen falta al menos 2 años de historia en común entre tus activos para simular.")
+        mu_exp = np.array(ex["mu"])
+        # Mínimo CVaR (Rockafellar y Uryasev): programa lineal sobre los escenarios semanales
+        try:
+            from tradingagents_ar import riesgo as rsk
+            Xc = Rc.values - Rc.values.mean(0) + mu_exp / 52
+            lo = np.array([C["minimos"].get(x, 0) for x in t])
+            wc = rsk.min_cvar(Xc, Xc.mean(0), lo, np.maximum(np.full(len(t), pmax), lo), 0.95)
+            if wc is not None:
+                destinos["Mínimo CVaR"] = wc
+        except Exception:  # noqa: BLE001
+            pass
+        clases = {f["ticker"]: f["clase"] for f in ex["fichas"]}
+        try:
+            bt = sim.backtest(series, destinos["Tu cartera actual"], tasa, pmax, cons, mins, metodo_rec, clases)
+        except Exception as err:  # noqa: BLE001
+            bt = {"error": f"No se pudo hacer el backtest: {err}"}
+        B = {"ex": ex, "t": t, "destinos": destinos, "metodo_rec": metodo_rec, "Rfull": Rfull, "Rc": Rc,
+             "mu": mu_exp, "bt": bt, "cola": {}, "veredicto": {}}
+        _SIM_BASE.clear()  # una sola cartera en memoria (el servidor gratis tiene poca RAM)
+        _SIM_BASE[base_clave] = B
+    ex, t, destinos, metodo_rec, Rfull, Rc, bt = (B[x] for x in ("ex", "t", "destinos", "metodo_rec", "Rfull", "Rc", "bt"))
     modelo = p.modelo if p.modelo in ("bootstrap", "normal", "t") else "bootstrap"
-    mu_sim = np.array(ex["mu"]) if p.supuesto != "historia" else None
-    # Mínimo CVaR (Rockafellar y Uryasev): programa lineal sobre los escenarios semanales
-    try:
-        from tradingagents_ar import riesgo as rsk
-        Xc = Rc.values - Rc.values.mean(0) + mu_sim / 52 if mu_sim is not None else Rc.values
-        lo = np.array([C["minimos"].get(x, 0) for x in t])
-        wc = rsk.min_cvar(Xc, Xc.mean(0), lo, np.maximum(np.full(len(t), pmax), lo), 0.95)
-        if wc is not None:
-            destinos["Mínimo CVaR"] = wc
-    except Exception:  # noqa: BLE001
-        pass
+    mu_sim = B["mu"] if p.supuesto != "historia" else None
     mc = sim.montecarlo(Rc, destinos, monto, p.aporte_mensual or 0.0, mu_anual=mu_sim, modelo=modelo,
                         objetivo=p.objetivo_usd or None)
-    try:
-        cola = sim.riesgo_cola(Rc, destinos, monto, mu_anual=mu_sim)
-    except Exception as err:  # noqa: BLE001
-        cola = {"error": str(err)}
+    sup = "historia" if p.supuesto == "historia" else "expectativas"
+    if sup not in B["cola"]:
+        try:
+            B["cola"][sup] = sim.riesgo_cola(Rc, destinos, 1.0, mu_anual=mu_sim)
+        except Exception as err:  # noqa: BLE001
+            B["cola"][sup] = {"error": str(err)}
+    cola = json.loads(json.dumps(B["cola"][sup]))
+    for c in cola.get("carteras", {}).values():  # el VaR en plata depende del monto
+        c["var99_t_plata"] = round(c["var99_t"] / 100 * monto, 0)
     es = sim.estres(Rfull, destinos, monto, _hoy())
-    clases = {f["ticker"]: f["clase"] for f in ex["fichas"]}
-    try:
-        bt = sim.backtest(series, destinos["Tu cartera actual"], tasa, pmax, cons, mins, metodo_rec, clases)
-    except Exception as err:  # noqa: BLE001
-        bt = {"error": f"No se pudo hacer el backtest: {err}"}
+    vk = (round(monto), p.aporte_mensual or 0)
+    if vk not in B["veredicto"]:
+        try:
+            B["veredicto"][vk] = sim.veredicto(Rc, destinos, monto, p.aporte_mensual or 0.0, B["mu"], tasa,
+                                               estres_filas=es.get("filas"), cola=B["cola"].get("expectativas") or cola,
+                                               backtest=bt)
+        except Exception as err:  # noqa: BLE001
+            B["veredicto"][vk] = {"error": f"No se pudo calcular el veredicto: {err}"}
+    ver = B["veredicto"][vk]
     cubierto = sum(x["valor_ars"] for x in v["posiciones"] if x["ticker"] in t)
     res = {"monto": round(monto, 2), "aporte_mensual": p.aporte_mensual or 0, "supuesto": p.supuesto,
            "tickers": t, "pesos": {k: {x: round(float(w), 4) for x, w in zip(t, ws)} for k, ws in destinos.items()},
            "fuera": [x["ticker"] for x in v["posiciones"] if x["ticker"] not in t],
            "cobertura": round(cubierto / v["total_ars"] * 100, 1) if v.get("total_ars") else None,
-           "metodo_recomendado": metodo_rec, "montecarlo": mc, "estres": es, "backtest": bt, "cola": cola,
+           "metodo_recomendado": metodo_rec, "montecarlo": mc, "estres": es, "backtest": bt, "cola": cola, "veredicto": ver,
            "mu": {x: round(float(m) * 100, 1) for x, m in zip(t, ex["mu"])}}
     res = json.loads(json.dumps(res, default=float))
     _SIMULACIONES[clave] = res
