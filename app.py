@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 
+import numpy as np
 import pandas as pd
 import os
 import re
@@ -730,6 +731,7 @@ def portafolio_expectativas(p: PedidoOptim, request: Request):
     ex = _expectativas(e, pf, v, (p.tasa_libre or 0) / 100)
     guardado = {x["ticker"]: {"vista": x.get("vista"), "minimo": x.get("minimo")} for x in pf["posiciones"]}
     ex.pop("cov", None)
+    ex.pop("_series", None)
     return JSONResponse(json.loads(json.dumps({**ex, "guardado": guardado}, default=float)))
 
 
@@ -769,6 +771,104 @@ def portafolio_vistas(p: PedidoVistas, request: Request):
                 x.pop("minimo", None)
     db.guardar_portafolio(e, pf["posiciones"], pf["efectivo"], pf.get("fuente") or "manual")
     return {"ok": True}
+
+
+class PedidoSimular(BaseModel):
+    tasa_libre: Optional[float] = 4.0
+    peso_max: Optional[float] = 40.0
+    conservar: Optional[float] = 25.0
+    monto_usd: Optional[float] = None
+    aporte_mensual: Optional[float] = 0.0
+    supuesto: Optional[str] = "expectativas"
+    modelo: Optional[str] = "bootstrap"
+    objetivo_usd: Optional[float] = None
+
+
+_SIMULACIONES: dict = {}
+
+
+@app.post("/api/portafolio/simular")
+def portafolio_simular(p: PedidoSimular, request: Request):
+    """Monte Carlo, pruebas de estrés y backtest de cada cartera de destino."""
+    from tradingagents_ar import simulacion as sim
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    tasa, pmax = (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100
+    cons = max(0.0, min(1.0, (p.conservar or 0) / 100))
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    monto = float(p.monto_usd) if p.monto_usd else float(v.get("total_usd") or 0)
+    if monto <= 0:
+        raise HTTPException(400, "Indicá un monto para simular.")
+    clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons, round(monto), p.aporte_mensual or 0, p.supuesto,
+             p.modelo, p.objetivo_usd)
+    if clave in _SIMULACIONES:
+        return JSONResponse(_SIMULACIONES[clave])
+    ex = _expectativas(e, pf, v, tasa)
+    if ex.get("error"):
+        raise HTTPException(400, ex["error"])
+    series = ex["_series"]
+    t = ex["tickers"]
+    mins = _minimos(pf)
+    C = expect.carteras(ex, tasa, pmax, mins, conservar=cons)
+    # cartera recomendada por los papers (métodos robustos)
+    rec, metodo_rec = None, "HRP"
+    try:
+        o = cartera.optimizar(v, _hoy(), tasa_libre=tasa, peso_max=pmax)
+        if not o.get("error"):
+            rob = json.loads(portafolio_robustez(PedidoOptim(tasa_libre=p.tasa_libre, peso_max=p.peso_max), request).body)
+            pl = cartera.plan(v, o, rob, objetivo="recomendada")
+            metodo_rec = pl["objetivo"]["ancla"]
+            w = np.array([pl["objetivo"]["pesos"].get(x, 0.0) for x in t])
+            rec = w / w.sum() if w.sum() > 0 else None
+    except Exception:  # noqa: BLE001
+        rec = None
+    destinos = {"Tu cartera actual": np.array([ex["pesos_actuales"][x] for x in t])}
+    for k in ("Mismo riesgo, más retorno", "Máximo Sharpe", "Mínima varianza"):
+        destinos[k] = np.array([C["carteras"][k]["pesos"][x] for x in t])
+    if rec is not None:
+        destinos["Recomendada por los papers"] = rec
+    Rfull = sim.retornos(series)[t]
+    Rc = Rfull.dropna()
+    if len(Rc) < 104:
+        raise HTTPException(400, "Hacen falta al menos 2 años de historia en común entre tus activos para simular.")
+    modelo = p.modelo if p.modelo in ("bootstrap", "normal", "t") else "bootstrap"
+    mu_sim = np.array(ex["mu"]) if p.supuesto != "historia" else None
+    # Mínimo CVaR (Rockafellar y Uryasev): programa lineal sobre los escenarios semanales
+    try:
+        from tradingagents_ar import riesgo as rsk
+        Xc = Rc.values - Rc.values.mean(0) + mu_sim / 52 if mu_sim is not None else Rc.values
+        lo = np.array([C["minimos"].get(x, 0) for x in t])
+        wc = rsk.min_cvar(Xc, Xc.mean(0), lo, np.maximum(np.full(len(t), pmax), lo), 0.95)
+        if wc is not None:
+            destinos["Mínimo CVaR"] = wc
+    except Exception:  # noqa: BLE001
+        pass
+    mc = sim.montecarlo(Rc, destinos, monto, p.aporte_mensual or 0.0, mu_anual=mu_sim, modelo=modelo,
+                        objetivo=p.objetivo_usd or None)
+    try:
+        cola = sim.riesgo_cola(Rc, destinos, monto, mu_anual=mu_sim)
+    except Exception as err:  # noqa: BLE001
+        cola = {"error": str(err)}
+    es = sim.estres(Rfull, destinos, monto, _hoy())
+    clases = {f["ticker"]: f["clase"] for f in ex["fichas"]}
+    try:
+        bt = sim.backtest(series, destinos["Tu cartera actual"], tasa, pmax, cons, mins, metodo_rec, clases)
+    except Exception as err:  # noqa: BLE001
+        bt = {"error": f"No se pudo hacer el backtest: {err}"}
+    cubierto = sum(x["valor_ars"] for x in v["posiciones"] if x["ticker"] in t)
+    res = {"monto": round(monto, 2), "aporte_mensual": p.aporte_mensual or 0, "supuesto": p.supuesto,
+           "tickers": t, "pesos": {k: {x: round(float(w), 4) for x, w in zip(t, ws)} for k, ws in destinos.items()},
+           "fuera": [x["ticker"] for x in v["posiciones"] if x["ticker"] not in t],
+           "cobertura": round(cubierto / v["total_ars"] * 100, 1) if v.get("total_ars") else None,
+           "metodo_recomendado": metodo_rec, "montecarlo": mc, "estres": es, "backtest": bt, "cola": cola,
+           "mu": {x: round(float(m) * 100, 1) for x, m in zip(t, ex["mu"])}}
+    res = json.loads(json.dumps(res, default=float))
+    _SIMULACIONES[clave] = res
+    while len(_SIMULACIONES) > 30:
+        _SIMULACIONES.pop(next(iter(_SIMULACIONES)))
+    return JSONResponse(res)
 
 
 # ================================================================== MERCADO EN VIVO (franja de la portada)
