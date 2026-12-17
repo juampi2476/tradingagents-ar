@@ -513,6 +513,19 @@ textarea:focus{border-color:var(--ind)}
             <div class="scroll"><table class="tbl" id="plPasos"></table></div>
             <div><div class="sub" style="font-weight:700;color:var(--txt);margin-bottom:8px">Sobre este destino</div><div id="plPorque" class="sub" style="line-height:1.6"></div></div>
           </div>
+          <div class="card" id="vd" style="margin:16px 0 0;background:rgba(34,197,94,.04);border-color:rgba(34,197,94,.3)">
+            <div class="ctit"><h4>✅ ¿Cómo sé que esto está bien?</h4><span class="sub" id="vdInfo"></span></div>
+            <div class="avance" id="vdResumen" style="margin-top:0"></div>
+            <div class="g2" style="margin:12px 0 0">
+              <div><div class="sub" style="font-weight:700;color:var(--txt);margin-bottom:6px">1. Misma cuenta con una librería validada</div>
+                <div class="scroll"><table class="tbl" id="vdTabla"></table></div>
+                <div style="height:230px;margin-top:10px" id="vdGrafBox"><canvas id="chVd"></canvas></div></div>
+              <div><div class="sub" style="font-weight:700;color:var(--txt);margin-bottom:6px">2. Si ejecutás estas órdenes, tu cartera queda así</div>
+                <div class="scroll"><table class="tbl" id="vdSim"></table></div>
+                <div class="nota" id="vdSimNota"></div></div>
+            </div>
+            <div class="nota" style="line-height:1.6">La verificación prueba que <b>las cuentas están bien hechas</b>: PyPortfolioOpt (librería abierta, muy usada y con sus propios tests) recibe exactamente los mismos datos, vistas y límites, y tiene que llegar a la misma cartera. Lo que ninguna librería puede probar es que la estrategia vaya a ganar: eso depende del futuro. Para ver cómo le fue en el pasado a cada método, mirá el backtest en 🔬 Análisis.</div>
+          </div>
           <div class="sub" style="font-weight:700;color:var(--txt);margin:16px 0 8px">Cómo hacerlo y mantenerla</div>
           <ol id="plReglas" class="sub" style="line-height:1.65;padding-left:20px;margin:0"></ol>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
@@ -1351,6 +1364,7 @@ function pintarPlan(){
       <td style="white-space:nowrap">${nf(f.peso_actual,1)}% → <b>${nf(f.peso_objetivo,1)}%</b></td>
       <td>${f.accion === "comprar" ? `<button class="mini" onclick="analizarTk('${esc(f.ticker)}')" title="Pedile el análisis a los agentes antes de comprar">🔍</button>` : ""}</td></tr>
       <tr><td colspan="6" class="sub" style="font-family:inherit;padding-top:0;font-size:11.5px;border-bottom:1px solid rgba(148,163,255,.06)">${esc(f.motivo)}</td></tr>`; }).join("");
+  pintarVerifDestino();
   $("#plPorque").innerHTML = P.porque.map(x => `<div style="margin-bottom:8px">• ${esc(x)}</div>`).join("");
   $("#plReglas").innerHTML = (R.tramos > 1 ? [] : []).concat(P.reglas).map(x => `<li>${esc(x)}</li>`).join("");
 }
@@ -1520,6 +1534,35 @@ async function guardarVistas(){
   const b = $("#saBtn"); b.disabled = true;
   try { await api("portafolio/vistas", {method:"POST", body:{vistas, minimos}}); toast("Guardado. Recalculando…"); await pfSaber(); if(PLAN_OBJ === "recomendada") PLAN_OBJ = "Mismo riesgo, más retorno"; await pfPlan(); }
   catch(e){ toast(e.message); } finally { b.disabled = false; }
+}
+
+// ================================================================ VERIFICACIÓN DEL DESTINO
+function pintarVerifDestino(){
+  const P = PLAN, V = P.verificacion || null, S = P.simulacion || null, O = P.objetivo;
+  const fila = V && V.filas ? V.filas.find(f => f.nombre === P.destino) : null;
+  let res;
+  if(V && V.error) res = `⚠️ ${esc(V.error)}`;
+  else if(!V) res = `Este destino usa los métodos robustos de los papers (HRP, NCO, covarianza limpia…). Su cálculo se verifica contra PyPortfolioOpt en <b>🔬 Análisis → Verificación</b>. Abajo, la simulación de las órdenes.`;
+  else if(V.todo_ok) res = `✅ <b>Coincide.</b> PyPortfolioOpt llegó a los mismos retornos esperados y a la misma cartera "${esc(P.destino === "Mínima varianza" ? "Menor riesgo" : P.destino)}" (diferencia máxima ${nf(fila?.dif_max_pp ?? 0, 2)} puntos de peso).`;
+  else res = `⚠️ <b>Hay diferencias con la librería.</b> No uses este destino hasta revisarlo: mirá la tabla.`;
+  if(S) res += S.ok ? ` Y si ejecutás las órdenes, cada activo queda a menos de ${nf(S.max_dif_pp + 0.05,1)} puntos del objetivo.` : ` Las órdenes dejan algún activo a ${nf(S.max_dif_pp,1)} puntos del objetivo (por la banda o porque no alcanzó la plata).`;
+  $("#vdResumen").innerHTML = res;
+  $("#vdInfo").textContent = V?.libreria || "";
+  const ok = b => b === true ? "✅" : b === false ? "⚠️" : "–";
+  $("#vdTabla").innerHTML = V && V.insumos ? `<tr><th>Qué se verifica</th><th></th><th>Diferencia máx.</th></tr>` +
+    V.insumos.map(i => `<tr><td class="t" style="font-size:12.5px">${esc(i.nombre)}<div class="sub" style="font-weight:400;font-size:11px">${esc(i.detalle)}</div></td><td>${ok(i.ok)}</td><td>${nf(i.dif,4)} pp</td></tr>`).join("") +
+    (fila ? `<tr><td class="t" style="font-size:12.5px">Cartera "${esc(P.destino === "Mínima varianza" ? "Menor riesgo" : P.destino)}"<div class="sub" style="font-weight:400;font-size:11px">mismos mínimos y máximo por activo · Sharpe ${nf(fila.nuestro?.sharpe,3)} vs ${nf(fila.libreria?.sharpe,3)}</div></td><td>${ok(fila.ok)}</td><td>${nf(fila.dif_max_pp,2)} pp</td></tr>` : "")
+    : `<tr><td class="sub" style="font-family:inherit">Para los destinos robustos, la verificación está en 🔬 Análisis.</td></tr>`;
+  $("#vdGrafBox").style.display = fila && fila.pesos ? "" : "none";
+  if(fila && fila.pesos) mk("chVd", {type:"bar", data:{labels: fila.pesos.map(p => p.ticker), datasets:[
+      {label:"Nuestro cálculo", data: fila.pesos.map(p => p.nuestro), backgroundColor: C.ind, borderRadius:4},
+      {label:"PyPortfolioOpt", data: fila.pesos.map(p => p.libreria), backgroundColor: C.verde, borderRadius:4}]},
+    options:{maintainAspectRatio:false, plugins:{tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.raw,2)}%`}}}, scales:{x:{grid:{display:false}}, y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
+  if(S){
+    $("#vdSim").innerHTML = `<tr><th>Activo</th><th>Después de operar</th><th>Objetivo</th><th>Diferencia</th></tr>` + S.filas.map(f => `<tr><td class="t">${esc(f.ticker)}</td><td>${nf(f.despues,1)}%</td><td>${nf(f.objetivo,1)}%</td><td>${f.dif > 0 ? "+" : ""}${nf(f.dif,1)} pp</td></tr>`).join("") +
+      `<tr><td class="t">Resultado</td><td colspan="3" style="font-family:inherit;text-align:left">retorno esperado ${pc(S.ret,1)} · riesgo ${nf(S.vol,1)}% · Sharpe ${nf(S.sharpe,2)} <span class="sub">(objetivo: ${pc(O.ret,1)} · ${nf(O.vol,1)}% · ${nf(O.sharpe,2)})</span></td></tr>`;
+    $("#vdSimNota").innerHTML = `Se simulan tus órdenes sobre tu tenencia real. La diferencia con el objetivo viene de la banda de ±${nf(S.banda_pp,0)} puntos (lo que está cerca no se toca), de redondear a unidades enteras${S.sobrante_ars > 1000 ? ` y de $ ${nf(S.sobrante_ars,0)} que quedan sin invertir` : ""}.`;
+  }
 }
 </script>
 </body>
