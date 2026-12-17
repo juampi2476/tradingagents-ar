@@ -207,6 +207,13 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
                 ok, det = notificar.enviar_html(email, asunto, cuerpo)
                 _log(f"{email}: mail {'enviado' if ok else 'NO enviado'} ({det})")
                 ESTADO["enviados"] += int(ok)
+        # analista quant: a cada usuario según la frecuencia que eligió
+        try:
+            from . import quant_envio
+            ESTADO["enviados"] += quant_envio.correr(url_base, log=_log, forzar_email=forzar_email)
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            _log(f"analista quant: error {e}")
         db.marcar_tarea("semanal", f"ok: {ESTADO['enviados']} mails, {ESTADO['errores']} errores")
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
