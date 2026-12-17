@@ -67,7 +67,8 @@ class TradingAgentsAR:
 
     # ------------------------------------------------------------------ flujo
     def decidir(self, ticker: str, fecha: str | None = None, tipo: str | None = None,
-                posicion_actual: float = 0.0, progreso=None, incluir_paquete: bool = False) -> dict:
+                posicion_actual: float = 0.0, progreso=None, incluir_paquete: bool = False,
+                contexto_usuario: str = "") -> dict:
         """progreso: función opcional progreso(etapa, texto) para mostrar avance (página web)."""
         fecha = fecha or dt.date.today().isoformat()
         inst = resolver(ticker, tipo)
@@ -81,6 +82,10 @@ class TradingAgentsAR:
         sc = d["puntaje"]
         cab = f"Activo: {inst.ticker} ({inst.tipo}). Fecha de decisión: {fecha}. " \
               f"Posición actual: {posicion_actual:.0%} del capital.\n\n"
+        if contexto_usuario:
+            cab += ("## Contexto del inversor (su estrategia, su posición y lo que se le recomendó antes)\n"
+                    f"{contexto_usuario}\nTené en cuenta este contexto: si ya tiene el activo, decí si conviene "
+                    "mantener, aumentar o reducir; si hubo un análisis anterior, decí qué cambió desde entonces.\n\n")
 
         # 1) Analistas
         inf = {}
