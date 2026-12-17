@@ -579,6 +579,30 @@ def portafolio_robustez(p: PedidoOptim, request: Request):
     return JSONResponse(_ROBUSTEZ[clave])
 
 
+class PedidoPlan(BaseModel):
+    tasa_libre: Optional[float] = 4.0
+    peso_max: Optional[float] = 40.0
+    banda: Optional[float] = 5.0
+    usar_efectivo: Optional[bool] = False
+
+
+@app.post("/api/portafolio/plan")
+def portafolio_plan(p: PedidoPlan, request: Request):
+    """Cartera objetivo según los dos papers y los pasos para llegar."""
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    po = PedidoOptim(tasa_libre=p.tasa_libre, peso_max=p.peso_max)
+    rob = json.loads(portafolio_robustez(po, request).body)
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    o = cartera.optimizar(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100)
+    if o.get("error"):
+        raise HTTPException(400, o["error"])
+    pl = cartera.plan(v, o, rob, banda=max(0.5, min(20.0, p.banda or 5)) / 100, usar_efectivo=bool(p.usar_efectivo))
+    return JSONResponse(json.loads(json.dumps(pl, default=float)))
+
+
 # ================================================================== MERCADO EN VIVO (franja de la portada)
 
 _MERCADO = {"t": 0, "datos": None}
