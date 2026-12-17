@@ -407,6 +407,12 @@ textarea:focus{border-color:var(--ind)}
 
   <!-- ================= MI PORTAFOLIO ================= -->
   <div class="vista" id="v-portafolio">
+    <div class="subtabs" id="pfVistas" style="margin:0 0 14px">
+      <button data-p="hoy" class="on">📊 Mi cartera hoy</button>
+      <button data-p="hacer">🎯 Qué hacer</button>
+      <button data-p="analisis">🔬 Análisis</button>
+    </div>
+    <div id="pv-hoy">
     <div class="g3">
       <div class="card" id="pfCargar">
         <div class="ctit"><h4>Cargá tu portafolio</h4><span class="sub" id="pfFuente"></span></div>
@@ -435,13 +441,79 @@ textarea:focus{border-color:var(--ind)}
         <div class="vacio"><span class="ic">💼</span><h3>Todavía no cargaste tu portafolio</h3>Subí el archivo de tu broker o escribilo, y te calculo cuánto vale, la frontera eficiente y los pesos óptimos.</div>
       </div>
     </div>
-
-    <div id="pfDetalle" class="oculto">
+      <div id="pfDetalle" class="oculto">
+      <div class="card" id="hoy" style="margin-bottom:14px">
+        <div class="ctit"><h4>📊 Cómo le está yendo a tu cartera</h4><span class="sub" id="hoyInfo"></span></div>
+        <div id="hoyCargando" class="sub"><span class="spin"></span> Calculando rendimientos…</div>
+        <div id="hoyRes" class="oculto">
+          <div class="kpis" id="hoyKpis" style="margin:0 0 14px"></div>
+          <div class="g3" style="margin-bottom:0">
+            <div>
+              <div style="display:flex;justify-content:flex-end;margin-bottom:6px"><div class="seg" id="hoyMon"><button data-m="usd" class="on">USD CCL</button><button data-m="ars">Pesos</button></div></div>
+              <div style="height:280px"><canvas id="chHoy"></canvas></div>
+            </div>
+            <div class="scroll"><table class="tbl" id="hoyRend"></table>
+              <div class="nota">Rendimiento de tu cartera <b>tal como la tenés hoy</b> (mismas cantidades) en cada plazo. No incluye compras o ventas que hayas hecho en el medio. En dólares CCL es lo que importa: en pesos casi todo sube por inflación.</div></div>
+          </div>
+        </div>
+        <div class="err" id="hoyErr"></div>
+      </div>
+      <div class="card scroll" id="hoyActivos" style="margin-bottom:14px">
+        <div class="ctit"><h4>Activo por activo</h4><span class="sub">cargá tu precio de compra para ver cuánto ganaste o perdiste</span></div>
+        <table class="tbl" id="hoyTabla"></table>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+          <button class="btn2" onclick="guardarCostos()" id="costoBtn">💾 Guardar precios de compra</button>
+          <span class="nota" style="margin:0">Precio promedio por unidad, en pesos, como figura en tu broker ("PPC" o "precio promedio"). Si subís el archivo o usás IOL, se completa solo cuando viene.</span>
+        </div>
+      </div>
       <div class="g2">
         <div class="card"><div class="ctit"><h4>Composición</h4><span class="sub">por valor en pesos</span></div><div style="height:270px"><canvas id="chPf"></canvas></div></div>
         <div class="card scroll"><div class="ctit"><h4>Tenencia</h4><span class="sub" id="pfFecha"></span></div><table class="tbl" id="pfTabla"></table></div>
       </div>
-
+      </div>
+    </div>
+    <div id="pv-hacer" class="oculto">
+      <div class="card vacio" id="hacerVacio"><span class="ic">🎯</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
+      <div id="hacerRes" class="oculto">
+      <div class="card" id="plan" style="margin-bottom:14px;border-color:rgba(34,211,238,.35)">
+        <div class="ctit"><h4>🎯 Qué tengo que hacer para llegar a…</h4><span class="sub">con los mismos activos que ya tenés</span></div>
+        <div class="subtabs" id="plDestinos">
+          <button data-o="Mismo riesgo, más retorno" class="on">📈 Mismo riesgo, más retorno</button>
+          <button data-o="Máximo Sharpe">⚡ Máximo Sharpe</button>
+          <button data-o="recomendada">🧭 Recomendada por los papers</button>
+          <button data-o="Mínima varianza">🛡️ Menor riesgo</button>
+        </div>
+        <div class="nota" id="plDestDesc" style="margin:0 0 12px"></div>
+        <div class="fila" style="grid-template-columns:auto auto 1fr;gap:14px;align-items:center;margin-bottom:8px">
+          <label class="switch" style="margin:0"><input type="checkbox" id="plEf" onchange="pfPlan()"> Usar mi efectivo</label>
+          <label style="margin:0;display:flex;gap:8px;align-items:center;white-space:nowrap">No operar si el desvío es menor a
+            <select id="plBanda" onchange="pfPlan()" style="width:auto;padding:6px 10px;font-size:13px"><option value="3">3 puntos</option><option value="5" selected>5 puntos</option><option value="10">10 puntos</option></select></label>
+          <span></span>
+        </div>
+        <div id="plCargando" class="sub"><span class="spin"></span> Armando tu plan…</div>
+        <div id="plRes" class="oculto">
+          <div class="avance" id="plObj" style="margin-top:4px"></div>
+          <div class="kpis" id="plKpis" style="margin:14px 0"></div>
+          <div class="nota" id="plAviso" style="margin:-6px 0 14px"></div>
+          <div class="g3" style="margin-bottom:0">
+            <div class="scroll"><table class="tbl" id="plPasos"></table></div>
+            <div><div class="sub" style="font-weight:700;color:var(--txt);margin-bottom:8px">Sobre este destino</div><div id="plPorque" class="sub" style="line-height:1.6"></div></div>
+          </div>
+          <div class="sub" style="font-weight:700;color:var(--txt);margin:16px 0 8px">Cómo hacerlo y mantenerla</div>
+          <ol id="plReglas" class="sub" style="line-height:1.65;padding-left:20px;margin:0"></ol>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+            <button class="btn2" onclick="seguirPlan()">⭐ Seguir todos los activos del plan</button>
+            <button class="btn2" onclick="copiarPlan()" id="plCopiar">📋 Copiar órdenes</button>
+          </div>
+          <div class="nota">Es una sugerencia calculada con datos históricos, no asesoramiento financiero. Los precios pueden cambiar entre que lo ves y operás.</div>
+        </div>
+        <div class="err" id="plErr"></div>
+      </div>
+      </div>
+    </div>
+    <div id="pv-analisis" class="oculto">
+      <div class="card vacio" id="anaVacio"><span class="ic">🔬</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
+      <div id="anaRes" class="oculto">
       <div class="card" style="margin-bottom:14px">
         <div class="ctit"><h4>📐 Frontera eficiente y pesos óptimos</h4><span class="sub">Markowitz · retornos en dólares CCL · 2 años</span></div>
         <div class="fila" style="grid-template-columns:1fr 1fr auto;align-items:end;gap:10px">
@@ -494,35 +566,10 @@ textarea:focus{border-color:var(--ind)}
         </div>
         <div class="err" id="bErr"></div>
       </div>
-      <div class="card oculto" id="plan" style="margin-bottom:14px;border-color:rgba(34,211,238,.35)">
-        <div class="ctit"><h4>🧭 Tu plan para llegar a la cartera óptima</h4><span class="sub">según López de Prado et al. (2025) y Butler y Kwon (2022)</span></div>
-        <div class="fila" style="grid-template-columns:auto auto 1fr;gap:14px;align-items:center;margin-bottom:8px">
-          <label class="switch" style="margin:0"><input type="checkbox" id="plEf" onchange="pfPlan()"> Usar mi efectivo</label>
-          <label style="margin:0;display:flex;gap:8px;align-items:center;white-space:nowrap">No operar si el desvío es menor a
-            <select id="plBanda" onchange="pfPlan()" style="width:auto;padding:6px 10px;font-size:13px"><option value="3">3 puntos</option><option value="5" selected>5 puntos</option><option value="10">10 puntos</option></select></label>
-          <span></span>
-        </div>
-        <div id="plCargando" class="sub"><span class="spin"></span> Armando tu plan…</div>
-        <div id="plRes" class="oculto">
-          <div class="avance" id="plObj" style="margin-top:4px"></div>
-          <div class="kpis" id="plKpis" style="margin:14px 0"></div>
-          <div class="g3" style="margin-bottom:0">
-            <div class="scroll"><table class="tbl" id="plPasos"></table></div>
-            <div><div class="sub" style="font-weight:700;color:var(--txt);margin-bottom:8px">Por qué esta cartera</div><div id="plPorque" class="sub" style="line-height:1.6"></div></div>
-          </div>
-          <div class="sub" style="font-weight:700;color:var(--txt);margin:16px 0 8px">Cómo hacerlo y mantenerla</div>
-          <ol id="plReglas" class="sub" style="line-height:1.65;padding-left:20px;margin:0"></ol>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-            <button class="btn2" onclick="seguirPlan()">⭐ Seguir todos los activos del plan</button>
-            <button class="btn2" onclick="copiarPlan()" id="plCopiar">📋 Copiar órdenes</button>
-          </div>
-          <div class="nota">Es una sugerencia calculada con datos históricos, no asesoramiento financiero. Los precios pueden cambiar entre que lo ves y operás.</div>
-        </div>
-        <div class="err" id="plErr"></div>
-      </div>
       <div class="g2 oculto" id="oExtra">
         <div class="card scroll"><div class="ctit"><h4 id="oRebTit">⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
         <div class="card scroll"><div class="ctit"><h4>🔗 Correlación entre tus activos</h4></div><table class="tbl heat" id="oCorr"></table><div class="nota">Cerca de 1: se mueven juntos (poca diversificación). Cerca de 0 o negativo: se compensan.</div></div>
+      </div>
       </div>
     </div>
   </div>
@@ -1058,12 +1105,12 @@ function pfModo(m){
   document.querySelectorAll("[data-pm]").forEach(d => d.classList.toggle("oculto", d.dataset.pm !== m));
 }
 async function cargarPortafolio(){
-  try { const j = await api("portafolio"); if(j.portafolio) pintarPortafolio(j); } catch(e){ $("#pfErr").textContent = e.message; }
+  try { const j = await api("portafolio"); if(j.portafolio){ pintarPortafolio(j); pfSituacion(); if(!OPT) pfOptimizar(); } } catch(e){ $("#pfErr").textContent = e.message; }
 }
 async function pfEnviar(promesa, btn){
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); OPT = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
   catch(e){ $("#pfErr").textContent = e.message; }
   finally { if(b){ b.disabled = false; b.textContent = txt; } }
 }
@@ -1090,6 +1137,7 @@ function pintarPortafolio(j){
       <div class="kpi"><div class="k">Concentración</div><div class="v">${nf(V.posiciones.reduce((a,p) => a + p.peso*p.peso, 0) * 100, 0)}</div><div class="s">índice HHI (100 = un solo activo)</div></div>
     </div>`;
   $("#pfDetalle").classList.remove("oculto");
+  ["hacer","ana"].forEach(k => { $("#" + k + "Vacio").classList.add("oculto"); $("#" + k + "Res").classList.remove("oculto"); });
   $("#pfFecha").textContent = "precios al " + V.fecha.split("-").reverse().join("/");
   $("#pfTabla").innerHTML = `<tr><th>Activo</th><th>Cantidad</th><th>Precio</th><th>Valor $</th><th>US$</th><th>Peso</th><th></th></tr>` +
     V.posiciones.map(p => `<tr><td class="t">${esc(p.ticker)} <span class="sub" style="font-weight:400;font-size:11px">${esc(p.tipo)}</span></td><td>${nf(p.cantidad,0)}</td><td>${nf(p.precio)}</td><td>${nf(p.valor_ars,0)}</td><td>${nf(p.valor_usd,0)}</td>
@@ -1254,24 +1302,31 @@ function pintarRobustez(){
 // ================================================================ PLAN DE ACCIÓN
 let PLAN = null;
 async function pfPlan(){
-  $("#plan").classList.remove("oculto"); $("#plCargando").classList.remove("oculto"); $("#plErr").textContent = "";
+  $("#plCargando").classList.remove("oculto"); $("#plRes").classList.add("oculto"); $("#plErr").textContent = "";
+  document.querySelectorAll("#plDestinos button").forEach(b => b.classList.toggle("on", b.dataset.o === PLAN_OBJ));
+  $("#plDestDesc").textContent = DEST_DESC[PLAN_OBJ] || "";
   try {
-    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked}});
+    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked, objetivo: PLAN_OBJ}});
     $("#plCargando").classList.add("oculto"); $("#plRes").classList.remove("oculto"); pintarPlan();
   } catch(e){ $("#plCargando").classList.add("oculto"); $("#plErr").textContent = e.message; }
 }
 function pintarPlan(){
   const P = PLAN, O = P.objetivo, R = P.resumen, ba = P.backtest_ancla, b1 = P.backtest_1n;
   const ops = P.pasos.filter(f => f.accion !== "mantener");
-  $("#plObj").innerHTML = `🎯 <b>Cartera objetivo: ${esc(O.nombre)}</b> — ${ops.length ? `${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras` : "ya estás cerca del objetivo: no hace falta operar"}${R.tramos > 1 ? `, en <b>${R.tramos} tramos semanales</b>` : ""}.`;
+  $("#plObj").innerHTML = `🎯 <b>Destino: ${esc(O.nombre)}</b> — ${ops.length ? `${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras` : "ya estás cerca del objetivo: no hace falta operar"}${R.tramos > 1 ? `, en <b>${R.tramos} tramos semanales</b>` : ""}.`;
+  const flecha = (a, b, mejorSiSube, suf="%", d=1) => `${nf(a,d)}${suf} → <span class="${cls(mejorSiSube ? b - a : a - b)}">${nf(b,d)}${suf}</span>`;
   const k = [
-    ["Riesgo esperado", `${nf(P.actual.vol,1)}% → <span class="${cls(P.actual.vol - O.vol)}">${nf(O.vol,1)}%</span>`, "volatilidad anual en USD"],
-    ba ? ["Fuera de muestra", `Sharpe ${nf(ba.sharpe,2)}`, `${esc(O.ancla)}: ${pc(ba.retorno,1)}/año · caída máx. ${nf(ba.max_dd,1)}%`] : ["Fuera de muestra", "–", "sin historia suficiente"],
-    b1 && O.ancla !== "Partes iguales (1/N)" ? ["Contra partes iguales", `Sharpe ${nf(b1.sharpe,2)}`, `1/N: ${pc(b1.retorno,1)}/año · caída máx. ${nf(b1.max_dd,1)}%`] : null,
+    ["Retorno esperado", flecha(P.actual.ret, O.ret, true), "anual en USD, hoy → destino"],
+    ["Riesgo", flecha(P.actual.vol, O.vol, false), "volatilidad anual, hoy → destino"],
+    ["Sharpe", flecha(P.actual.sharpe, O.sharpe, true, "", 2), "retorno por unidad de riesgo"],
     ["Operás", `$ ${nf(R.ventas_ars + R.compras_ars,0)}`, `rotás ${nf(R.rotacion_pct,0)}% de la cartera`],
     ["Costo estimado", `$ ${nf(R.costo_ars,0)}`, "comisiones + derechos BYMA"],
   ].filter(Boolean);
   $("#plKpis").style.gridTemplateColumns = `repeat(${k.length},1fr)`;
+  const bd = P.backtest_destino;
+  $("#plAviso").innerHTML = `"Retorno esperado" es el promedio de los últimos 2 años en dólares CCL: no es una promesa.` +
+    (bd ? ` Fuera de muestra (simulando mes a mes, sin mirar el futuro) este tipo de cartera rindió <b style="color:var(--txt)">${pc(bd.retorno,1)} por año</b>, Sharpe ${nf(bd.sharpe,2)}, caída máxima ${nf(bd.max_dd,1)}%.` : "") +
+    (b1 ? ` Repartir en partes iguales rindió ${pc(b1.retorno,1)} por año (Sharpe ${nf(b1.sharpe,2)}).` : "");
   $("#plKpis").innerHTML = k.map(([a,b,c]) => `<div class="kpi"><div class="k">${a}</div><div class="v" style="font-size:17px">${b}</div><div class="s">${c}</div></div>`).join("");
   const ic = {vender:"🔴 Vender", comprar:"🟢 Comprar", mantener:"⚪ Mantener"};
   let n = 0;
@@ -1347,6 +1402,78 @@ function verCartera(nombre){
     `<tr><td class="t">Total</td><td>${nf(f.pesos.reduce((a,p) => a + p.nuestro, 0),2)}%</td><td>${nf(f.pesos.reduce((a,p) => a + p.libreria, 0),2)}%</td><td></td><td></td></tr>` +
     `<tr><td colspan="5" class="sub" style="font-family:inherit">${esc(f.detalle)}${f.objetivo ? " · " + esc(f.objetivo) : ""}</td></tr>`;
 }
+
+// ================================================================ SUBPESTAÑAS Y "MI CARTERA HOY"
+let PLAN_OBJ = "Mismo riesgo, más retorno", HOY = null, hoyMon = "usd";
+const DEST_DESC = {
+  "Mismo riesgo, más retorno": "Mantenés el mismo riesgo que tenés hoy, pero reacomodás los pesos para buscar el mayor retorno esperado posible con tus activos.",
+  "Máximo Sharpe": "La cartera que más retorno esperado da por cada unidad de riesgo (la de la tangente en la frontera eficiente).",
+  "recomendada": "La más robusta según los dos papers: elige por resultados fuera de muestra y estabilidad, no por el promedio histórico.",
+  "Mínima varianza": "La cartera de menor riesgo posible con tus activos, sin mirar retornos esperados.",
+};
+function pfVista(v){
+  document.querySelectorAll("#pfVistas button").forEach(b => b.classList.toggle("on", b.dataset.p === v));
+  ["hoy","hacer","analisis"].forEach(k => $("#pv-" + k).classList.toggle("oculto", k !== v));
+  Object.values(charts).forEach(c => c.resize());
+  if(v === "hacer" && PF && !PLAN) pfPlan();
+  window.scrollTo({top: $("#pfVistas").offsetTop - 10, behavior: "smooth"});
+}
+async function pfSituacion(){
+  $("#hoyCargando").classList.remove("oculto"); $("#hoyRes").classList.add("oculto"); $("#hoyErr").textContent = "";
+  try { HOY = await api("portafolio/situacion", {method:"POST", body:{tasa_libre: +$("#oTasa").value}}); $("#hoyCargando").classList.add("oculto"); pintarHoy(); }
+  catch(e){ $("#hoyCargando").classList.add("oculto"); $("#hoyErr").textContent = e.message; }
+}
+function pintarHoy(){
+  const S = HOY.situacion, V = HOY.valuacion, G = S.ganancia, Rk = S.riesgo || {}, R = S.rendimientos || [];
+  $("#hoyRes").classList.remove("oculto");
+  const r1a = R.find(x => x.plazo === "1 año"), r1m = R.find(x => x.plazo === "1 mes");
+  $("#hoyInfo").textContent = `al ${V.fecha.split("-").reverse().join("/")} · CCL $ ${nf(V.ccl,2)}`;
+  const k = [
+    ["Vale hoy", `$ ${nf(V.total_ars,0)}`, `≈ US$ ${nf(V.total_usd,0)}`],
+    G ? ["Ganancia vs. lo que pagaste", `<span class="${cls(G.ganancia_ars)}">${G.ganancia_ars >= 0 ? "+" : ""}$ ${nf(G.ganancia_ars,0)}</span>`, `<span class="${cls(G.ganancia_pct)}">${pc(G.ganancia_pct,1)}</span> en pesos${G.activos_con_costo < G.activos_total ? ` · ${G.activos_con_costo} de ${G.activos_total} activos` : ""}`]
+      : ["Ganancia vs. lo que pagaste", "–", "cargá tus precios de compra abajo"],
+    r1m ? ["Último mes", `<span class="${cls(r1m.usd)}">${pc(r1m.usd,1)}</span>`, `en USD · ${pc(r1m.ars,1)} en pesos`] : null,
+    r1a ? ["Último año", `<span class="${cls(r1a.usd)}">${pc(r1a.usd,1)}</span>`, `en USD · ${pc(r1a.ars,1)} en pesos`] : null,
+    Rk.max_caida != null ? ["Peor caída (1 año)", `<span class="neg">${nf(Rk.max_caida,1)}%</span>`, `hoy estás ${nf(Rk.caida_actual,1)}% abajo del máximo`] : null,
+    Rk.vol_anual != null ? ["Riesgo", `${nf(Rk.vol_anual,1)}%`, `volatilidad anual en ${Rk.moneda}${Rk.sharpe_1a != null ? ` · Sharpe ${nf(Rk.sharpe_1a,2)}` : ""}`] : null,
+  ].filter(Boolean);
+  $("#hoyKpis").style.gridTemplateColumns = `repeat(${Math.min(k.length, 6)},1fr)`;
+  $("#hoyKpis").innerHTML = k.map(([a,b,c]) => `<div class="kpi"><div class="k">${a}</div><div class="v" style="font-size:18px">${b}</div><div class="s">${c}</div></div>`).join("");
+  $("#hoyRend").innerHTML = `<tr><th>Plazo</th><th>En dólares CCL</th><th>En pesos</th></tr>` + R.map(x => `<tr><td class="t">${esc(x.plazo)}</td><td class="${cls(x.usd)}">${pc(x.usd,1)}</td><td class="${cls(x.ars)}">${pc(x.ars,1)}</td></tr>`).join("");
+  graficoHoy();
+  const A = {}; (S.activos || []).forEach(a => A[a.ticker] = a);
+  $("#hoyTabla").innerHTML = `<tr><th>Activo</th><th>Cantidad</th><th>Precio de compra</th><th>Precio hoy</th><th>Pagaste $</th><th>Vale hoy $</th><th>Ganancia</th><th>1 mes USD</th><th>1 año USD</th><th>Aporte al riesgo</th></tr>` +
+    V.posiciones.map(p => { const a = A[p.ticker] || {};
+      return `<tr><td class="t">${esc(p.ticker)} <span class="sub" style="font-weight:400;font-size:11px">${nf(p.peso*100,1)}%</span></td><td>${nf(p.cantidad,0)}</td>
+        <td><input class="costo" data-t="${esc(p.ticker)}" value="${p.costo ? nf(p.costo,2) : ""}" placeholder="—" inputmode="decimal" style="width:110px;padding:6px 8px;font-size:12.5px;text-align:right;font-family:JetBrains Mono,monospace"></td>
+        <td>${nf(p.precio)}</td><td>${p.invertido_ars ? nf(p.invertido_ars,0) : "–"}</td><td>${nf(p.valor_ars,0)}</td>
+        <td class="${cls(p.ganancia_ars)}">${p.ganancia_ars != null ? `${p.ganancia_ars >= 0 ? "+" : ""}${nf(p.ganancia_ars,0)} (${pc(p.ganancia_pct,1)})` : "–"}</td>
+        <td class="${cls(a.r_1m_usd)}">${pc(a.r_1m_usd,1)}</td><td class="${cls(a.r_1a_usd)}">${pc(a.r_1a_usd,1)}</td>
+        <td>${a.aporte_riesgo != null ? nf(Math.abs(a.aporte_riesgo) < 0.5 ? 0 : a.aporte_riesgo,0) + "%" : "–"}</td></tr>`; }).join("") +
+    (G ? `<tr><td class="t">Total</td><td></td><td></td><td></td><td>${nf(G.invertido_ars,0)}</td><td>${nf(G.valor_ars,0)}</td><td class="${cls(G.ganancia_ars)}"><b>${G.ganancia_ars >= 0 ? "+" : ""}${nf(G.ganancia_ars,0)} (${pc(G.ganancia_pct,1)})</b></td><td></td><td></td><td></td></tr>` : "") +
+    `<tr><td colspan="10" class="sub" style="font-family:inherit">"Aporte al riesgo": qué parte de las subas y bajas de tu cartera viene de cada activo. Si uno pesa 20% pero aporta 40% del riesgo, es el que más la mueve.${S.mejor ? ` En el último año, el mejor fue <b>${esc(S.mejor)}</b> y el peor <b>${esc(S.peor)}</b> (en USD).` : ""}</td></tr>`;
+}
+function graficoHoy(){
+  const Sr = HOY?.situacion?.serie; if(!Sr) return;
+  const d = hoyMon === "usd" && Sr.usd ? Sr.usd : Sr.ars, pre = hoyMon === "usd" && Sr.usd ? "US$ " : "$ ";
+  mk("chHoy", {type:"line", data:{labels: Sr.fechas, datasets:[{label:"Valor de tu cartera", data: d, borderColor: C.cian, backgroundColor:"rgba(34,211,238,.08)", fill:true, pointRadius:0, borderWidth:2, tension:.15}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{display:false}, title:{display:true, text:`Tu cartera actual en el último año (${hoyMon === "usd" ? "dólares CCL" : "pesos"})`, color:C.txt}, tooltip:{callbacks:{label: c => ` ${pre}${nf(c.raw,0)}`}}}, scales: escalas({ticks:{callback: v => pre + nf(v,0)}})}});
+}
+function numAR(v){ v = v.replace(/[$\s]/g, "");
+  if(v.includes(",")) return Number(v.replace(/\./g, "").replace(",", "."));
+  if(/^\d{1,3}(\.\d{3})+$/.test(v)) return Number(v.replace(/\./g, ""));
+  return Number(v) || 0; }
+async function guardarCostos(){
+  const c = {}; document.querySelectorAll("#hoyTabla input.costo").forEach(i => { const v = i.value.trim(); c[i.dataset.t] = v ? numAR(v) : 0; });
+  const b = $("#costoBtn"); b.disabled = true;
+  try { const j = await api("portafolio/costos", {method:"POST", body:{costos: c}}); pintarPortafolio(j); await pfSituacion(); toast("Precios de compra guardados"); }
+  catch(e){ toast(e.message); } finally { b.disabled = false; }
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("#pfVistas button").forEach(b => b.onclick = () => pfVista(b.dataset.p));
+  document.querySelectorAll("#plDestinos button").forEach(b => b.onclick = () => { PLAN_OBJ = b.dataset.o; pfPlan(); });
+  document.querySelectorAll("#hoyMon button").forEach(b => b.onclick = () => { hoyMon = b.dataset.m; document.querySelectorAll("#hoyMon button").forEach(x => x.classList.toggle("on", x === b)); graficoHoy(); });
+});
 </script>
 </body>
 </html>
