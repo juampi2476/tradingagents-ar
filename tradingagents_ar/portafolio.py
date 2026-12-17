@@ -329,7 +329,7 @@ def optimizar(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: f
                         for i, (t, m) in enumerate(zip(tickers, mu))],
             "frontera": frontera, "nube": nube, "carteras": carteras, "rebalanceo": rebalanceo,
             "ruido": info_ruido, "grupos_nco": dict(zip(tickers, grupos)), "ipo": ipo_info,
-            "historia_dias": int(len(R_largo)), "precios": {t: precios.get(t) for t in tickers},
+            "historia_dias": int(len(R_largo)), "mu": [float(x) for x in mu], "cov": cov.tolist(), "precios": {t: precios.get(t) for t in tickers},
             "valores": {t: float(valores[t]) for t in tickers},
             "correlacion": {"tickers": tickers, "matriz": corr.values.tolist()}}
 
@@ -350,3 +350,159 @@ def robustez(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: fl
     est = M.estabilidad(R.tail(504), tasa_libre, peso_max)
     est["tickers"] = tickers
     return {"tickers": tickers, "backtest": bt, "estabilidad": est, "descripciones": M.DESCRIPCION}
+
+
+# ------------------------------------------------------------------ plan de acción (los dos papers juntos)
+
+ROBUSTOS = ["Mín. varianza limpia", "HRP", "NCO", "Covarianza limpia", "Partes iguales (1/N)"]
+
+
+def _n(x, d=2):
+    return f"{x:.{d}f}".replace(".", ",")
+
+
+def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar_efectivo: bool = False,
+         castigo_inestabilidad: float = 0.03) -> dict:
+    """Arma la cartera objetivo y los pasos concretos para llegar a ella.
+
+    1) Ancla robusta (López de Prado et al.): entre los métodos que no dependen de pronósticos
+       frágiles, el de mejor Sharpe fuera de muestra, castigado por cuánto se mueven sus pesos.
+    2) Inclinación por predicción (Butler y Kwon): solo si IPO le ganó al ancla fuera de muestra,
+       se mezcla 70 % ancla + 30 % IPO. Si no demostró valor, no se usa.
+    3) Pasos: banda de no operar (no tocar lo que está cerca), vender primero, comprar con lo que
+       entra, en tramos si el cambio es grande; costos BYMA estimados."""
+    from . import metodos as M
+    tickers, tasa = opt["tickers"], opt["tasa_libre"]
+    mu, cov = np.array(opt["mu"]), np.array(opt["cov"])
+    car = {c["nombre"]: c for c in opt["carteras"]}
+    car["Partes iguales (1/N)"] = {"pesos": {t: 1 / len(tickers) for t in tickers}}
+    B = (rob or {}).get("backtest") or {}
+    bt = {m["nombre"]: m for m in B.get("metodos", [])} if not B.get("error") else {}
+    inest = {m["nombre"]: m["desvio_medio"] for m in ((rob or {}).get("estabilidad") or {}).get("metodos", [])}
+    porque = []
+
+    # 1) ancla
+    candidatos = []
+    for n in ROBUSTOS:
+        if n in car and n in bt and bt[n].get("sharpe") is not None:
+            puntaje = bt[n]["sharpe"] - castigo_inestabilidad * inest.get(n, 0)  # 1/N no tiene inestabilidad
+            candidatos.append((puntaje, n))
+    if candidatos:
+        candidatos.sort(reverse=True)
+        ancla = candidatos[0][1]
+        if ancla == "Partes iguales (1/N)":
+            porque.append(f"Base: partes iguales. Fuera de muestra ningún método optimizado le ganó a repartir igual "
+                          f"entre tus activos (Sharpe {_n(bt[ancla]['sharpe'])}). Pasa seguido en la literatura: con poca "
+                          "historia, estimar retornos y covarianzas mete más error del que ahorra.")
+        else:
+            porque.append(f"Base: {ancla}. Entre los métodos robustos fue el mejor fuera de muestra "
+                          f"(Sharpe {_n(bt[ancla]['sharpe'])}, contra {_n(bt['Partes iguales (1/N)']['sharpe'])} de repartir "
+                          f"en partes iguales) teniendo en cuenta su estabilidad (sus pesos se mueven "
+                          f"±{_n(inest.get(ancla, 0), 1)} puntos si cambian un poco los datos).")
+        clasico = bt.get("Markowitz clásico")
+        if clasico and inest.get("Markowitz clásico") is not None:
+            porque.append(f"No se usa el Markowitz clásico de máximo Sharpe: sus pesos se mueven "
+                          f"±{_n(inest['Markowitz clásico'], 1)} puntos, así que te haría rotar la cartera por ruido "
+                          "(el problema central del paper de López de Prado).")
+    else:
+        ancla = "HRP" if "HRP" in car else "Mín. varianza limpia"
+        porque.append(f"Base: {ancla}. No hay suficiente historia para el backtest, así que se elige el método "
+                      "que en la literatura resulta más estable fuera de muestra.")
+    w_ancla = np.array([car[ancla]["pesos"][t] for t in tickers])
+
+    # 2) inclinación IPO
+    w_obj, nombre, ipo_usado = w_ancla, ancla, False
+    ipo = "IPO (experimental)"
+    if ipo in car and ipo in bt and bt[ipo].get("sharpe") is not None and ancla in bt:
+        if bt[ipo]["sharpe"] > bt[ancla]["sharpe"]:
+            w_ipo = np.array([car[ipo]["pesos"][t] for t in tickers])
+            w_obj = M.tope(0.7 * w_ancla + 0.3 * w_ipo, opt["peso_max"])
+            nombre, ipo_usado = f"70 % {ancla} + 30 % IPO", True
+            porque.append(f"Se suma un 30 % de IPO (Butler y Kwon) porque fuera de muestra le ganó a la base "
+                          f"(Sharpe {_n(bt[ipo]['sharpe'])} contra {_n(bt[ancla]['sharpe'])}). Se limita a 30 % "
+                          "porque es experimental y depende de pronósticos.")
+        else:
+            porque.append(f"No se usa IPO (Butler y Kwon): fuera de muestra no le ganó a la base "
+                          f"(Sharpe {_n(bt[ipo]['sharpe'])} contra {_n(bt[ancla]['sharpe'])}). Usar pronósticos que no "
+                          "demostraron valor solo agrega riesgo.")
+    elif ipo not in car:
+        porque.append("IPO (Butler y Kwon) no se usa: hacen falta 2 años de historia en común entre tus activos.")
+
+    def met(w):
+        r, v = float(w @ mu), float(np.sqrt(w @ cov @ w))
+        return {"ret": round(r * 100, 2), "vol": round(v * 100, 2), "sharpe": round((r - tasa) / v, 2) if v else None}
+
+    # 3) pasos
+    pos = {p["ticker"]: p for p in valuacion["posiciones"]}
+    valores = {t: float(pos[t]["valor_ars"]) for t in tickers}
+    invertido = sum(valores.values())
+    efectivo = float(valuacion.get("efectivo_ars") or 0) if usar_efectivo else 0.0
+    total = invertido + efectivo
+    w_act = np.array([valores[t] / invertido for t in tickers]) if invertido else np.zeros(len(tickers))
+    filas = []
+    for i, t in enumerate(tickers):
+        objetivo = total * w_obj[i]
+        dif = objetivo - valores[t]
+        p_act, p_obj = valores[t] / total if total else 0, w_obj[i]
+        precio = pos[t].get("precio") or 0
+        filas.append({"ticker": t, "peso_actual": round(p_act * 100, 1), "peso_objetivo": round(float(p_obj) * 100, 1),
+                      "desvio": round((p_act - p_obj) * 100, 1), "precio": precio, "cantidad": pos[t]["cantidad"],
+                      "dif_ars": dif})
+    for f in filas:
+        f["accion"] = "mantener" if abs(f["desvio"]) < banda * 100 else ("vender" if f["dif_ars"] < 0 else "comprar")
+    ventas = [f for f in filas if f["accion"] == "vender"]
+    compras = [f for f in filas if f["accion"] == "comprar"]
+    for f in ventas:
+        u = int(min(f["cantidad"], np.floor(-f["dif_ars"] / f["precio"]))) if f["precio"] else 0
+        f["unidades"], f["monto_ars"] = u, round(u * f["precio"], 2)
+    disponible = sum(f["monto_ars"] for f in ventas) + efectivo
+    pedido = sum(f["dif_ars"] for f in compras)
+    escala = min(1.0, disponible / pedido) if pedido > 0 else 1.0
+    for f in compras:
+        u = int(np.floor(f["dif_ars"] * escala / f["precio"])) if f["precio"] else 0
+        f["unidades"], f["monto_ars"] = u, round(u * f["precio"], 2)
+    for f in filas:
+        if f["accion"] == "mantener":
+            f["unidades"], f["monto_ars"] = 0, 0.0
+        elif f["unidades"] == 0:
+            f["accion"] = "mantener"
+        f["motivo"] = (f"Está {_n(abs(f['desvio']), 1)} puntos {'arriba' if f['desvio'] > 0 else 'abajo'} del objetivo"
+                       if f["accion"] != "mantener" else
+                       f"Desvío de {'+' if f['desvio'] > 0 else ''}{_n(f['desvio'], 1)} puntos: dentro de la banda de ±{banda * 100:.0f}, no conviene pagar comisión")
+        f.pop("dif_ars")
+    operado = sum(f["monto_ars"] for f in filas)
+    rotacion = operado / 2 / total if total else 0
+    tramos = 3 if rotacion > 0.25 else 2 if rotacion > 0.10 else 1
+    costo = operado * M.costo_ida()
+    orden = sorted([f for f in filas if f["accion"] == "vender"], key=lambda f: -f["monto_ars"]) + \
+        sorted([f for f in filas if f["accion"] == "comprar"], key=lambda f: -f["monto_ars"]) + \
+        [f for f in filas if f["accion"] == "mantener"]
+
+    reglas = [
+        f"Revisá la cartera una vez por mes, pero operá solo los activos que se alejen más de {banda * 100:.0f} puntos del objetivo. "
+        "Rebalancear de más es pagar comisiones por ruido.",
+        "Volvé a correr el backtest cada 3 meses: si otro método pasa a ser mejor y estable, el plan cambia solo.",
+        "Antes de cada compra grande, pedile el análisis a los agentes (botón 🔍): si recomiendan VENDER con confianza alta, "
+        "esperá o comprá en partes.",
+        "Seguí con ⭐ los activos del plan para que te llegue el avance cada semana por mail.",
+        "Medí el resultado en dólares CCL, no en pesos.",
+    ]
+    if tramos > 1:
+        reglas.insert(0, f"El cambio es grande (rotás {rotacion * 100:.0f} % de la cartera): hacelo en {tramos} tramos, "
+                         f"uno por semana, en vez de todo junto. Así no dependés del precio de un solo día.")
+    if escala < 0.98:
+        reglas.append(f"Con lo que vendés{' y tu efectivo' if usar_efectivo else ''} no alcanza para todas las compras: "
+                      f"se ajustaron al {escala * 100:.0f} %." + ("" if usar_efectivo else " Si querés completar, tildá 'Usar mi efectivo'."))
+    excl = [p["ticker"] for p in valuacion["posiciones"] if p["ticker"] not in tickers]
+    if excl:
+        reglas.append(f"No se tocan {', '.join(excl)} (bonos, futuros o sin historia suficiente): quedan como están.")
+
+    return {"objetivo": {"nombre": nombre, "ancla": ancla, "con_ipo": ipo_usado,
+                         "pesos": {t: round(float(x), 4) for t, x in zip(tickers, w_obj)}, **met(w_obj)},
+            "actual": met(w_act), "backtest_ancla": bt.get(ancla), "backtest_ipo": bt.get(ipo) if ipo_usado else None,
+            "backtest_1n": bt.get("Partes iguales (1/N)"), "porque": porque, "pasos": orden,
+            "resumen": {"total_ars": round(total, 2), "ventas_ars": round(sum(f["monto_ars"] for f in ventas), 2),
+                        "compras_ars": round(sum(f["monto_ars"] for f in compras), 2), "efectivo_usado_ars": round(efectivo, 2),
+                        "rotacion_pct": round(rotacion * 100, 1), "costo_ars": round(costo, 2), "tramos": tramos,
+                        "banda_pp": round(banda * 100, 1), "escala_compras": round(escala, 3)},
+            "reglas": reglas}
