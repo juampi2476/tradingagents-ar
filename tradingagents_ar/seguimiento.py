@@ -1,0 +1,217 @@
+"""Memoria de estrategias y seguimiento semanal.
+
+- contexto_usuario(): lo que los agentes saben del inversor para ese activo (su estrategia,
+  su posición en el portafolio y lo que se le recomendó la última vez).
+- avance(): cómo le fue a la recomendación anterior (precio en pesos y en USD CCL, stop/objetivo).
+- correr_semanal(): para cada usuario con activos seguidos, vuelve a analizar cada uno con su
+  contexto, guarda el resultado y le manda un mail con el avance de cada estrategia.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import html
+import threading
+import traceback
+import uuid
+
+from . import db, notificar, reporte_mail
+from .agentes.grafo import TradingAgentsAR
+
+ESTADO = {"corriendo": False, "inicio": None, "fin": None, "log": [], "enviados": 0, "errores": 0}
+_LOCK = threading.Lock()
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def _fecha_corta(iso: str | None) -> str:
+    try:
+        return dt.date.fromisoformat(str(iso)[:10]).strftime("%d/%m")
+    except Exception:  # noqa: BLE001
+        return str(iso or "")
+
+
+def contexto_usuario(email: str | None, ticker: str) -> str:
+    if not email:
+        return ""
+    partes = []
+    seg = [s for s in db.seguimientos(email) if s["ticker"] == ticker]
+    if seg and seg[0].get("estrategia"):
+        partes.append(f"- Estrategia que el inversor anotó para {ticker}: «{seg[0]['estrategia']}»")
+    pf = db.leer_portafolio(email)
+    if pf:
+        p = [x for x in pf["posiciones"] if x["ticker"] == ticker]
+        if p:
+            partes.append(f"- Tiene {p[0]['cantidad']:g} unidades de {ticker} en su portafolio "
+                          f"(cargado el {_fecha_corta(pf['actualizado'])}).")
+        else:
+            partes.append(f"- No tiene {ticker} en su portafolio cargado.")
+    ult = db.ultimo_analisis(email, ticker)
+    if ult:
+        partes.append(f"- Último análisis ({_fecha_corta(ult['fecha'])}): {ult['decision']} con exposición "
+                      f"{(ult['exposicion'] or 0):.0%}, stop -{ult['stop'] or 0:.1f}%, objetivo +{ult['objetivo'] or 0:.1f}%, "
+                      f"precio $ {ult['precio'] or 0:,.2f}. Resumen: {ult['resumen'] or ''}")
+    return "\n".join(partes)
+
+
+def avance(previo: dict | None, res: dict) -> dict | None:
+    """Comparación entre el análisis anterior y el actual."""
+    if not previo:
+        return None
+    p = res.get("paquete") or {}
+    precio = (p.get("resumen") or {}).get("ultimo")
+    usd = (p.get("arbitraje") or {}).get("precio_usd")
+    out = {"desde": previo["fecha"], "decision_anterior": previo["decision"],
+           "decision_nueva": res["decision"]["decision"], "precio_anterior": previo["precio"], "precio": precio}
+    if precio and previo.get("precio"):
+        out["var_ars"] = round((precio / previo["precio"] - 1) * 100, 2)
+    if usd and previo.get("precio_usd"):
+        out["var_usd"] = round((usd / previo["precio_usd"] - 1) * 100, 2)
+    v = out.get("var_ars")
+    if v is not None and previo["decision"] in ("COMPRAR", "LARGO"):
+        out["stop_tocado"] = bool(previo.get("stop") and v <= -previo["stop"])
+        out["objetivo_tocado"] = bool(previo.get("objetivo") and v >= previo["objetivo"])
+    cambio = "mantiene" if out["decision_anterior"] == out["decision_nueva"] else "cambia"
+    txt = f"Desde el {_fecha_corta(out['desde'])} ({out['decision_anterior']}"
+    if previo.get("precio"):
+        txt += f" a $ {previo['precio']:,.2f}"
+    txt += ")"
+    if v is not None:
+        txt += f" el precio {'subió' if v >= 0 else 'bajó'} {abs(v):.1f}% en pesos"
+        if out.get("var_usd") is not None:
+            txt += f" y {'subió' if out['var_usd'] >= 0 else 'bajó'} {abs(out['var_usd']):.1f}% en dólares CCL"
+    txt += f". La recomendación {cambio}: {out['decision_nueva']}."
+    if out.get("stop_tocado"):
+        txt += " ⚠️ Tocó el stop loss que se había sugerido."
+    if out.get("objetivo_tocado"):
+        txt += " 🎯 Alcanzó el objetivo que se había sugerido."
+    out["texto"] = txt
+    return out
+
+
+def analizar_para(email: str | None, ticker: str, tipo: str | None, hoy: str, progreso=None,
+                  proveedor: str | None = None, semanal: bool = False) -> dict:
+    """Corre los agentes con el contexto del usuario y guarda el resultado en su memoria."""
+    previo = db.ultimo_analisis(email, ticker) if email else None
+    ta = TradingAgentsAR(proveedor=proveedor, verbose=False)
+    res = ta.decidir(ticker, hoy, tipo, progreso=progreso, incluir_paquete=True,
+                     contexto_usuario=contexto_usuario(email, ticker))
+    res["proveedor"] = ta.llm.proveedor
+    res["avance"] = avance(previo, res)
+    res["id"] = uuid.uuid4().hex[:14]
+    db.guardar_analisis(res["id"], email, res, semanal=semanal)
+    return res
+
+
+# ------------------------------------------------------------------ mail semanal
+
+def _mail_semanal(email: str, resultados: list, url_base: str) -> tuple[str, str]:
+    filas = []
+    for r in resultados:
+        if "error" in r:
+            filas.append(f'<div style="padding:12px;border:1px solid #fecaca;border-radius:10px;margin:10px 0">'
+                         f'<b>{html.escape(r["ticker"])}</b>: no se pudo analizar ({html.escape(r["error"][:200])})</div>')
+            continue
+        d = r["decision"]
+        color = reporte_mail.COLORES.get(d["decision"], "#6b7280")
+        av = (r.get("avance") or {}).get("texto") or "Primer análisis de seguimiento de este activo."
+        est = html.escape(r.get("estrategia") or "")
+        pr = (r.get("paquete") or {}).get("precio")
+        graf = ""
+        if pr:
+            graf = reporte_mail._grafico_linea(pr["fechas"][-90:], [
+                {"label": "Cierre", "data": pr["close"][-90:], "color": "#4f46e5"},
+                {"label": "SMA 50", "data": pr["sma50"][-90:], "color": "#f59e0b", "ancho": 1.5}],
+                f"{r['ticker']} (3 meses, pesos)", w=600, h=200)
+        filas.append(f'''
+<div style="border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin:14px 0">
+  <table width="100%"><tr><td style="font-size:20px;font-weight:800">{html.escape(r["ticker"])}</td>
+  <td align="right"><span style="background:{color};color:#fff;padding:6px 14px;border-radius:999px;font-weight:800">{d["decision"]}</span></td></tr></table>
+  {f'<p style="font-size:12px;color:#6b7280;margin:6px 0">Tu estrategia: «{est}»</p>' if est else ''}
+  <p style="font-size:14px;background:#f9fafb;padding:10px;border-radius:8px">{html.escape(av)}</p>
+  <p style="font-size:13px">{html.escape(d["resumen"])}</p>
+  <p style="font-size:12px;color:#374151">Exposición {d["exposicion"]:.0%} · stop -{d["stop_loss_pct"]:.1f}% · objetivo +{d["take_profit_pct"]:.1f}% · horizonte {d["horizonte_dias"]} días</p>
+  {graf}
+  <p><a href="{url_base}?r={r["id"]}" style="color:#4f46e5">Ver el análisis completo →</a></p>
+</div>''')
+    pf_html = ""
+    pf = db.leer_portafolio(email)
+    if pf:
+        try:
+            from .portafolio import valuar
+            v = valuar(pf["posiciones"], pf["efectivo"], dt.date.today().isoformat())
+            top = ", ".join(f"{p['ticker']} {p['peso']:.0%}" for p in v["posiciones"][:6])
+            pf_html = (f'<div style="background:#eef2ff;border-radius:12px;padding:14px;margin:14px 0">'
+                       f'<b>Tu portafolio hoy</b><br><span style="font-size:22px;font-weight:800">$ {v["total_ars"]:,.0f}</span>'
+                       f' <span style="color:#4b5563">(US$ {v["total_usd"] or 0:,.0f} al CCL)</span><br>'
+                       f'<span style="font-size:12px;color:#4b5563">Pesos: {html.escape(top)}</span><br>'
+                       f'<a href="{url_base}#portafolio" style="font-size:13px;color:#4f46e5">Ver frontera eficiente y pesos óptimos →</a></div>')
+        except Exception:  # noqa: BLE001
+            pass
+    resumen = ", ".join(f"{r['ticker']}: {r['decision']['decision']}" for r in resultados if "decision" in r)
+    asunto = f"Tu semana en el mercado — {resumen}" if resumen else "Tu semana en el mercado"
+    cuerpo = ('<html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1f2937">'
+              '<div style="max-width:660px;margin:0 auto;padding:18px;background:#fff">'
+              '<div style="background:linear-gradient(135deg,#111827,#312e81);color:#fff;padding:20px;border-radius:14px">'
+              f'<div style="font-size:12px;opacity:.75">TradingAgents-AR · seguimiento semanal · {dt.date.today().strftime("%d/%m/%Y")}</div>'
+              '<div style="font-size:22px;font-weight:800;margin-top:4px">El avance de tus estrategias</div></div>'
+              + pf_html + "".join(filas) +
+              f'<p style="font-size:12px;color:#6b7280;margin-top:20px">Para cambiar el día del mail, dejar de seguir un activo o '
+              f'anotar tu estrategia, entrá a <a href="{url_base}#estrategias">Mis estrategias</a>.</p>'
+              '<p style="font-size:11px;color:#9ca3af">Sistema experimental de agentes de IA. No es asesoramiento financiero.</p>'
+              '</div></body></html>')
+    return asunto, cuerpo
+
+
+def _log(txt):
+    ESTADO["log"].append(f"{dt.datetime.now().strftime('%H:%M:%S')} {txt}")
+    ESTADO["log"] = ESTADO["log"][-200:]
+    print("[semanal]", txt, flush=True)
+
+
+def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: bool = False):
+    """Recorre los usuarios y manda el informe a los que les toca hoy (y no lo recibieron en 6 días)."""
+    with _LOCK:
+        if ESTADO["corriendo"]:
+            return False
+        ESTADO.update(corriendo=True, inicio=db.ahora(), fin=None, log=[], enviados=0, errores=0)
+    try:
+        hoy = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3)))
+        usuarios = db.usuarios_con_seguimientos()
+        if forzar_email:
+            usuarios = [u for u in usuarios if u["email"] == forzar_email] or [{"email": forzar_email, "dia_mail": hoy.weekday()}]
+        _log(f"{len(usuarios)} usuario(s) con activos seguidos")
+        for u in usuarios:
+            email = u["email"]
+            if not forzar_email and not ignorar_dia and int(u.get("dia_mail") or 0) != hoy.weekday():
+                continue
+            segs = db.seguimientos(email)
+            if not forzar_email:
+                recientes = [s for s in segs if s.get("ultimo_envio") and
+                             (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(s["ultimo_envio"])).days < 6]
+                if segs and len(recientes) == len(segs):
+                    _log(f"{email}: ya recibió el informe esta semana")
+                    continue
+            resultados = []
+            for s in segs:
+                _log(f"{email}: analizando {s['ticker']}")
+                try:
+                    r = analizar_para(email, s["ticker"], s["tipo"], hoy.date().isoformat(), semanal=True)
+                    r["estrategia"] = s.get("estrategia")
+                    resultados.append(r)
+                    db.marcar_envio(email, s["ticker"])
+                except Exception as e:  # noqa: BLE001
+                    traceback.print_exc()
+                    ESTADO["errores"] += 1
+                    resultados.append({"ticker": s["ticker"], "error": str(e)})
+            if resultados:
+                asunto, cuerpo = _mail_semanal(email, resultados, url_base)
+                ok, det = notificar.enviar_html(email, asunto, cuerpo)
+                _log(f"{email}: mail {'enviado' if ok else 'NO enviado'} ({det})")
+                ESTADO["enviados"] += int(ok)
+        db.marcar_tarea("semanal", f"ok: {ESTADO['enviados']} mails, {ESTADO['errores']} errores")
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        _log(f"error general: {e}")
+        db.marcar_tarea("semanal", f"error: {e}")
+    finally:
+        ESTADO.update(corriendo=False, fin=db.ahora())
+    return True
