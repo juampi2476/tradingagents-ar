@@ -101,6 +101,8 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .mailok.no{background:rgba(244,63,94,.08);color:#fda4af;border:1px solid rgba(244,63,94,.3)}
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
+#sTabla td,#sEstres td{white-space:nowrap}
+@media(max-width:900px){#simRes .fila{grid-template-columns:1fr 1fr!important}}
 .kpi{background:var(--card);border:1px solid var(--borde);border-radius:14px;padding:12px 14px}
 .kpi .k{font-size:11.5px;color:var(--mut)}
 .kpi .v{font-size:19px;font-weight:700;margin-top:4px;font-family:JetBrains Mono,monospace}
@@ -410,6 +412,7 @@ textarea:focus{border-color:var(--ind)}
     <div class="subtabs" id="pfVistas" style="margin:0 0 14px">
       <button data-p="hoy" class="on">📊 Mi cartera hoy</button>
       <button data-p="hacer">🎯 Qué hacer</button>
+      <button data-p="simular">🧪 Simular</button>
       <button data-p="analisis">🔬 Análisis</button>
     </div>
     <div id="pv-hoy">
@@ -535,6 +538,65 @@ textarea:focus{border-color:var(--ind)}
           <div class="nota">Es una sugerencia calculada con datos históricos, no asesoramiento financiero. Los precios pueden cambiar entre que lo ves y operás.</div>
         </div>
         <div class="err" id="plErr"></div>
+      </div>
+      </div>
+    </div>
+    <div id="pv-simular" class="oculto">
+      <div class="card vacio" id="simVacio"><span class="ic">🧪</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
+      <div id="simRes" class="oculto">
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>🧪 ¿Qué puede pasar con mi plata?</h4><span class="sub">Monte Carlo · pruebas de estrés · backtest · en dólares</span></div>
+        <div class="nota" style="margin:0 0 12px">Simula miles de futuros posibles para cada cartera de destino y te muestra, en dólares, cuánto podrías tener, cuánto podrías perder y qué pasaría en una crisis. Todas las carteras se prueban contra <b>los mismos</b> futuros, así la comparación es justa.</div>
+        <div class="fila" style="grid-template-columns:repeat(6,1fr);align-items:end;gap:10px">
+          <div><label for="sMonto">Monto (US$)</label><input id="sMonto" type="number" step="100" placeholder="tu cartera"></div>
+          <div><label for="sAporte">Aporte mensual (US$)</label><input id="sAporte" type="number" step="50" value="0"></div>
+          <div><label for="sObj">Meta (US$, opcional)</label><input id="sObj" type="number" step="500" placeholder="ej. 10000"></div>
+          <div><label for="sSup">Retorno esperado</label><select id="sSup"><option value="expectativas">Lo que sabe el programa</option><option value="historia">Repetir la historia</option></select></div>
+          <div><label for="sMod">Modelo</label><select id="sMod"><option value="bootstrap">Historia real por bloques</option><option value="t">Colas pesadas (t)</option><option value="normal">Normal (clásico)</option></select></div>
+          <button class="btn" style="margin:0;width:auto;padding:12px 18px" id="sBtn" onclick="pfSimular()">Simular</button>
+        </div>
+        <div class="nota" id="sModDesc" style="margin-top:8px"></div>
+        <div id="sCargando" class="sub oculto" style="margin-top:12px"><span class="spin"></span> Simulando 2.000 futuros para cada cartera…</div>
+        <div class="err" id="sErr"></div>
+      </div>
+      <div id="sOut" class="oculto">
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>📋 Cada cartera, en plata</h4><span class="sub" id="sInfo"></span></div>
+          <div class="subtabs" id="sHor"><button data-h="1" class="on">A 1 año</button><button data-h="3">A 3 años</button><button data-h="5">A 5 años</button></div>
+          <div class="scroll"><table class="tbl" id="sTabla"></table></div>
+          <div class="nota" id="sNotaTabla"></div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>📈 Abanico de futuros</h4><span class="sub">valor de la cartera mes a mes</span></div>
+          <div class="subtabs" id="sAbaDest"></div>
+          <div style="height:320px"><canvas id="chAbanico"></canvas></div>
+          <div class="nota">La línea del medio es el futuro típico (mediana). La banda oscura deja afuera al 25 % de mejores y peores casos; la clara, al 5 %. La línea punteada es lo que pusiste (con aportes).</div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>🌪️ Pruebas de estrés</h4><span class="sub">crisis reales e hipotéticas, aplicadas a la cartera de hoy</span></div>
+          <div class="scroll"><table class="tbl" id="sEstres"></table></div>
+          <div class="nota" id="sEstresNota"></div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>🎯 Peor escenario creíble y riesgo de cola</h4><span class="sub">a 1 mes · Breuer et al. (2009) · Glasserman et al. (2000, 2002)</span></div>
+          <div class="subtabs" id="sColaDest"></div>
+          <div id="sCola"></div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>⏪ Backtest: si lo hubieras hecho antes</h4><span class="sub" id="sBtInfo"></span></div>
+          <div style="height:320px"><canvas id="chSimBt"></canvas></div>
+          <div class="scroll" style="margin-top:10px"><table class="tbl" id="sBt"></table></div>
+          <div class="nota" id="sBtNota"></div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>✅ ¿Se puede confiar en el VaR?</h4><span class="sub">validación con lo que pasó de verdad · Kupiec y Christoffersen</span></div>
+          <div class="scroll"><table class="tbl" id="sVal"></table></div>
+          <div class="nota">Cada semana de la historia se calcula el VaR con los 2 años anteriores (sin mirar el futuro) y se cuenta cuántas veces la pérdida real lo superó. Si el modelo está bien, las excepciones se parecen a las esperadas (test de Kupiec) y no vienen todas juntas (test de Christoffersen). "Aprobado" = los dos tests con p-valor mayor a 0,05.</div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>📚 Cómo se calcula</h4></div>
+          <div class="nota" style="margin:0;line-height:1.75" id="sMetodo"></div>
+        </div>
       </div>
       </div>
     </div>
@@ -1137,7 +1199,7 @@ async function cargarPortafolio(){
 async function pfEnviar(promesa, btn){
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
   catch(e){ $("#pfErr").textContent = e.message; }
   finally { if(b){ b.disabled = false; b.textContent = txt; } }
 }
@@ -1164,7 +1226,7 @@ function pintarPortafolio(j){
       <div class="kpi"><div class="k">Concentración</div><div class="v">${nf(V.posiciones.reduce((a,p) => a + p.peso*p.peso, 0) * 100, 0)}</div><div class="s">índice HHI (100 = un solo activo)</div></div>
     </div>`;
   $("#pfDetalle").classList.remove("oculto");
-  ["hacer","ana"].forEach(k => { $("#" + k + "Vacio").classList.add("oculto"); $("#" + k + "Res").classList.remove("oculto"); });
+  ["hacer","ana","sim"].forEach(k => { $("#" + k + "Vacio").classList.add("oculto"); $("#" + k + "Res").classList.remove("oculto"); });
   $("#pfFecha").textContent = "precios al " + V.fecha.split("-").reverse().join("/");
   $("#pfTabla").innerHTML = `<tr><th>Activo</th><th>Cantidad</th><th>Precio</th><th>Valor $</th><th>US$</th><th>Peso</th><th></th></tr>` +
     V.posiciones.map(p => `<tr><td class="t">${esc(p.ticker)} <span class="sub" style="font-weight:400;font-size:11px">${esc(p.tipo)}</span></td><td>${nf(p.cantidad,0)}</td><td>${nf(p.precio)}</td><td>${nf(p.valor_ars,0)}</td><td>${nf(p.valor_usd,0)}</td>
@@ -1441,9 +1503,10 @@ const DEST_DESC = {
 };
 function pfVista(v){
   document.querySelectorAll("#pfVistas button").forEach(b => b.classList.toggle("on", b.dataset.p === v));
-  ["hoy","hacer","analisis"].forEach(k => $("#pv-" + k).classList.toggle("oculto", k !== v));
+  ["hoy","hacer","simular","analisis"].forEach(k => $("#pv-" + k).classList.toggle("oculto", k !== v));
   Object.values(charts).forEach(c => c.resize());
   if(v === "hacer" && PF){ if(!SABER) pfSaber(); if(!PLAN) pfPlan(); }
+  if(v === "simular" && PF && !SIM) pfSimular();
   window.scrollTo({top: $("#pfVistas").offsetTop - 10, behavior: "smooth"});
 }
 async function pfSituacion(){
@@ -1563,6 +1626,127 @@ function pintarVerifDestino(){
       `<tr><td class="t">Resultado</td><td colspan="3" style="font-family:inherit;text-align:left">retorno esperado ${pc(S.ret,1)} · riesgo ${nf(S.vol,1)}% · Sharpe ${nf(S.sharpe,2)} <span class="sub">(objetivo: ${pc(O.ret,1)} · ${nf(O.vol,1)}% · ${nf(O.sharpe,2)})</span></td></tr>`;
     $("#vdSimNota").innerHTML = `Se simulan tus órdenes sobre tu tenencia real. La diferencia con el objetivo viene de la banda de ±${nf(S.banda_pp,0)} puntos (lo que está cerca no se toca), de redondear a unidades enteras${S.sobrante_ars > 1000 ? ` y de $ ${nf(S.sobrante_ars,0)} que quedan sin invertir` : ""}.`;
   }
+}
+
+// ================================================================== SIMULADOR
+let SIM = null, simHor = "1", simAba = null, simCola = null;
+const SIM_COL = {"Tu cartera actual": C.gris, "Mismo riesgo, más retorno": C.ind, "Máximo Sharpe": C.amb, "Mínima varianza": C.cian,
+  "Recomendada por los papers": C.verde, "Mínimo CVaR": C.vio, "Partes iguales": C.rosa};
+const SIM_PLAN = {"Mismo riesgo, más retorno": "Mismo riesgo, más retorno", "Máximo Sharpe": "Máximo Sharpe", "Mínima varianza": "Mínima varianza", "Recomendada por los papers": "recomendada"};
+const SIM_MOD = {
+  bootstrap: "Arma cada futuro pegando tramos de unos 2 meses de la historia real semanal de tus activos (bootstrap estacionario de Politis y Romano). Respeta correlaciones, crisis y rachas sin suponer ninguna forma de distribución.",
+  t: "Distribución t multivariada ajustada a tus activos: permite caídas extremas más frecuentes que la normal (colas pesadas, como en Glasserman, Heidelberger y Shahabuddin 2002).",
+  normal: "Movimiento browniano geométrico con correlaciones: el modelo clásico de libro. Suele subestimar las caídas fuertes; sirve como referencia."};
+const usd = x => x == null ? "–" : "US$ " + nf(x, 0);
+function simDestinoBtn(n){ return SIM_PLAN[n] ? `<button class="mini" onclick="simIrPlan('${n}')">Cómo llegar →</button>` : ""; }
+function simIrPlan(n){ PLAN_OBJ = SIM_PLAN[n]; pfVista("hacer"); pfPlan(); }
+async function pfSimular(){
+  $("#sModDesc").textContent = SIM_MOD[$("#sMod").value];
+  $("#sCargando").classList.remove("oculto"); $("#sErr").textContent = ""; $("#sBtn").disabled = true;
+  try {
+    SIM = await api("portafolio/simular", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value,
+      conservar: +$("#plCons").value, monto_usd: +$("#sMonto").value || null, aporte_mensual: +$("#sAporte").value || 0,
+      objetivo_usd: +$("#sObj").value || null, supuesto: $("#sSup").value, modelo: $("#sMod").value}});
+    if(!$("#sMonto").value) $("#sMonto").placeholder = nf(SIM.monto, 0);
+    $("#sOut").classList.remove("oculto"); pintarSim();
+  } catch(e){ $("#sErr").textContent = e.message; }
+  $("#sCargando").classList.add("oculto"); $("#sBtn").disabled = false;
+}
+function pintarSim(){
+  const S = SIM, M = S.montecarlo, nombres = Object.keys(M.carteras);
+  if(!simAba || !M.carteras[simAba]) simAba = nombres.includes("Mismo riesgo, más retorno") ? "Mismo riesgo, más retorno" : nombres[0];
+  if(!simCola || !M.carteras[simCola]) simCola = "Tu cartera actual";
+  $("#sInfo").textContent = `${nf(M.n,0)} futuros · historia ${M.desde.split("-").reverse().join("/")} a ${M.hasta.split("-").reverse().join("/")}${M.nu ? ` · t con ${nf(M.nu,1)} grados de libertad` : ""}`;
+  document.querySelectorAll("#sHor button").forEach(b => { b.classList.toggle("on", b.dataset.h === simHor); b.onclick = () => { simHor = b.dataset.h; pintarSim(); }; });
+  const h = simHor, obj = M.objetivo;
+  let t = `<tr><th>Cartera</th><th>Pusiste</th><th>Lo típico</th><th>Rango 90 %</th><th>Prob. de perder</th><th>Prob. de perder +20 %</th><th>VaR 95 %</th><th>Peor 5 % (CVaR)</th><th>Caída típica / mala</th><th>CDaR 95 %</th><th>Sortino</th>${obj ? "<th>Prob. de llegar a la meta</th>" : ""}<th>Le gana a tu cartera</th><th></th></tr>`;
+  nombres.forEach(n => {
+    const r = M.carteras[n].horizontes[h]; if(!r) return;
+    t += `<tr><td><b style="color:${SIM_COL[n]||C.txt}">●</b> ${n}</td><td>${usd(r.invertido)}</td>
+      <td><b>${usd(r.p50)}</b><div class="sub">${pc(r.cagr_mediana,1)} anual</div></td>
+      <td>${usd(r.p5)} – ${usd(r.p95)}</td>
+      <td class="${r.prob_perder > 40 ? "neg" : ""}">${nf(r.prob_perder,0)}%</td><td>${nf(r.prob_perder_20,0)}%</td>
+      <td class="neg">−${usd(r.var95)}</td><td class="neg">−${usd(r.cvar95)}</td>
+      <td>−${nf(r.caida_tipica,0)}% / −${nf(r.caida_mala,0)}%</td><td>−${nf(r.cdar95,0)}%</td><td>${r.sortino == null ? "–" : nf(r.sortino,2)}</td>
+      ${obj ? `<td>${nf(r.prob_objetivo,0)}%</td>` : ""}<td>${r.prob_gana_actual == null ? "–" : nf(r.prob_gana_actual,0) + "%"}</td><td>${simDestinoBtn(n)}</td></tr>`;
+  });
+  $("#sTabla").innerHTML = t;
+  const ap = S.aporte_mensual ? ` más US$ ${nf(S.aporte_mensual,0)} por mes` : "";
+  $("#sNotaTabla").innerHTML = `Arrancando con ${usd(S.monto)}${ap}. <b>Lo típico</b> es la mediana: la mitad de los futuros terminan mejor y la mitad peor. <b>VaR 95 %</b>: en 1 de cada 20 futuros perdés al menos eso. <b>Peor 5 % (CVaR)</b>: lo que perdés en promedio en esos peores futuros (Rockafellar y Uryasev). <b>Caída</b>: la mayor baja desde un máximo en el camino (típica = mediana, mala = 1 de cada 10). <b>CDaR 95 %</b>: el promedio del 5 % de las peores caídas (Chekhlov, Uryasev y Zabarankin). <b>Sortino</b>: retorno por unidad de riesgo a la baja. <b>Le gana a tu cartera</b>: en qué % de los mismos futuros termina con más plata que la tuya.`
+    + (S.fuera && S.fuera.length ? ` <br>No entran en la simulación (falta historia): ${esc(S.fuera.join(", "))}. Cubre el ${nf(S.cobertura,0)}% de tu cartera.` : "")
+    + (S.supuesto === "expectativas" ? " <br>Retorno esperado de cada activo: el de “Qué sabe el programa” (valuación, agentes y tus opiniones)." : " <br>Retorno esperado de cada activo: el que tuvo en la historia (puede ser optimista si hubo años muy buenos).");
+  // abanico
+  $("#sAbaDest").innerHTML = nombres.map(n => `<button data-n="${n}" class="${n === simAba ? "on" : ""}">${n}</button>`).join("");
+  document.querySelectorAll("#sAbaDest button").forEach(b => b.onclick = () => { simAba = b.dataset.n; pintarSim(); });
+  const A = M.carteras[simAba], col = SIM_COL[simAba] || C.ind, ab = A.abanico;
+  const labs = A.meses.map(m => `${Math.round(m)}`);
+  const inv = A.meses.map((m, i) => S.monto + (S.aporte_mensual || 0) * 12 / 13 * (i + 1));
+  const ds = (d, c, f, extra={}) => ({data:d, borderColor:c, backgroundColor:f, pointRadius:0, borderWidth:extra.bw ?? 0, fill:extra.fill ?? false, tension:.2, ...extra});
+  mk("chAbanico", {type:"line", data:{labels:labs, datasets:[
+    ds(ab[95], "transparent", col + "22", {fill:"+4", label:"95"}), ds(ab[75], "transparent", col + "44", {fill:"+2", label:"75"}),
+    ds(ab[50], col, "transparent", {bw:2.5, label:"Mediana"}), ds(ab[25], "transparent", "transparent", {label:"25"}), ds(ab[5], "transparent", "transparent", {label:"5"}),
+    ds(inv, C.mut, "transparent", {bw:1.5, borderDash:[5,4], label:"Lo que pusiste"})]},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:"index", intersect:false},
+      plugins:{legend:{display:false}, tooltip:{callbacks:{title: i => `Mes ${i[0].label}`, label: c => `${c.dataset.label}: ${usd(c.raw)}`}}},
+      scales:{x:{grid:{display:false}, title:{display:true, text:"meses"}, ticks:{maxTicksLimit:10}}, y:{grid:{color:C.grid}, ticks:{callback: v => "US$ " + nf(v,0)}}}}});
+  // estrés
+  const E = S.estres.filas || [];
+  let e = `<tr><th>Escenario</th>${nombres.map(n => `<th style="color:${SIM_COL[n]||C.txt}">${n}</th>`).join("")}</tr>`;
+  E.forEach(f => {
+    e += `<tr><td><b>${f.escenario}</b><div class="sub">${f.tipo === "real" ? `${f.desde.split("-").reverse().join("/")} a ${f.hasta.split("-").reverse().join("/")}${f.faltan.length ? ` · sin ${esc(f.faltan.join(", "))}` : ""}` : f.supuesto}</div></td>`
+      + nombres.map(n => { const r = f.resultado[n]; return r ? `<td><span class="${cls(r.pct)}">${pc(r.pct,1)}</span><div class="sub">${r.plata >= 0 ? "+" : "−"}${usd(Math.abs(r.plata))}${r.peor != null && r.peor < r.pct ? ` · fondo ${pc(r.peor,0)}` : ""}</div></td>` : `<td class="sub">sin datos</td>`; }).join("") + "</tr>";
+  });
+  $("#sEstres").innerHTML = e;
+  $("#sEstresNota").innerHTML = "Las crisis reales aplican lo que hicieron tus activos en esas fechas (si un activo no existía, se reparte su peso entre los demás). Los escenarios hipotéticos usan la sensibilidad (beta) de cada activo al S&P 500 y a bitcoin de los últimos 3 años. Es en dólares: no incluye una devaluación del peso, que a un inversor en CEDEARs le juega a favor medido en pesos.";
+  pintarCola(nombres);
+  // backtest
+  const B = S.backtest;
+  if(B.error){ $("#sBtInfo").textContent = ""; $("#sBt").innerHTML = `<tr><td class="sub">${B.error}</td></tr>`; mk("chSimBt", {type:"line", data:{labels:[], datasets:[]}}); }
+  else {
+    $("#sBtInfo").textContent = `${B.desde.split("-").reverse().join("/")} a ${B.hasta.split("-").reverse().join("/")} · rebalanceo cada 4 semanas · comisión ${nf(B.costo_ida_pct,2)}% por operación`;
+    mk("chSimBt", {type:"line", data:{labels:B.fechas, datasets:B.metodos.map(m => ({label:m.nombre, data:m.curva, borderColor:SIM_COL[m.nombre]||C.txt, borderWidth:m.nombre === "Tu cartera actual" ? 1.5 : 2, borderDash:m.nombre === "Tu cartera actual" ? [4,3] : [], pointRadius:0, tension:.15}))},
+      options:{responsive:true, maintainAspectRatio:false, interaction:{mode:"index", intersect:false}, plugins:{legend:{position:"bottom", labels:{boxWidth:10}}, tooltip:{callbacks:{label: c => `${c.dataset.label}: ${nf(c.raw,1)}`}}}, scales:escalas()}});
+    let b = `<tr><th>Estrategia</th><th>Total</th><th>Anual</th><th>Volatilidad</th><th>Sharpe</th><th>Peor caída</th><th>Peor año</th></tr>`;
+    [...B.metodos].sort((x, y) => y.sharpe - x.sharpe).forEach(m => b += `<tr><td><b style="color:${SIM_COL[m.nombre]||C.txt}">●</b> ${m.nombre}${m.nombre === "Tu cartera actual" ? " <span class='sub'>(referencia)</span>" : ""}</td><td class="${cls(m.total)}">${pc(m.total,0)}</td><td>${pc(m.retorno,1)}</td><td>${nf(m.vol,1)}%</td><td>${nf(m.sharpe,2)}</td><td class="neg">${nf(m.max_dd,0)}%</td><td>${m.peor_año == null ? "–" : pc(m.peor_año,0)}</td></tr>`);
+    $("#sBt").innerHTML = b;
+    $("#sBtNota").innerHTML = `${B.nota} Cada 4 semanas cada estrategia se recalcula solo con los datos que había en ese momento y paga comisiones. <b>Ojo:</b> "Tu cartera actual" usa los pesos de hoy hacia atrás, así que ya sabe qué activos elegiste: es solo una referencia, no una estrategia que se pudiera haber seguido. El Mínimo CVaR no está en este backtest.`;
+  }
+  // validación
+  pintarVal();
+  $("#sMetodo").innerHTML = `<b>Monte Carlo.</b> ${SIM_MOD[M.modelo]} Retornos semanales en dólares de los subyacentes (bitcoin para IBIT, el S&P 500 para SPY, etc.); la cartera se rebalancea a sus pesos. Con “Lo que sabe el programa” se mantiene la forma de la historia (volatilidad, correlaciones, crisis) pero el retorno medio de cada activo es el de Black-Litterman.<br>
+  <b>VaR y CVaR</b>: Rockafellar y Uryasev (2000), “Optimization of Conditional Value-at-Risk”. La cartera <b>Mínimo CVaR</b> sale de su programa lineal: minimiza la pérdida promedio del 5 % de las peores semanas, con tus mínimos y el peso máximo.<br>
+  <b>CDaR</b>: Chekhlov, Uryasev y Zabarankin, “Drawdown Measure in Portfolio Optimization”.<br>
+  <b>Colas pesadas e importance sampling</b>: Glasserman, Heidelberger y Shahabuddin (2000, Management Science; 2002, Mathematical Finance). Como tus activos son lineales (sin opciones), la aproximación delta-gamma es exacta con gamma cero.<br>
+  <b>Peor escenario creíble y estrés inverso</b>: Breuer, Jandačka, Rheinberger y Summer (2009), “How to Find Plausible, Severe, and Useful Stress Scenarios”.<br>
+  <b>Bootstrap estacionario</b>: Politis y Romano (1994). <b>Validación del VaR</b>: tests de Kupiec (1995) y Christoffersen (1998).<br>
+  <b>No incluido:</b> Quant GANs (Wiese et al. 2019) necesitan entrenar una red con GPU y no corren en este servidor gratuito; con pocos años de historia semanal, además, tienden a copiar la muestra. Tampoco GARCH/DCC ni cambios de régimen (pendientes). Es una simulación con supuestos, no una predicción ni asesoramiento financiero.`;
+}
+function pintarCola(nombres){
+  const K = SIM.cola;
+  if(!K || K.error){ $("#sColaDest").innerHTML = ""; $("#sCola").innerHTML = `<div class="sub">${K ? K.error : ""}</div>`; return; }
+  $("#sColaDest").innerHTML = nombres.filter(n => K.carteras[n]).map(n => `<button data-n="${n}" class="${n === simCola ? "on" : ""}">${n}</button>`).join("");
+  document.querySelectorAll("#sColaDest button").forEach(b => b.onclick = () => { simCola = b.dataset.n; pintarCola(nombres); });
+  const c = K.carteras[simCola], br = c.breuer, inv = br.inverso, red = c.is.reduccion_varianza;
+  const lista = arr => arr.slice(0, 8).map(x => `<span style="display:inline-block;margin:2px 10px 2px 0"><b>${esc(x.ticker)}</b> <span class="${cls(x.mov)}">${pc(x.mov,0)}</span></span>`).join("");
+  $("#sCola").innerHTML = `<div class="kpis" style="grid-template-columns:repeat(3,1fr);margin:0 0 12px">
+      <div class="kpi"><div class="k">VaR 99 % a 1 mes</div><div class="v neg">−${nf(c.var99_t,1)}%</div><div class="s">≈ −${usd(c.var99_t_plata)} · con colas pesadas (normal: −${nf(c.var99_normal,1)}%)</div></div>
+      <div class="kpi"><div class="k">Peor escenario creíble</div><div class="v neg">−${nf(br.perdida_max,1)}%</div><div class="s">la peor pérdida entre los escenarios del 99 % más plausibles</div></div>
+      <div class="kpi"><div class="k">Para perder ${nf(inv.umbral,0)}% en un mes</div><div class="v">${nf(inv.k,1)} desvíos</div><div class="s">${inv.prob_perdida < 0.01 ? "menos de 0,01" : nf(inv.prob_perdida, inv.prob_perdida < 1 ? 2 : 1)}% de probabilidad (normal)</div></div></div>
+    <div class="sub" style="color:var(--txt);margin-bottom:4px"><b>Peor escenario creíble</b> (qué tendría que pasar):</div><div style="margin-bottom:10px">${lista(br.escenario)}</div>
+    <div class="sub" style="color:var(--txt);margin-bottom:4px"><b>El escenario más probable que te hace perder ${nf(inv.umbral,0)}%</b> (estrés inverso):</div><div>${lista(inv.escenario)}</div>
+    <div class="nota">Breuer et al.: en vez de inventar una crisis a ojo, se busca la peor combinación de movimientos <i>que no sea absurda</i> según cómo se mueven juntos tus activos (región que contiene el 99 % de los escenarios, distancia de Mahalanobis). El estrés inverso hace la pregunta al revés: ¿qué es lo más probable que tendría que pasar para perder ${nf(inv.umbral,0)}%? Cuantos más desvíos haga falta, más lejano es. El VaR con colas pesadas usa una t con ${nf(K.nu,1)} grados de libertad ajustada a tus datos; se estimó con importance sampling (Glasserman et al.), que con la misma cantidad de simulaciones da un error ${red == null ? "menor" : red > 1000 ? "más de 1.000 veces menor (en varianza)" : nf(red,0) + " veces menor (en varianza)"} que un Monte Carlo simple.</div>`;
+}
+function pintarVal(){
+  const K = SIM.cola; if(!K || K.error){ $("#sVal").innerHTML = ""; return; }
+  const mods = ["histórico","normal","t"], nomM = {"histórico":"Histórico","normal":"Normal","t":"Colas pesadas (t)"};
+  let t = `<tr><th>Cartera</th>${mods.map(m => `<th>${nomM[m]}<div class="sub">excepciones / esperadas</div></th>`).join("")}</tr>`;
+  Object.entries(K.carteras).forEach(([n, c]) => {
+    const V = c.validacion;
+    t += `<tr><td><b style="color:${SIM_COL[n]||C.txt}">●</b> ${n}</td>` + (V.error ? `<td colspan="3" class="sub">${V.error}</td>` :
+      mods.map(m => `<td>${Object.entries(V[m]).map(([b, r]) => `<div title="Kupiec p=${nf(r.kupiec.p_valor,2)} · Christoffersen p=${nf(r.christoffersen.p_valor,2)}">${r.aprobado ? "✅" : "⚠️"} ${Math.round(b * 100)}%: ${r.excepciones} / ${nf(r.esperadas,1)} <span class="sub">(p ${nf(r.kupiec.p_valor,2)} · ${nf(r.christoffersen.p_valor,2)})</span></div>`).join("")}</td>`).join("")) + "</tr>";
+  });
+  const v0 = Object.values(K.carteras)[0].validacion, sem = v0 && v0.normal ? v0.normal["0.95"].semanas : null;
+  $("#sVal").innerHTML = t + (sem ? `<tr><td colspan="4" class="sub">${sem} semanas evaluadas. Entre paréntesis, p-valores de Kupiec y Christoffersen.</td></tr>` : "");
 }
 </script>
 </body>
