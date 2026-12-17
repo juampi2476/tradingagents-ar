@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+
+import pandas as pd
 import os
 import re
 import threading
@@ -616,6 +618,17 @@ def portafolio_plan(p: PedidoPlan, request: Request):
     pl = cartera.plan(v, o, rob, banda=max(0.5, min(20.0, p.banda or 5)) / 100, usar_efectivo=bool(p.usar_efectivo),
                       objetivo=objetivo, con_expectativas=info_exp is not None)
     pl["expectativas"] = info_exp
+    # verificación: misma cuenta con PyPortfolioOpt y simulación de las órdenes
+    try:
+        from tradingagents_ar import verificacion
+        if info_exp is not None:
+            pl["verificacion"] = verificacion.verificar_destino(ex, C["carteras"], C["minimos"], (p.tasa_libre or 0) / 100,
+                                                               (p.peso_max or 100) / 100)
+        mu_d = dict(zip(o["tickers"], o["mu"]))
+        pl["simulacion"] = verificacion.simular_ordenes(v, pl, mu_d, pd.DataFrame(o["cov"], o["tickers"], o["tickers"]),
+                                                        (p.tasa_libre or 0) / 100)
+    except Exception as err:  # noqa: BLE001
+        pl["verificacion"] = {"error": f"No se pudo verificar: {err}"}
     return JSONResponse(json.loads(json.dumps(pl, default=float)))
 
 
