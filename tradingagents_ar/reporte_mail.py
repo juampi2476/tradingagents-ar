@@ -1,0 +1,239 @@
+"""Mail HTML completo con el análisis: decisión, gráficos, indicadores, macro,
+informes de los analistas, debate, noticias y fundamentos.
+
+Los gráficos van como imágenes de QuickChart (https://quickchart.io): el gráfico
+se dibuja a partir de la URL, así que funciona en Gmail sin adjuntos.
+"""
+from __future__ import annotations
+
+import html
+import json
+import urllib.parse
+
+try:
+    import markdown as _md
+except ImportError:  # pragma: no cover
+    _md = None
+
+COLORES = {"COMPRAR": "#16a34a", "LARGO": "#16a34a", "VENDER": "#dc2626", "CORTO": "#dc2626",
+           "MANTENER": "#d97706", "NEUTRAL": "#d97706"}
+
+
+def _md2html(t: str) -> str:
+    if not t:
+        return ""
+    if _md:
+        return _md.markdown(t, extensions=["tables"])
+    return "<p>" + html.escape(t).replace("\n", "<br>") + "</p>"
+
+
+def _num(x, nd=2, suf=""):
+    if x is None:
+        return "–"
+    s = f"{x:,.{nd}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return s + suf
+
+
+def _signo(x, nd=2, suf="%"):
+    if x is None:
+        return "–"
+    color = "#16a34a" if x > 0 else "#dc2626" if x < 0 else "#6b7280"
+    return f'<span style="color:{color};font-weight:600">{"+" if x > 0 else ""}{_num(x, nd)}{suf}</span>'
+
+
+def _redondeo(v):
+    if v is None:
+        return None
+    a = abs(v)
+    return round(v) if a >= 1000 else round(v, 1) if a >= 100 else round(v, 2) if a >= 1 else round(v, 4)
+
+
+def _muestreo(fechas, *series, n=60):
+    paso = max(1, len(fechas) // n)
+    idx = list(range(len(fechas) - 1, -1, -paso))[::-1]
+    lab = [fechas[i][8:10] + "/" + fechas[i][5:7] for i in idx]
+    return lab, [[_redondeo(s[i]) for i in idx] for s in series]
+
+
+def _qc(config: dict, w=640, h=260) -> str:
+    c = json.dumps(config, separators=(",", ":"))
+    return f"https://quickchart.io/chart?w={w}&h={h}&bkg=white&devicePixelRatio=2&c={urllib.parse.quote(c)}"
+
+
+def _grafico_linea(fechas, series, titulo, w=640, h=260, ymin=None, ymax=None):
+    labels, vals = _muestreo(fechas, *[s["data"] for s in series])
+    ds = []
+    for s, v in zip(series, vals):
+        ds.append({"label": s["label"], "data": v, "fill": s.get("fill", False), "borderColor": s["color"],
+                   "backgroundColor": s.get("bg", s["color"]), "pointRadius": 0,
+                   "borderWidth": s.get("ancho", 2), "borderDash": s.get("dash", [])})
+    escalas = {"xAxes": [{"ticks": {"maxTicksLimit": 8, "fontSize": 10}}],
+               "yAxes": [{"ticks": {"fontSize": 10, **({"min": ymin} if ymin is not None else {}),
+                                    **({"max": ymax} if ymax is not None else {})}}]}
+    cfg = {"type": "line", "data": {"labels": labels, "datasets": ds},
+           "options": {"title": {"display": True, "text": titulo, "fontSize": 13},
+                       "legend": {"labels": {"boxWidth": 10, "fontSize": 10}}, "scales": escalas}}
+    return f'<img src="{_qc(cfg, w, h)}" width="100%" style="max-width:{w}px;display:block;margin:8px 0" alt="{html.escape(titulo)}">'
+
+
+def _tabla(filas, encabezado=None):
+    th = ""
+    if encabezado:
+        th = "<tr>" + "".join(f'<th style="text-align:left;padding:6px 8px;background:#f3f4f6;font-size:12px">{h}</th>'
+                              for h in encabezado) + "</tr>"
+    tr = "".join("<tr>" + "".join(f'<td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">{c}</td>'
+                                  for c in f) + "</tr>" for f in filas)
+    return f'<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">{th}{tr}</table>'
+
+
+def _seccion(titulo, contenido):
+    return (f'<div style="margin:22px 0"><h2 style="font-size:17px;color:#111827;border-left:4px solid #6366f1;'
+            f'padding-left:10px;margin:0 0 10px">{titulo}</h2>{contenido}</div>')
+
+
+def _noticias(lst):
+    if not lst:
+        return "<p style='color:#6b7280'>Sin noticias.</p>"
+    return "".join(
+        f'<p style="margin:6px 0;font-size:13px"><span style="color:#6b7280">{n["fecha"]} · {html.escape(n["fuente"] or "")}</span><br>'
+        f'<a href="{html.escape(n["link"])}" style="color:#4f46e5;text-decoration:none">{html.escape(n["titulo"])}</a></p>'
+        for n in lst)
+
+
+def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
+    """Devuelve (asunto, html)."""
+    d = res["decision"]
+    p = res.get("paquete") or {}
+    inst = p.get("instrumento", {"ticker": res["ticker"], "tipo": res["tipo"], "nombre": res["ticker"]})
+    r = p.get("resumen") or {}
+    color = COLORES.get(d["decision"], "#6b7280")
+    asunto = f"{res['ticker']}: {d['decision']} — TradingAgents-AR {res['fecha']}"
+
+    # ---- cabecera y decisión
+    partes = [f'''
+<div style="background:linear-gradient(135deg,#111827,#312e81);color:#fff;padding:22px;border-radius:14px">
+  <div style="font-size:12px;opacity:.75">TradingAgents-AR · {res['fecha']} · {inst.get('tipo','').upper()}</div>
+  <div style="font-size:26px;font-weight:700;margin:4px 0">{html.escape(inst.get('ticker',''))}
+    <span style="font-size:15px;font-weight:400;opacity:.8">{html.escape(str(inst.get('nombre','')))}</span></div>
+  <div style="font-size:15px;opacity:.9">Último: <b>$ {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día</div>
+  <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{d['decision']}</div>
+</div>''']
+    partes.append('<div style="margin-top:14px"></div>' + _tabla([
+        ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
+        ["Stop loss", f"-{_num(d['stop_loss_pct'], 1)}%"], ["Objetivo", f"+{_num(d['take_profit_pct'], 1)}%"],
+        ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
+    ]))
+    partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
+    if res.get("modelos"):
+        grupos = {}
+        for m in res["modelos"]:
+            grupos.setdefault(m["nombre"], []).append(m["modelo"])
+        ia = " · ".join(f"{html.escape(k)} ({html.escape(' + '.join(v))})" for k, v in grupos.items())
+        partes.append(f'<p style="font-size:12px;color:#6b7280">🤖 Analizado con {ia}</p>')
+    if url_reporte:
+        partes.append(f'<p style="text-align:center;margin:18px 0"><a href="{url_reporte}" style="background:#4f46e5;color:#fff;'
+                      f'padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600">Ver el informe interactivo</a></p>')
+
+    # ---- gráficos
+    pr = p.get("precio")
+    if pr:
+        g = _grafico_linea(pr["fechas"], [
+            {"label": "Cierre", "data": pr["close"], "color": "#4f46e5", "ancho": 2},
+            {"label": "SMA 50", "data": pr["sma50"], "color": "#f59e0b", "ancho": 1.5},
+            {"label": "SMA 200", "data": pr["sma200"], "color": "#ef4444", "ancho": 1.5},
+        ], f"{inst.get('ticker')} en pesos (BYMA)")
+        g += _grafico_linea(pr["fechas"], [{"label": "RSI 14", "data": pr["rsi"], "color": "#8b5cf6"}],
+                            "RSI 14 (sobrecompra > 70, sobreventa < 30)", h=170, ymin=0, ymax=100)
+        g += _grafico_linea(pr["fechas"], [{"label": "MACD", "data": pr["macd"], "color": "#0ea5e9"},
+                                           {"label": "Señal", "data": pr["macd_senal"], "color": "#f97316"}],
+                            "MACD", h=170)
+        partes.append(_seccion("Gráficos", g))
+    a = p.get("arbitraje")
+    if a:
+        s = a["serie"]
+        g = _grafico_linea(s["fechas"], [{"label": "Precio en USD CCL", "data": s["usd_ccl"], "color": "#16a34a"}],
+                           "Precio en dólares CCL", h=200)
+        g += _grafico_linea(s["fechas"], [{"label": "Prima / descuento %", "data": s["prima"], "color": "#db2777",
+                                           "fill": True, "bg": "rgba(219,39,119,0.12)"}],
+                            "Prima (+) / descuento (–) vs subyacente", h=170)
+        aviso = ("<p style='color:#b45309;font-size:13px'>⚠️ El ratio cargado no coincide con el implícito: "
+                 "puede haber habido un split. Verificá en BYMA.</p>") if a.get("ratio_dudoso") else ""
+        partes.append(_seccion("Dólares y arbitraje", _tabla([
+            ["CCL de mercado", f"$ {_num(a['ccl_mercado'])}"], ["CCL implícito", f"$ {_num(a['ccl_implicito'])}"],
+            ["Prima / descuento", _signo(a["prima"])], ["Precio en USD CCL", f"US$ {_num(a['precio_usd'], 4)}"],
+            ["Retorno 20d en USD CCL", _signo(a["ret_usd_20d"])], ["Retorno 20d del subyacente", _signo(a["ret_ext_20d"])],
+            ["Ratio", f"{a['ratio']}:1 (implícito {_num(a['ratio_implicito'], 1)})"],
+        ]) + aviso + g))
+
+    # ---- indicadores
+    if r:
+        partes.append(_seccion("Indicadores técnicos", _tabla([
+            ["Retorno 20 días", _signo(r.get("ret_20d"))], ["Retorno 60 días", _signo(r.get("ret_60d"))],
+            ["RSI 14", _num(r.get("rsi"), 1)], ["MFI 14", _num(r.get("mfi"), 1)],
+            ["MACD histograma", _num(r.get("macd_hist"), 3)], ["SMA 50 / SMA 200", f"{_num(r.get('sma50'))} / {_num(r.get('sma200'))}"],
+            ["Volatilidad anual", _num(r.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(r.get('max_52s'))} / {_num(r.get('min_52s'))}"],
+        ])))
+
+    # ---- decisión razonada
+    partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
+    partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))
+    nombres = {"tecnico": "Analista técnico", "fundamentos": "Analista de fundamentos",
+               "noticias": "Analista de noticias", "macro": "Analista macro argentino"}
+    inf = "".join(f'<h3 style="font-size:15px;color:#4f46e5;margin:14px 0 4px">{nombres.get(k, k)}</h3>{_md2html(v)}'
+                  for k, v in res.get("informes", {}).items())
+    partes.append(_seccion("Informes de los analistas", inf))
+    deb = "".join(
+        f'<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:{"#ecfdf5" if m["quien"]=="alcista" else "#fef2f2"};'
+        f'border-left:4px solid {"#16a34a" if m["quien"]=="alcista" else "#dc2626"}"><b style="font-size:12px">'
+        f'{"🐂 Alcista" if m["quien"]=="alcista" else "🐻 Bajista"} · ronda {m["ronda"]}</b>{_md2html(m["texto"])}</div>'
+        for m in res.get("debate", []))
+    partes.append(_seccion("Debate alcista vs bajista", deb))
+    rk = "".join(f'<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#f9fafb">'
+                 f'<b style="font-size:12px;text-transform:capitalize">{m["quien"]}</b>{_md2html(m["texto"])}</div>'
+                 for m in res.get("debate_riesgo_lista", []))
+    partes.append(_seccion("Debate de riesgo", rk))
+
+    # ---- macro
+    m = p.get("macro") or {}
+    if m.get("dolares"):
+        filas = [[v["nombre"], f"$ {_num(v['valor'])}", _signo(v.get("var_30d"))] for v in m["dolares"].values()]
+        if m.get("brecha") is not None:
+            filas.append(["Brecha CCL / oficial", _signo(m["brecha"]), ""])
+        if m.get("riesgo_pais"):
+            filas.append(["Riesgo país", f"{_num(m['riesgo_pais']['valor'], 0)} pb",
+                          f"hace 30d: {_num(m['riesgo_pais'].get('hace_30d'), 0)}"])
+        if m.get("inflacion"):
+            u = m["inflacion"][-1]
+            filas.append([f"Inflación {u['mes']}", f"{_num(u['valor'], 1)}%", ""])
+        partes.append(_seccion("Macro argentina", _tabla(filas, ["Variable", "Valor", "Var. 30 días"])))
+
+    # ---- fundamentos
+    f = p.get("fundamentos")
+    if f:
+        cont = f"<p style='font-size:13px'><b>{html.escape(str(f.get('empresa','')))}</b> · {f.get('sector') or ''} · {f.get('industria') or ''}</p>"
+        if f.get("descripcion"):
+            cont += f"<p style='font-size:12px;color:#4b5563'>{html.escape(f['descripcion'])}…</p>"
+        if f.get("multiplos"):
+            cont += _tabla([[x["nombre"], _num(x["valor"])] for x in f["multiplos"]])
+        if f.get("balances"):
+            b = f["balances"]
+            cont += "<p style='font-size:12px;color:#6b7280;margin-top:10px'>Balances trimestrales (millones, moneda del emisor)</p>"
+            cont += _tabla([[k] + [_num(v, 0) for v in vals] for k, vals in b["filas"].items()], [""] + b["periodos"])
+        partes.append(_seccion("Fundamentos", cont))
+
+    # ---- noticias
+    n = p.get("noticias") or {}
+    partes.append(_seccion(f"Noticias de {html.escape(str(inst.get('nombre','')))}", _noticias(n.get("activo"))))
+    partes.append(_seccion("Mercado argentino", _noticias(n.get("local"))))
+    partes.append(_seccion("Contexto global", _noticias(n.get("global"))))
+
+    cuerpo = (
+        '<html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937">'
+        '<div style="max-width:680px;margin:0 auto;padding:18px;background:#ffffff">'
+        + "".join(partes) +
+        '<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">'
+        '<p style="font-size:11px;color:#9ca3af">Análisis generado por un sistema experimental de agentes de IA '
+        '(adaptación de TradingAgents, arXiv:2412.20138). No es asesoramiento financiero. Los datos pueden tener '
+        'errores o demoras.</p></div></body></html>'
+    )
+    return asunto, cuerpo
