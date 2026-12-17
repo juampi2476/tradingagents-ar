@@ -590,6 +590,7 @@ class PedidoPlan(BaseModel):
     usar_efectivo: Optional[bool] = False
     objetivo: Optional[str] = "recomendada"
     conservar: Optional[float] = 25.0
+    pesos: Optional[dict] = None  # para "Óptima por simulación"
 
 
 @app.post("/api/portafolio/plan")
@@ -607,14 +608,21 @@ def portafolio_plan(p: PedidoPlan, request: Request):
         raise HTTPException(400, o["error"])
     objetivo = p.objetivo or "recomendada"
     info_exp = None
-    if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe", "Mínima varianza"):
+    if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe", "Mínima varianza", "Óptima por simulación"):
         # destinos con expectativas hacia adelante (Black-Litterman) y mínimos por activo
         ex = _expectativas(e, pf, v, (p.tasa_libre or 0) / 100)
         if not ex.get("error"):
             C = expect.carteras(ex, (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100, _minimos(pf),
                                 conservar=max(0.0, min(1.0, (p.conservar or 0) / 100)))
+            extra = []
+            if objetivo == "Óptima por simulación":
+                if not p.pesos:
+                    raise HTTPException(400, "Primero calculá la cartera óptima en la pestaña Simular.")
+                pw = {x: max(0.0, float(p.pesos.get(x, 0))) for x in ex["tickers"]}
+                tot = sum(pw.values()) or 1.0
+                extra = [{"nombre": objetivo, "pesos": {x: y / tot for x, y in pw.items()}}]
             o = {**o, "tickers": ex["tickers"], "mu": ex["mu"], "cov": ex["cov"],
-                 "carteras": list(C["carteras"].values()) + [c for c in o["carteras"] if c.get("metodo")]}
+                 "carteras": list(C["carteras"].values()) + extra + [c for c in o["carteras"] if c.get("metodo")]}
             info_exp = {"minimos": C["minimos"], "conservar": p.conservar}
     pl = cartera.plan(v, o, rob, banda=max(0.5, min(20.0, p.banda or 5)) / 100, usar_efectivo=bool(p.usar_efectivo),
                       objetivo=objetivo, con_expectativas=info_exp is not None)
@@ -854,7 +862,8 @@ def portafolio_simular(p: PedidoSimular, request: Request):
         except Exception as err:  # noqa: BLE001
             bt = {"error": f"No se pudo hacer el backtest: {err}"}
         B = {"ex": ex, "t": t, "destinos": destinos, "metodo_rec": metodo_rec, "Rfull": Rfull, "Rc": Rc,
-             "mu": mu_exp, "bt": bt, "cola": {}, "veredicto": {}}
+             "mu": mu_exp, "bt": bt, "cola": {}, "veredicto": {}, "optimas": {},
+             "lo": np.array([C["minimos"].get(x, 0) for x in t]), "pmax": pmax}
         _SIM_BASE.clear()  # una sola cartera en memoria (el servidor gratis tiene poca RAM)
         _SIM_BASE[base_clave] = B
     ex, t, destinos, metodo_rec, Rfull, Rc, bt = (B[x] for x in ("ex", "t", "destinos", "metodo_rec", "Rfull", "Rc", "bt"))
@@ -899,6 +908,58 @@ def portafolio_simular(p: PedidoSimular, request: Request):
 
 _MERCADO = {"t": 0, "datos": None}
 
+
+
+class PedidoOptima(PedidoSimular):
+    limite: Optional[float] = 25.0  # pérdida promedio máxima aceptada en el peor 5 % de los futuros a 5 años (%)
+
+
+@app.post("/api/portafolio/optima")
+def portafolio_optima(p: PedidoOptima, request: Request):
+    """Cartera óptima por simulación: máximo crecimiento a 5 años con CVaR 95 % ≤ límite en los 3 modelos."""
+    from tradingagents_ar import simulacion as sim
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    tasa, pmax = (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100
+    cons = max(0.0, min(1.0, (p.conservar or 0) / 100))
+    base_clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons)
+    if base_clave not in _SIM_BASE:
+        portafolio_simular(p, request)  # arma y guarda los datos en común
+    B = _SIM_BASE[base_clave]
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    monto = float(p.monto_usd) if p.monto_usd else float(v.get("total_usd") or 0)
+    limite = max(0.03, min(0.80, (p.limite or 25) / 100))
+    clave = (round(limite, 3), round(monto), p.aporte_mensual or 0)
+    if clave in B["optimas"]:
+        return JSONResponse(B["optimas"][clave])
+    t, Rc = B["t"], B["Rc"]
+    hi = np.maximum(np.full(len(t), B["pmax"]), B["lo"])
+    r = sim.optimo(Rc, B["mu"], B["lo"], hi, limite)
+    if r.get("error"):
+        raise HTTPException(400, r["error"])
+    w = r["pesos"]
+    w0 = B["destinos"]["Tu cartera actual"]
+    destinos = {"Tu cartera actual": w0, "Óptima por simulación": w}
+    es = sim.estres(B["Rfull"], destinos, monto, _hoy())
+    try:
+        cola = sim.riesgo_cola(Rc, destinos, 1.0, mu_anual=B["mu"])
+    except Exception:  # noqa: BLE001
+        cola = None
+    ver = sim.veredicto(Rc, destinos, monto, p.aporte_mensual or 0.0, B["mu"], tasa, estres_filas=es.get("filas"),
+                        cola=cola, backtest=None)
+    filas = sorted(({"ticker": x, "actual": round(float(a) * 100, 1), "optima": round(float(b) * 100, 1),
+                     "cambio": round(float(b - a) * 100, 1), "minimo": round(float(m) * 100, 1)}
+                    for x, a, b, m in zip(t, w0, w, B["lo"])), key=lambda f: -f["optima"])
+    res = {"limite": round(limite * 100, 1), "cumple": r["cumple"],
+           "minimo_posible": round(r["minimo_posible"] * 100, 1) if r.get("minimo_posible") else None,
+           "pesos": {x: round(float(y), 4) for x, y in zip(t, w)}, "filas": filas,
+           "fuera_de_muestra": r["fuera_de_muestra"], "n_por_modelo": r["n_por_modelo"],
+           "veredicto": ver, "estres": es, "peso_max": round(B["pmax"] * 100, 0)}
+    res = json.loads(json.dumps(res, default=float))
+    B["optimas"][clave] = res
+    return JSONResponse(res)
 
 @app.get("/api/mercado")
 def mercado_hoy():
