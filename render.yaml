@@ -1,0 +1,14 @@
+# Configuración para Render (render.com): servidor web gratis con Docker.
+services:
+  - type: web
+    name: tradingagents-ar
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /salud
+    envVars:
+      - key: TA_PROVEEDOR
+        value: auto
+      - key: OPENROUTER_SOLO_GRATIS
+        value: "si"
