@@ -235,7 +235,9 @@ def optimizar(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: f
 
     pos = [p for p in valuacion["posiciones"] if p["tipo"] in ("cedear", "local", "otro")]
     tickers = [p["ticker"] for p in pos]
-    R = _retornos_usd(tickers, hasta)
+    from . import metodos as M
+    R_largo = _retornos_usd(tickers, hasta, 1825)
+    R = R_largo.tail(504)
     if R.shape[1] < 2:
         return {"error": "Hacen falta al menos 2 acciones o CEDEARs con 6 meses de historia para optimizar."}
     tickers = list(R.columns)
@@ -289,6 +291,24 @@ def optimizar(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: f
     carteras = [cartera("Actual", w_actual), cartera("Mínima varianza", w_minvar),
                 cartera("Máximo Sharpe", w_sharpe), cartera("Mismo riesgo, más retorno", w_mismo_riesgo)]
 
+    # métodos robustos de los papers (López de Prado et al. 2025; Butler y Kwon 2022)
+    X = R_largo.values
+    theta = M.ipo_entrenar(X, 0, len(X)) if len(X) >= 504 else None
+    robustos = M.pesos_metodos(R, tasa_libre, peso_max, X, theta, incluir_ipo=theta is not None)
+    robustos.pop("Markowitz clásico", None)  # es el mismo "Máximo Sharpe" de arriba
+    for nombre, w in robustos.items():
+        c = cartera(nombre, w)
+        c["metodo"] = True
+        c["descripcion"] = M.DESCRIPCION[nombre]
+        carteras.append(c)
+    _, info_ruido = M.covarianza_limpia(R)
+    _, grupos = M.nco(mu, M.covarianza_limpia(R)[0], tasa_libre, peso_max)
+    ipo_info = None
+    if theta is not None:
+        mu_ipo = M.ipo_pesos(X, theta, len(X), tasa_libre, peso_max)[1]
+        ipo_info = {"theta": {t: round(float(x), 3) for t, x in zip(tickers, theta)},
+                    "retorno_previsto": {t: round(float(x) * 100, 2) for t, x in zip(tickers, mu_ipo)}}
+
     # rebalanceo hacia máximo Sharpe (sobre el valor que hoy está en estos activos)
     precios = {p["ticker"]: p["precio"] for p in pos}
     rebalanceo = []
@@ -308,4 +328,25 @@ def optimizar(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: f
             "activos": [{"ticker": t, "ret": round(float(m) * 100, 2), "vol": round(float(np.sqrt(cov[i, i])) * 100, 2)}
                         for i, (t, m) in enumerate(zip(tickers, mu))],
             "frontera": frontera, "nube": nube, "carteras": carteras, "rebalanceo": rebalanceo,
+            "ruido": info_ruido, "grupos_nco": dict(zip(tickers, grupos)), "ipo": ipo_info,
+            "historia_dias": int(len(R_largo)), "precios": {t: precios.get(t) for t in tickers},
+            "valores": {t: float(valores[t]) for t in tickers},
             "correlacion": {"tickers": tickers, "matriz": corr.values.tolist()}}
+
+
+def robustez(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: float = 0.40) -> dict:
+    """Backtest fuera de muestra de todos los métodos + estabilidad de los pesos."""
+    from . import metodos as M
+    pos = [p for p in valuacion["posiciones"] if p["tipo"] in ("cedear", "local", "otro")]
+    R = _retornos_usd([p["ticker"] for p in pos], hasta, 1825)
+    if R.shape[1] < 2:
+        return {"error": "Hacen falta al menos 2 acciones o CEDEARs con historia para comparar métodos."}
+    tickers = list(R.columns)
+    peso_max = max(peso_max, 1.0 / len(tickers) + 1e-6)
+    valores = {p["ticker"]: p["valor_ars"] for p in pos if p["ticker"] in tickers}
+    tot = sum(valores.values()) or 1
+    w_hoy = np.array([valores[t] / tot for t in tickers])
+    bt = M.backtest(R, tasa_libre, peso_max, w_hoy)
+    est = M.estabilidad(R.tail(504), tasa_libre, peso_max)
+    est["tickers"] = tickers
+    return {"tickers": tickers, "backtest": bt, "estabilidad": est, "descripciones": M.DESCRIPCION}
