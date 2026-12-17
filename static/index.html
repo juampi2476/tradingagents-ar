@@ -475,6 +475,19 @@ textarea:focus{border-color:var(--ind)}
     <div id="pv-hacer" class="oculto">
       <div class="card vacio" id="hacerVacio"><span class="ic">🎯</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
       <div id="hacerRes" class="oculto">
+      <div class="card" id="saber" style="margin-bottom:14px">
+        <div class="ctit"><h4>🧠 Qué sabe el programa de cada activo</h4><span class="sub">esto define el retorno esperado de "Mismo riesgo", "Máximo Sharpe" y "Menor riesgo"</span></div>
+        <div id="saCargando" class="sub"><span class="spin"></span> Mirando la historia larga de cada activo…</div>
+        <div id="saRes" class="oculto">
+          <div class="scroll"><table class="tbl" id="saTabla"></table></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px">
+            <button class="btn2" id="saBtn" onclick="guardarVistas()">💾 Guardar y recalcular</button>
+            <span class="nota" style="margin:0;line-height:1.5">"Tu expectativa" es el retorno anual en dólares que creés que va a tener (por ejemplo 30). "Mínimo" es el peso que nunca querés bajar (por ejemplo 15 %). Las dos son opcionales.</span>
+          </div>
+          <div class="nota" style="line-height:1.6">Cómo se calcula (modelo Black-Litterman): parte de los retornos que harían razonable tu cartera actual y los ajusta con 1) qué tan caro o barato está cada activo contra su <b>tendencia de hasta 10 años</b> de lo que replica (bitcoin para IBIT, el Nasdaq para QQQ…), 2) la recomendación de los agentes si lo analizaste en los últimos 30 días y 3) tu expectativa. Cada fuente pesa según su confianza.</div>
+        </div>
+        <div class="err" id="saErr"></div>
+      </div>
       <div class="card" id="plan" style="margin-bottom:14px;border-color:rgba(34,211,238,.35)">
         <div class="ctit"><h4>🎯 Qué tengo que hacer para llegar a…</h4><span class="sub">con los mismos activos que ya tenés</span></div>
         <div class="subtabs" id="plDestinos">
@@ -484,11 +497,12 @@ textarea:focus{border-color:var(--ind)}
           <button data-o="Mínima varianza">🛡️ Menor riesgo</button>
         </div>
         <div class="nota" id="plDestDesc" style="margin:0 0 12px"></div>
-        <div class="fila" style="grid-template-columns:auto auto 1fr;gap:14px;align-items:center;margin-bottom:8px">
+        <div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:8px">
           <label class="switch" style="margin:0"><input type="checkbox" id="plEf" onchange="pfPlan()"> Usar mi efectivo</label>
-          <label style="margin:0;display:flex;gap:8px;align-items:center;white-space:nowrap">No operar si el desvío es menor a
-            <select id="plBanda" onchange="pfPlan()" style="width:auto;padding:6px 10px;font-size:13px"><option value="3">3 puntos</option><option value="5" selected>5 puntos</option><option value="10">10 puntos</option></select></label>
-          <span></span>
+          <label style="margin:0;display:flex;gap:8px;align-items:center;white-space:nowrap">Conservar al menos
+            <select id="plCons" onchange="pfPlan()" style="width:auto;padding:6px 10px;font-size:13px"><option value="0">0 %</option><option value="25" selected>25 %</option><option value="50">50 %</option><option value="75">75 %</option></select> de cada posición</label>
+          <label style="margin:0;display:flex;gap:8px;align-items:center;white-space:nowrap">Operar solo si un activo se aleja más de
+            <select id="plBanda" onchange="pfPlan()" style="width:auto;padding:6px 10px;font-size:13px"><option value="3">3 puntos</option><option value="5" selected>5 puntos</option><option value="10">10 puntos</option></select> de su objetivo</label>
         </div>
         <div id="plCargando" class="sub"><span class="spin"></span> Armando tu plan…</div>
         <div id="plRes" class="oculto">
@@ -1110,7 +1124,7 @@ async function cargarPortafolio(){
 async function pfEnviar(promesa, btn){
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
   catch(e){ $("#pfErr").textContent = e.message; }
   finally { if(b){ b.disabled = false; b.textContent = txt; } }
 }
@@ -1306,7 +1320,7 @@ async function pfPlan(){
   document.querySelectorAll("#plDestinos button").forEach(b => b.classList.toggle("on", b.dataset.o === PLAN_OBJ));
   $("#plDestDesc").textContent = DEST_DESC[PLAN_OBJ] || "";
   try {
-    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked, objetivo: PLAN_OBJ}});
+    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked, objetivo: PLAN_OBJ, conservar: +$("#plCons").value}});
     $("#plCargando").classList.add("oculto"); $("#plRes").classList.remove("oculto"); pintarPlan();
   } catch(e){ $("#plCargando").classList.add("oculto"); $("#plErr").textContent = e.message; }
 }
@@ -1324,7 +1338,7 @@ function pintarPlan(){
   ].filter(Boolean);
   $("#plKpis").style.gridTemplateColumns = `repeat(${k.length},1fr)`;
   const bd = P.backtest_destino;
-  $("#plAviso").innerHTML = `"Retorno esperado" es el promedio de los últimos 2 años en dólares CCL: no es una promesa.` +
+  $("#plAviso").innerHTML = (P.con_expectativas ? `"Retorno esperado" sale de las expectativas de la tabla de arriba (valuación contra su historia, agentes y tu opinión), no del promedio de los últimos 2 años. No es una promesa.` : `"Retorno esperado" es el promedio de los últimos 2 años en dólares CCL: no es una promesa.`) +
     (bd ? ` Fuera de muestra (simulando mes a mes, sin mirar el futuro) este tipo de cartera rindió <b style="color:var(--txt)">${pc(bd.retorno,1)} por año</b>, Sharpe ${nf(bd.sharpe,2)}, caída máxima ${nf(bd.max_dd,1)}%.` : "") +
     (b1 ? ` Repartir en partes iguales rindió ${pc(b1.retorno,1)} por año (Sharpe ${nf(b1.sharpe,2)}).` : "");
   $("#plKpis").innerHTML = k.map(([a,b,c]) => `<div class="kpi"><div class="k">${a}</div><div class="v" style="font-size:17px">${b}</div><div class="s">${c}</div></div>`).join("");
@@ -1415,7 +1429,7 @@ function pfVista(v){
   document.querySelectorAll("#pfVistas button").forEach(b => b.classList.toggle("on", b.dataset.p === v));
   ["hoy","hacer","analisis"].forEach(k => $("#pv-" + k).classList.toggle("oculto", k !== v));
   Object.values(charts).forEach(c => c.resize());
-  if(v === "hacer" && PF && !PLAN) pfPlan();
+  if(v === "hacer" && PF){ if(!SABER) pfSaber(); if(!PLAN) pfPlan(); }
   window.scrollTo({top: $("#pfVistas").offsetTop - 10, behavior: "smooth"});
 }
 async function pfSituacion(){
@@ -1474,6 +1488,39 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("#plDestinos button").forEach(b => b.onclick = () => { PLAN_OBJ = b.dataset.o; pfPlan(); });
   document.querySelectorAll("#hoyMon button").forEach(b => b.onclick = () => { hoyMon = b.dataset.m; document.querySelectorAll("#hoyMon button").forEach(x => x.classList.toggle("on", x === b)); graficoHoy(); });
 });
+
+// ================================================================ QUÉ SABE EL PROGRAMA DE CADA ACTIVO
+let SABER = null;
+const ETQ = {"muy barato":["#22c55e","🟢🟢"], "barato":["#86efac","🟢"], "normal":["#94a3b8","⚪"], "caro":["#fda4af","🔴"], "muy caro":["#f43f5e","🔴🔴"]};
+async function pfSaber(){
+  $("#saCargando").classList.remove("oculto"); $("#saRes").classList.add("oculto"); $("#saErr").textContent = "";
+  try { SABER = await api("portafolio/expectativas", {method:"POST", body:{tasa_libre: +$("#oTasa").value}}); $("#saCargando").classList.add("oculto");
+    if(SABER.error && !(SABER.fichas || []).length){ $("#saErr").textContent = SABER.error; return; } pintarSaber(); }
+  catch(e){ $("#saCargando").classList.add("oculto"); $("#saErr").textContent = e.message; }
+}
+function pintarSaber(){
+  $("#saRes").classList.remove("oculto");
+  const G = SABER.guardado || {};
+  $("#saTabla").innerHTML = `<tr><th>Activo</th><th>Qué es</th><th>Caro o barato vs. su historia</th><th>Agentes</th><th>Tu expectativa (% anual USD)</th><th>Mínimo</th><th>Retorno esperado</th></tr>` +
+    SABER.fichas.map((f,i) => { const v = f.valuacion, g = G[f.ticker] || {}, ag = (f.vistas || []).find(x => x.fuente.startsWith("agentes"));
+      const e = v ? ETQ[v.etiqueta] : null;
+      return `<tr><td class="t">${esc(f.ticker)}</td><td style="font-family:inherit;text-align:left;font-size:12.5px;max-width:220px">${esc(f.que)}<div class="sub" style="font-size:11px">${esc(f.clase)}${v ? ` · historia de ${nf(v.años,0)} años de ${esc(f.serie)}` : ""}</div></td>
+        <td style="font-family:inherit;text-align:left">${v ? `<b style="color:${e[0]}">${e[1]} ${esc(v.etiqueta)}</b><div class="sub" style="font-size:11px">${nf(v.vs_tendencia,0)}% vs. su tendencia · ${nf(v.caida_desde_max,0)}% desde el máximo</div>` : `<span class="sub">sin historia suficiente</span>`}</td>
+        <td style="font-family:inherit">${ag ? `${esc(ag.fuente.replace("agentes ",""))}<div class="sub" style="font-size:11px">${esc(ag.fecha || "")}</div>` : `<button class="mini" onclick="analizarTk('${esc(f.ticker)}')" title="Correr el análisis de los agentes">🔍 analizar</button>`}</td>
+        <td style="white-space:nowrap"><input class="vr" data-t="${esc(f.ticker)}" value="${g.vista ? nf(g.vista.retorno,0) : ""}" placeholder="—" inputmode="decimal" style="width:64px;padding:6px;font-size:12.5px;text-align:right">
+          <select class="vc" data-t="${esc(f.ticker)}" style="width:auto;padding:6px;font-size:12px">${["baja","media","alta"].map(c => `<option value="${c}" ${(g.vista?.confianza || "media") === c ? "selected" : ""}>confianza ${c}</option>`).join("")}</select></td>
+        <td><input class="vm" data-t="${esc(f.ticker)}" value="${g.minimo ? nf(g.minimo,0) : ""}" placeholder="—" inputmode="decimal" style="width:56px;padding:6px;font-size:12.5px;text-align:right"> %</td>
+        <td>${f.esperado != null ? `<b class="${cls(f.esperado)}">${pc(f.esperado,1)}</b><div class="sub" style="font-size:11px">partía de ${pc(f.partida,1)}</div>` : "–"}</td></tr>
+        ${f.explicacion ? `<tr><td colspan="7" class="sub" style="font-family:inherit;padding-top:0;font-size:11.5px;line-height:1.5">${esc(f.explicacion)}</td></tr>` : ""}`; }).join("");
+}
+async function guardarVistas(){
+  const vistas = {}, minimos = {};
+  document.querySelectorAll("#saTabla input.vr").forEach(i => { const t = i.dataset.t; vistas[t] = {retorno: i.value.trim() === "" ? null : numAR(i.value), confianza: document.querySelector(`#saTabla select.vc[data-t="${t}"]`).value}; });
+  document.querySelectorAll("#saTabla input.vm").forEach(i => minimos[i.dataset.t] = i.value.trim() === "" ? 0 : numAR(i.value));
+  const b = $("#saBtn"); b.disabled = true;
+  try { await api("portafolio/vistas", {method:"POST", body:{vistas, minimos}}); toast("Guardado. Recalculando…"); await pfSaber(); if(PLAN_OBJ === "recomendada") PLAN_OBJ = "Mismo riesgo, más retorno"; await pfPlan(); }
+  catch(e){ toast(e.message); } finally { b.disabled = false; }
+}
 </script>
 </body>
 </html>
