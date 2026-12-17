@@ -223,7 +223,10 @@ def _retornos_usd(tickers: list, hasta: str, dias: int = 730) -> pd.DataFrame:
             series[t] = j["p"] / j["c"]
     if not series:
         return pd.DataFrame()
-    precios = pd.DataFrame(series).dropna()
+    precios = pd.DataFrame(series).sort_index()
+    # un activo poco líquido que no operó un día no debe borrar ese día para toda la cartera:
+    # se usa su último precio (hasta 5 ruedas); antes de que empiece a cotizar queda vacío
+    precios = precios.ffill(limit=5).dropna()
     r = np.log(precios).diff().dropna()
     # descartar días con saltos absurdos (errores de datos)
     return r[(r.abs() < 0.35).all(axis=1)]
@@ -341,12 +344,23 @@ def robustez(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: fl
     R = _retornos_usd([p["ticker"] for p in pos], hasta, 1825)
     if R.shape[1] < 2:
         return {"error": "Hacen falta al menos 2 acciones o CEDEARs con historia para comparar métodos."}
+    # si un activo nuevo acorta mucho la historia en común, se deja fuera SOLO del backtest
+    excluidos_bt = []
+    while len(R) < 567 and R.shape[1] > 2:
+        largos = {t: len(_retornos_usd([t], hasta, 1825)) for t in R.columns}
+        corto = min(largos, key=largos.get)
+        R2 = _retornos_usd([t for t in R.columns if t != corto], hasta, 1825)
+        if len(R2) <= len(R) + 21:
+            break
+        excluidos_bt.append({"ticker": corto, "ruedas": largos[corto]})
+        R = R2
     tickers = list(R.columns)
     peso_max = max(peso_max, 1.0 / len(tickers) + 1e-6)
     valores = {p["ticker"]: p["valor_ars"] for p in pos if p["ticker"] in tickers}
     tot = sum(valores.values()) or 1
     w_hoy = np.array([valores[t] / tot for t in tickers])
     bt = M.backtest(R, tasa_libre, peso_max, w_hoy)
+    bt["excluidos"] = excluidos_bt
     est = M.estabilidad(R.tail(504), tasa_libre, peso_max)
     est["tickers"] = tickers
     return {"tickers": tickers, "backtest": bt, "estabilidad": est, "descripciones": M.DESCRIPCION}
