@@ -102,6 +102,23 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
 #sTabla td,#sEstres td{white-space:nowrap}
+details.que{margin:10px 0 2px;border:1px solid var(--borde,#2a2f4a);border-radius:12px;background:rgba(99,102,241,.06)}
+details.que summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:.9rem;color:var(--txt);list-style:none}
+details.que summary::-webkit-details-marker{display:none}
+details.que[open] summary{border-bottom:1px solid var(--borde,#2a2f4a)}
+details.que div{padding:12px 14px;font-size:.88rem;line-height:1.65;color:var(--mut,#a3a8c3)}
+details.que b{color:var(--txt)}
+.ver-sello{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 14px}
+.ver-sello>div{border-radius:14px;padding:14px 16px;border:1px solid var(--borde,#2a2f4a)}
+.ver-sello .k{font-size:.8rem;color:var(--mut,#a3a8c3);text-transform:uppercase;letter-spacing:.04em}
+.ver-sello .v{font-size:1.35rem;font-weight:800;margin-top:4px}
+.ver-si{background:rgba(34,197,94,.10)}.ver-si .v{color:#22c55e}
+.ver-algo{background:rgba(132,204,22,.10)}.ver-algo .v{color:#a3e635}
+.ver-dudosa{background:rgba(245,158,11,.10)}.ver-dudosa .v{color:#f59e0b}
+.ver-no{background:rgba(239,68,68,.10)}.ver-no .v{color:#ef4444}
+.ver-frase{font-size:1.02rem;line-height:1.7;margin:0 0 12px}
+.ver-chk{list-style:none;padding:0;margin:8px 0 0}.ver-chk li{padding:7px 0;border-top:1px solid var(--borde,#2a2f4a);font-size:.9rem}
+@media(max-width:700px){.ver-sello{grid-template-columns:1fr}}
 @media(max-width:900px){#simRes .fila{grid-template-columns:1fr 1fr!important}}
 .kpi{background:var(--card);border:1px solid var(--borde);border-radius:14px;padding:12px 14px}
 .kpi .k{font-size:11.5px;color:var(--mut)}
@@ -556,42 +573,84 @@ textarea:focus{border-color:var(--ind)}
           <button class="btn" style="margin:0;width:auto;padding:12px 18px" id="sBtn" onclick="pfSimular()">Simular</button>
         </div>
         <div class="nota" id="sModDesc" style="margin-top:8px"></div>
-        <div id="sCargando" class="sub oculto" style="margin-top:12px"><span class="spin"></span> Simulando 2.000 futuros para cada cartera…</div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>
+Esta pestaña responde <b>"¿qué puede pasar con mi plata?"</b> sin adivinar un solo número: el programa inventa miles de futuros posibles (eso es un <b>Monte Carlo</b>) respetando cómo se movieron de verdad tus activos, y mira qué pasa con tu cartera en cada uno.<br><br>
+• <b>Monto</b>: con cuántos dólares arrancás (por defecto, lo que vale tu cartera hoy).<br>
+• <b>Aporte mensual</b>: si vas a ir sumando plata todos los meses.<br>
+• <b>Meta</b>: si querés llegar a un número, te dice qué probabilidad hay.<br>
+• <b>Retorno esperado</b>: "lo que sabe el programa" usa lo que cree que va a rendir cada activo (según si está caro o barato, los agentes y tus opiniones); "repetir la historia" supone que va a rendir lo mismo que rindió.<br>
+• <b>Modelo</b>: cómo se inventan los futuros. "Historia real por bloques" pega pedazos de la historia de verdad; "colas pesadas" permite crisis más fuertes; "normal" es el de los libros. En el veredicto de abajo se usan los tres juntos.<br><br>
+Todas las carteras se prueban contra <b>los mismos</b> futuros, como si corrieran la misma carrera. Las cifras son en dólares.</div></details>
+        <div id="sCargando" class="sub oculto" style="margin-top:12px"><span class="spin"></span> Simulando miles de futuros para cada cartera… (en el servidor gratis puede tardar hasta un minuto la primera vez)</div>
         <div class="err" id="sErr"></div>
       </div>
       <div id="sOut" class="oculto">
+        <div class="card" style="margin-bottom:14px">
+          <div class="ctit"><h4>🔮 Veredicto a 5 años: ¿cuánto se espera ganar?</h4><span class="sub" id="sVerInfo"></span></div>
+          <div class="subtabs" id="sVerDest"></div>
+          <div id="sVer"></div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Para esta respuesta el programa no usa un solo modelo sino <b>todos los de los papers juntos</b>: arma futuros con la historia real por bloques (Politis y Romano), con el modelo normal clásico y con un modelo de <b>colas pesadas</b> que permite crisis más fuertes (Glasserman y coautores). Cada uno se corre dos veces: con el retorno que <b>espera el programa</b> para cada activo y <b>repitiendo la historia</b> tal cual. Son 6 "mundos" con 1.000 futuros cada uno: 6.000 futuros en total. El número principal sale de los 3 modelos con lo que espera el programa; "repetir la historia" se muestra aparte, porque si los últimos años fueron excepcionales (como pasó con bitcoin o Nvidia) suponer que se repiten es demasiado optimista.<br><br>
+<b>Lo más probable</b> es la mediana: la mitad de los futuros termina mejor y la mitad peor. <b>En 8 de cada 10 futuros</b> deja afuera al 10 % más optimista y al 10 % más pesimista.<br>
+<b>Rentable</b> quiere decir que el retorno típico le gana con margen a una inversión sin riesgo (la tasa que pusiste en Análisis, por ejemplo un bono del Tesoro de EE.UU.) y que gana plata en la gran mayoría de los futuros.<br>
+<b>Robusta</b> quiere decir que el resultado bueno <b>no depende de tener suerte ni de un modelo en particular</b>: que gane en todos los mundos, que aguante las crisis reales, que el peor escenario creíble sea tolerable, que las medidas de riesgo hayan acertado en el pasado y que haya funcionado en el backtest.<br><br>
+Es una estimación con supuestos, no una promesa: nadie sabe lo que va a pasar. Sirve para comparar carteras entre sí y para saber qué tan mal te puede ir.</div></details>
+        </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>📋 Cada cartera, en plata</h4><span class="sub" id="sInfo"></span></div>
           <div class="subtabs" id="sHor"><button data-h="1" class="on">A 1 año</button><button data-h="3">A 3 años</button><button data-h="5">A 5 años</button></div>
           <div class="scroll"><table class="tbl" id="sTabla"></table></div>
           <div class="nota" id="sNotaTabla"></div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Cada fila es una forma distinta de armar tu cartera. Las columnas responden preguntas concretas:<br>
+• <b>Pusiste</b>: tu plata inicial más los aportes hasta ese año.<br>
+• <b>Lo típico</b>: con cuánto terminás en un futuro "normal", ni bueno ni malo.<br>
+• <b>Rango 90 %</b>: entre qué valores terminás en 9 de cada 10 futuros.<br>
+• <b>Prob. de perder</b>: en cuántos de cada 100 futuros terminás con menos de lo que pusiste.<br>
+• <b>VaR 95 %</b>: "en 1 de cada 20 futuros perdés al menos esto".<br>
+• <b>Peor 5 % (CVaR)</b>: si te toca uno de esos futuros feos, cuánto perdés en promedio. Es más honesto que el VaR porque mira qué tan feo es lo feo.<br>
+• <b>Caída típica / mala</b>: cuánto llega a bajar en el camino desde su mejor momento, aunque después se recupere. Importa porque es lo que te tienta a vender en el peor momento.<br>
+• <b>CDaR</b>: el promedio de las peores caídas.<br>
+• <b>Sortino</b>: cuánto gana por cada unidad de "sustos" (solo cuenta las bajas). Más alto es mejor.<br>
+• <b>Le gana a tu cartera</b>: en qué % de los mismos futuros termina con más plata que la tuya.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>📈 Abanico de futuros</h4><span class="sub">valor de la cartera mes a mes</span></div>
           <div class="subtabs" id="sAbaDest"></div>
           <div style="height:320px"><canvas id="chAbanico"></canvas></div>
           <div class="nota">La línea del medio es el futuro típico (mediana). La banda oscura deja afuera al 25 % de mejores y peores casos; la clara, al 5 %. La línea punteada es lo que pusiste (con aportes).</div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Imaginá 2.000 versiones del futuro dibujadas una encima de otra. La <b>línea del medio</b> es el camino típico. La <b>banda oscura</b> es donde cae la mitad de los futuros; la <b>clara</b>, donde caen 9 de cada 10. Si la banda clara baja de la línea punteada, hay futuros en los que perdés plata. Que el abanico se abra con los años es normal: cuanto más lejos, más incierto.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>🌪️ Pruebas de estrés</h4><span class="sub">crisis reales e hipotéticas, aplicadas a la cartera de hoy</span></div>
           <div class="scroll"><table class="tbl" id="sEstres"></table></div>
           <div class="nota" id="sEstresNota"></div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Toma crisis que <b>ya pasaron</b> y se pregunta: <b>"si mañana pasara algo así, ¿cuánto perdería mi cartera de hoy?"</b>. No dice que se vayan a repetir igual, pero las crisis se parecen entre sí (suben las tasas, cae la tecnología, se desploma el cripto), así que sirven para medir qué tan frágil es tu cartera frente a cada tipo de golpe.<br>
+El número grande es cómo terminó el período; "fondo" es lo peor que llegó a estar en el medio. Las filas <b>hipotéticas</b> no pasaron nunca: son golpes inventados (por ejemplo "bitcoin −50 %") que se trasladan a cada activo según cuánto se mueve con el S&P 500 y con bitcoin.<br>
+La pregunta clave: <b>¿aguantarías ver ese número sin vender?</b> Si no, conviene una cartera que en estas filas pierda menos.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>🎯 Peor escenario creíble y riesgo de cola</h4><span class="sub">a 1 mes · Breuer et al. (2009) · Glasserman et al. (2000, 2002)</span></div>
           <div class="subtabs" id="sColaDest"></div>
           <div id="sCola"></div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Acá se busca el <b>peor mes razonable</b>, no un desastre imposible.<br>
+• <b>VaR 99 % a 1 mes</b>: en 1 de cada 100 meses perdés al menos esto. Se calcula con colas pesadas porque en la realidad las caídas fuertes pasan más seguido de lo que dice el modelo normal (se muestran los dos para comparar).<br>
+• <b>Peor escenario creíble</b> (Breuer y coautores): de todas las combinaciones de movimientos de tus activos que son <b>creíbles</b> (que no exigen algo absurdo, como que el oro y el bitcoin hagan cosas que nunca hicieron juntos), busca la que más te hace perder y te dice qué tendría que pasar.<br>
+• <b>Para perder 20 % en un mes</b> (estrés inverso): la pregunta al revés. ¿Qué es lo más probable que tenga que pasar para que pierdas 20 %? Si hacen falta muchos "desvíos" (más de 3), es un escenario muy lejano.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>⏪ Backtest: si lo hubieras hecho antes</h4><span class="sub" id="sBtInfo"></span></div>
           <div style="height:320px"><canvas id="chSimBt"></canvas></div>
           <div class="scroll" style="margin-top:10px"><table class="tbl" id="sBt"></table></div>
           <div class="nota" id="sBtNota"></div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>El backtest hace de cuenta que hace unos años empezaste a seguir cada estrategia: cada 4 semanas se reacomoda usando <b>solo lo que se sabía en ese momento</b> y paga comisiones de broker. Las líneas muestran cómo habrían crecido US$ 100.<br>
+<b>Sharpe</b>: cuánto ganó por cada unidad de riesgo (más alto es mejor; arriba de 1 es muy bueno). <b>Peor caída</b>: lo máximo que llegó a perder desde un pico.<br>
+Que algo haya funcionado en el pasado no garantiza que funcione en el futuro, pero si una estrategia <b>no</b> funcionó ni siquiera en el pasado, es una mala señal.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>✅ ¿Se puede confiar en el VaR?</h4><span class="sub">validación con lo que pasó de verdad · Kupiec y Christoffersen</span></div>
           <div class="scroll"><table class="tbl" id="sVal"></table></div>
           <div class="nota">Cada semana de la historia se calcula el VaR con los 2 años anteriores (sin mirar el futuro) y se cuenta cuántas veces la pérdida real lo superó. Si el modelo está bien, las excepciones se parecen a las esperadas (test de Kupiec) y no vienen todas juntas (test de Christoffersen). "Aprobado" = los dos tests con p-valor mayor a 0,05.</div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Es un control de calidad de las medidas de riesgo. Si el programa dice "en 1 de cada 20 semanas vas a perder más de X", eso se puede chequear contra lo que pasó de verdad.<br>
+Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si hubo 9 o 10, el modelo acierta ✅. Si hubo 25, el modelo <b>subestima el riesgo</b> ⚠️ y no conviene creerle. Además, esas semanas malas no deberían venir todas pegadas: si vienen en racha, el modelo no reacciona a tiempo cuando el mercado se pone nervioso.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>📚 Cómo se calcula</h4></div>
@@ -1084,7 +1143,17 @@ function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("on
 async function api(ruta, opt={}){
   const o = {...opt, headers:{...(opt.body && !(opt.body instanceof FormData) ? {"content-type":"application/json"} : {}), ...(opt.headers||{})}};
   if(o.body && typeof o.body === "object" && !(o.body instanceof FormData)) o.body = JSON.stringify(o.body);
-  const r = await fetch("api/" + ruta, o); let j = {}; try { j = await r.json(); } catch(e){}
+  // Render gratis a veces devuelve 502/503/504 mientras el servidor se reinicia o despierta: reintenta solo
+  const reintentable = ruta !== "analizar" && !ruta.startsWith("login");
+  let r = null;
+  for(let i = 0; i < (reintentable ? 4 : 1); i++){
+    try { r = await fetch("api/" + ruta, o); } catch(e){ r = null; }
+    if(r && ![502,503,504].includes(r.status)) break;
+    if(i < 3 && reintentable) await new Promise(ok => setTimeout(ok, 5000 * (i + 1)));
+  }
+  if(!r) throw new Error("No hay conexión con el servidor. Probá de nuevo en un minuto.");
+  let j = {}; try { j = await r.json(); } catch(e){}
+  if([502,503,504].includes(r.status)) throw Object.assign(new Error("El servidor se estaba reiniciando (error " + r.status + "). Esperá un minuto y recargá la página."), {status: r.status});
   if(r.status === 401 && ruta !== "login/verificar"){ USR = {email:null}; pintarUsuario(); }
   if(!r.ok) throw Object.assign(new Error(j.detail || "Error " + r.status), {status: r.status});
   return j;
@@ -1653,6 +1722,7 @@ async function pfSimular(){
   $("#sCargando").classList.add("oculto"); $("#sBtn").disabled = false;
 }
 function pintarSim(){
+  pintarVeredicto();
   const S = SIM, M = S.montecarlo, nombres = Object.keys(M.carteras);
   if(!simAba || !M.carteras[simAba]) simAba = nombres.includes("Mismo riesgo, más retorno") ? "Mismo riesgo, más retorno" : nombres[0];
   if(!simCola || !M.carteras[simCola]) simCola = "Tu cartera actual";
@@ -1747,6 +1817,40 @@ function pintarVal(){
   });
   const v0 = Object.values(K.carteras)[0].validacion, sem = v0 && v0.normal ? v0.normal["0.95"].semanas : null;
   $("#sVal").innerHTML = t + (sem ? `<tr><td colspan="4" class="sub">${sem} semanas evaluadas. Entre paréntesis, p-valores de Kupiec y Christoffersen.</td></tr>` : "");
+}
+
+let simVer = null;
+function pintarVeredicto(){
+  const V = SIM.veredicto;
+  if(!V || V.error){ $("#sVer").innerHTML = `<div class="sub">${V ? esc(V.error) : ""}</div>`; $("#sVerDest").innerHTML = ""; return; }
+  const nombres = Object.keys(V.carteras);
+  if(!simVer || !V.carteras[simVer]) simVer = "Tu cartera actual";
+  $("#sVerInfo").textContent = `${nf(V.n_total,0)} futuros · 3 modelos × 2 supuestos`;
+  $("#sVerDest").innerHTML = nombres.map(n => `<button data-n="${n}" class="${n === simVer ? "on" : ""}">${n}</button>`).join("");
+  document.querySelectorAll("#sVerDest button").forEach(b => b.onclick = () => { simVer = b.dataset.n; pintarVeredicto(); });
+  const c = V.carteras[simVer], ap = SIM.aporte_mensual ? ` (US$ ${nf(V.monto,0)} de entrada más US$ ${nf(SIM.aporte_mensual,0)} por mes)` : "";
+  const gan = c.ganancia_mediana;
+  let h = `<div class="ver-sello">
+    <div class="ver-${c.rentable}"><div class="k">¿Es rentable?</div><div class="v">${c.rentable_txt}</div></div>
+    <div class="ver-${c.robusta}"><div class="k">¿Es robusta?</div><div class="v">${c.robusta_txt}</div><div class="sub">${c.chequeos_ok} de ${c.chequeos.length} chequeos aprobados</div></div></div>
+  <p class="ver-frase">Si ponés <b>${usd(V.invertido)}</b>${ap} en <b>${simVer === "Tu cartera actual" ? "tu cartera tal como está hoy" : "la cartera “" + simVer + "”"}</b>, dentro de ${V.años} años lo más probable es que tengas <b>${usd(c.esperado_mediana)}</b>: ${gan >= 0 ? "una ganancia de <b class='pos'>" + usd(gan) + "</b>" : "una pérdida de <b class='neg'>" + usd(-gan) + "</b>"}, más o menos <b>${pc(c.cagr_mediana,1)} por año</b>.
+  En 8 de cada 10 futuros terminás entre <b>${usd(c.p10)}</b> y <b>${usd(c.p90)}</b>.</p>
+  <p class="sub" style="margin:-4px 0 12px">Esto usa lo que el programa espera de cada activo (si está caro o barato, los agentes y tus opiniones), con los 3 modelos de simulación. <b>Si en cambio los próximos 5 años rindieran igual que los últimos</b>, lo más probable sería ${usd(c.historia.mediana)} (${pc(c.historia.cagr,1)} por año)${Math.abs(c.historia.cagr - c.cagr_mediana) > 8 ? ": el pasado fue mucho " + (c.historia.cagr > c.cagr_mediana ? "mejor" : "peor") + " de lo que el programa espera para adelante" : ""}.</p>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr);margin:0 0 6px">
+    <div class="kpi"><div class="k">Probabilidad de ganar plata</div><div class="v pos">${nf(c.prob_ganar,0)}%</div><div class="s">de ganarle a la tasa sin riesgo (${nf(V.tasa,1)}%): ${nf(c.prob_ganarle_tasa,0)}%</div></div>
+    <div class="kpi"><div class="k">Probabilidad de perder plata</div><div class="v ${c.prob_perder > 25 ? "neg" : ""}">${nf(c.prob_perder,0)}%</div><div class="s">de perder más del 20 %: ${nf(c.prob_perder_20,0)}%</div></div>
+    <div class="kpi"><div class="k">Si te toca perder, perdés en promedio</div><div class="v neg">${c.perdida_si_pierde ? "−" + usd(c.perdida_si_pierde) : "–"}</div><div class="s">en los futuros que terminan abajo</div></div>
+    <div class="kpi"><div class="k">En el peor 5 % de los futuros</div><div class="v neg">${c.cvar95 > 0 ? "−" + usd(c.cvar95) : "+" + usd(-c.cvar95)}</div><div class="s">resultado promedio (CVaR)</div></div></div>
+  <div class="sub" style="color:var(--txt);margin-top:12px"><b>Por qué dice que ${c.robusta === "si" ? "es" : c.robusta === "no" ? "no es" : "es más o menos"} robusta:</b></div>
+  <ul class="ver-chk">${c.chequeos.map(x => `<li>${x.ok ? "✅" : "⚠️"} <b>${x.nombre}.</b> <span class="sub">${x.detalle}</span></li>`).join("")}</ul>
+  <div class="sub" style="color:var(--txt);margin:14px 0 6px"><b>Lo que da cada modelo por separado</b> (si todos dicen lo mismo, el resultado es más confiable):</div>
+  <div class="scroll"><table class="tbl"><tr><th>Modelo</th><th>Retorno esperado de cada activo</th><th>Lo más probable a ${V.años} años</th><th>Por año</th><th>Prob. de ganar</th></tr>
+  ${c.mundos.map(m => `<tr><td>${m.modelo}</td><td>${m.supuesto}</td><td>${usd(m.mediana)}</td><td class="${cls(m.cagr)}">${pc(m.cagr,1)}</td><td>${nf(m.prob_ganar,0)}%</td></tr>`).join("")}</table></div>
+  <div class="sub" style="color:var(--txt);margin:14px 0 6px"><b>Todas las carteras, lado a lado:</b></div>
+  <div class="scroll"><table class="tbl"><tr><th>Cartera</th><th>Lo más probable</th><th>Por año</th><th>Prob. de ganar</th><th>¿Rentable?</th><th>¿Robusta?</th><th></th></tr>
+  ${nombres.map(n => { const x = V.carteras[n]; const ic = v => ({si:"✅", algo:"🟢", dudosa:"🟡", no:"❌"})[v];
+    return `<tr><td><b style="color:${SIM_COL[n]||C.txt}">●</b> ${n}</td><td>${usd(x.esperado_mediana)}</td><td class="${cls(x.cagr_mediana)}">${pc(x.cagr_mediana,1)}</td><td>${nf(x.prob_ganar,0)}%</td><td>${ic(x.rentable)} ${({si:"Sí", algo:"Sí, justo", dudosa:"Gana poco", no:"No"})[x.rentable]}</td><td>${ic(x.robusta)} ${x.chequeos_ok}/${x.chequeos.length}</td><td>${simDestinoBtn(n)}</td></tr>`; }).join("")}</table></div>`;
+  $("#sVer").innerHTML = h;
 }
 </script>
 </body>
