@@ -1,0 +1,26 @@
+# Todos los días a las 10:00 (hora argentina) despierta la página y manda el informe
+# semanal a los usuarios a los que les toca ese día. Es gratis (GitHub Actions).
+name: Informe semanal
+on:
+  schedule:
+    - cron: "0 13 * * *"     # 13:00 UTC = 10:00 Argentina
+  workflow_dispatch: {}       # también se puede correr a mano desde la pestaña Actions
+jobs:
+  informe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Despertar el servidor y mandar los informes
+        env:
+          URL: ${{ vars.PAGINA_URL || 'https://tradingagents-ar.onrender.com' }}
+          TOKEN: ${{ secrets.TAREA_TOKEN }}
+        run: |
+          for i in $(seq 1 30); do curl -fsS -m 30 "$URL/salud" && break; echo "despertando..."; sleep 10; done
+          curl -fsS -m 60 -X POST "$URL/api/tareas/semanal?token=$TOKEN"; echo
+          sleep 20
+          for i in $(seq 1 280); do
+            E=$(curl -fsS -m 60 "$URL/api/tareas/semanal" || echo '{}')
+            echo "$E" | head -c 400; echo
+            echo "$E" | grep -q '"corriendo":false' && break
+            sleep 60
+          done
