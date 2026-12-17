@@ -37,6 +37,7 @@ from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
 from tradingagents_ar import db, seguimiento
 from tradingagents_ar import portafolio as cartera
+from tradingagents_ar import expectativas as expect
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.getenv("DATA_DIR", "/tmp/reportes")
@@ -585,6 +586,7 @@ class PedidoPlan(BaseModel):
     banda: Optional[float] = 5.0
     usar_efectivo: Optional[bool] = False
     objetivo: Optional[str] = "recomendada"
+    conservar: Optional[float] = 25.0
 
 
 @app.post("/api/portafolio/plan")
@@ -600,8 +602,20 @@ def portafolio_plan(p: PedidoPlan, request: Request):
     o = cartera.optimizar(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100)
     if o.get("error"):
         raise HTTPException(400, o["error"])
+    objetivo = p.objetivo or "recomendada"
+    info_exp = None
+    if objetivo in ("Mismo riesgo, más retorno", "Máximo Sharpe", "Mínima varianza"):
+        # destinos con expectativas hacia adelante (Black-Litterman) y mínimos por activo
+        ex = _expectativas(e, pf, v, (p.tasa_libre or 0) / 100)
+        if not ex.get("error"):
+            C = expect.carteras(ex, (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100, _minimos(pf),
+                                conservar=max(0.0, min(1.0, (p.conservar or 0) / 100)))
+            o = {**o, "tickers": ex["tickers"], "mu": ex["mu"], "cov": ex["cov"],
+                 "carteras": list(C["carteras"].values()) + [c for c in o["carteras"] if c.get("metodo")]}
+            info_exp = {"minimos": C["minimos"], "conservar": p.conservar}
     pl = cartera.plan(v, o, rob, banda=max(0.5, min(20.0, p.banda or 5)) / 100, usar_efectivo=bool(p.usar_efectivo),
-                      objetivo=p.objetivo or "recomendada")
+                      objetivo=objetivo, con_expectativas=info_exp is not None)
+    pl["expectativas"] = info_exp
     return JSONResponse(json.loads(json.dumps(pl, default=float)))
 
 
@@ -676,6 +690,72 @@ def portafolio_costos(p: PedidoCostos, request: Request):
                 x.pop("costo", None)
     db.guardar_portafolio(e, pf["posiciones"], pf["efectivo"], pf.get("fuente") or "manual")
     return portafolio_ver_(e)
+
+
+def _minimos(pf: dict) -> dict:
+    return {x["ticker"]: float(x["minimo"]) / 100 for x in pf["posiciones"] if x.get("minimo")}
+
+
+def _expectativas(email: str, pf: dict, v: dict, tasa: float) -> dict:
+    vistas = {x["ticker"]: x["vista"] for x in pf["posiciones"] if x.get("vista")}
+    agentes = {}
+    for x in pf["posiciones"]:
+        u = db.ultimo_analisis(email, x["ticker"])
+        if u and u.get("creado") and str(u["creado"])[:10] >= (dt.date.fromisoformat(_hoy()) - dt.timedelta(days=30)).isoformat():
+            agentes[x["ticker"]] = {"decision": u["decision"], "confianza": u.get("confianza"), "fecha": str(u["fecha"])[:10], "id": u["id"]}
+    return expect.calcular(v, _hoy(), tasa, vistas, agentes)
+
+
+@app.post("/api/portafolio/expectativas")
+def portafolio_expectativas(p: PedidoOptim, request: Request):
+    """Qué sabe el programa de cada activo: qué replica, si está caro o barato, agentes, tu vista."""
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    ex = _expectativas(e, pf, v, (p.tasa_libre or 0) / 100)
+    guardado = {x["ticker"]: {"vista": x.get("vista"), "minimo": x.get("minimo")} for x in pf["posiciones"]}
+    ex.pop("cov", None)
+    return JSONResponse(json.loads(json.dumps({**ex, "guardado": guardado}, default=float)))
+
+
+class PedidoVistas(BaseModel):
+    vistas: dict = {}
+    minimos: dict = {}
+
+
+@app.post("/api/portafolio/vistas")
+def portafolio_vistas(p: PedidoVistas, request: Request):
+    """Guarda tu expectativa de retorno y el peso mínimo de cada activo."""
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    for x in pf["posiciones"]:
+        t = x["ticker"]
+        if t in p.vistas:
+            vv = p.vistas[t] or {}
+            try:
+                r = float(vv.get("retorno")) if vv.get("retorno") not in (None, "") else None
+            except (TypeError, ValueError):
+                r = None
+            if r is None:
+                x.pop("vista", None)
+            else:
+                x["vista"] = {"retorno": max(-90.0, min(300.0, r)),
+                              "confianza": vv.get("confianza") if vv.get("confianza") in ("baja", "media", "alta") else "media"}
+        if t in p.minimos:
+            try:
+                m = float(p.minimos[t] or 0)
+            except (TypeError, ValueError):
+                m = 0
+            if m > 0:
+                x["minimo"] = max(0.0, min(90.0, m))
+            else:
+                x.pop("minimo", None)
+    db.guardar_portafolio(e, pf["posiciones"], pf["efectivo"], pf.get("fuente") or "manual")
+    return {"ok": True}
 
 
 # ================================================================== MERCADO EN VIVO (franja de la portada)
