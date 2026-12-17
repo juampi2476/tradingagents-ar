@@ -501,6 +501,20 @@ textarea:focus{border-color:var(--ind)}
         </div>
         <div class="err" id="plErr"></div>
       </div>
+      <div class="card oculto" id="ver" style="margin-bottom:14px">
+        <div class="ctit"><h4>✅ Verificación con una librería independiente</h4><span class="sub" id="verInfo"></span></div>
+        <div id="verCargando" class="sub"><span class="spin"></span> Recalculando tus carteras con PyPortfolioOpt…</div>
+        <div id="verRes" class="oculto">
+          <div class="avance" id="verResumen" style="margin-top:0"></div>
+          <div class="scroll" style="margin-top:12px"><table class="tbl" id="verTabla"></table></div>
+          <div class="nota" style="line-height:1.6">PyPortfolioOpt es una librería abierta y muy usada para optimizar carteras, con sus propios tests. Resuelve Markowitz con otro motor matemático (cvxpy) distinto al nuestro (scipy). Se le pasan exactamente los mismos datos y el mismo tope por activo. Si los dos llegan a la misma cartera, el cálculo está bien. La limpieza de covarianza, NCO e IPO no existen en la librería: para esos se verifica la parte de optimización.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button class="btn2" onclick="bajarExcel()" id="xlsBtn">📥 Bajar todos los datos en Excel</button>
+          </div>
+          <div class="nota">El Excel trae los retornos diarios, las medias, la matriz de covarianza, los pesos de cada método, el backtest y esta verificación, para que puedas rehacer las cuentas vos (por ejemplo con COVARIANCE.S × 252).</div>
+        </div>
+        <div class="err" id="verErr"></div>
+      </div>
       <div class="g2 oculto" id="oExtra">
         <div class="card scroll"><div class="ctit"><h4 id="oRebTit">⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
         <div class="card scroll"><div class="ctit"><h4>🔗 Correlación entre tus activos</h4></div><table class="tbl heat" id="oCorr"></table><div class="nota">Cerca de 1: se mueven juntos (poca diversificación). Cerca de 0 o negativo: se compensan.</div></div>
@@ -1205,7 +1219,7 @@ async function pfRobustez(){
     ROB = await api("portafolio/robustez", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
     $("#bCargando").classList.add("oculto");
     if(ROB.error || ROB.backtest?.error){ $("#bErr").textContent = ROB.error || ROB.backtest.error; return; }
-    pintarRobustez(); pfPlan();
+    pintarRobustez(); pfPlan(); pfVerificar();
   } catch(e){ $("#bCargando").classList.add("oculto"); $("#bErr").textContent = e.message; }
 }
 function pintarRobustez(){
@@ -1275,6 +1289,39 @@ function copiarPlan(){
   const R = PLAN.resumen, l = PLAN.pasos.filter(f => f.accion !== "mantener").map((f,i) => `${i+1}. ${f.accion.toUpperCase()} ${f.unidades} ${f.ticker} (~$ ${nf(f.monto_ars,0)})`);
   const txt = `Plan TradingAgents-AR · objetivo: ${PLAN.objetivo.nombre}\n` + (l.length ? l.join("\n") : "Sin operaciones: estás dentro de la banda.") + (R.tramos > 1 ? `\nHacerlo en ${R.tramos} tramos semanales.` : "");
   navigator.clipboard?.writeText(txt); $("#plCopiar").textContent = "✓ Copiado"; setTimeout(() => $("#plCopiar").textContent = "📋 Copiar órdenes", 2000);
+}
+
+// ================================================================ VERIFICACIÓN
+async function pfVerificar(){
+  $("#ver").classList.remove("oculto"); $("#verRes").classList.add("oculto"); $("#verCargando").classList.remove("oculto"); $("#verErr").textContent = "";
+  try {
+    const V = await api("portafolio/verificacion", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
+    $("#verCargando").classList.add("oculto");
+    if(V.error){ $("#verErr").textContent = V.error; return; }
+    $("#verRes").classList.remove("oculto");
+    $("#verInfo").textContent = `${V.libreria} · ${V.ruedas} ruedas · ${V.desde.split("-").reverse().join("/")} a ${V.hasta.split("-").reverse().join("/")}`;
+    const malos = V.filas.filter(f => !f.ok).length + (V.insumos.ok ? 0 : 1);
+    $("#verResumen").innerHTML = V.todo_ok
+      ? `✅ <b>Todo coincide.</b> Las medias, la covarianza y las ${V.filas.length} carteras dan lo mismo con PyPortfolioOpt (tolerancia ${nf(V.tolerancias.peso_pp,0)} punto de peso).`
+      : `⚠️ <b>${malos} cálculo${malos > 1 ? "s" : ""} no coincide${malos > 1 ? "n" : ""}</b> con la librería. Revisá el detalle abajo antes de usar esas carteras.`;
+    $("#verTabla").innerHTML = `<tr><th>Cálculo</th><th>Resultado</th><th>Diferencia máx.</th><th>Objetivo</th><th></th></tr>` +
+      `<tr><td class="t">Medias y covarianzas</td><td>${V.insumos.ok ? "✅ igual" : "⚠️ distinto"}</td><td>${nf(Math.max(V.insumos.dif_media_max, V.insumos.dif_cov_max), 6)} pp</td><td class="sub" style="font-family:inherit">mismos insumos que la librería</td><td></td></tr>` +
+      V.filas.map((f,i) => `<tr><td class="t">${esc(f.nombre)}<div class="sub" style="font-weight:400;font-size:11px">${esc(f.detalle)}</div></td>
+        <td>${f.ok ? "✅ coincide" : "⚠️ distinto"}</td><td>${nf(f.dif_max_pp,2)} pp</td><td class="sub" style="font-family:inherit">${esc(f.objetivo || "pesos")}</td>
+        <td><button class="mini" onclick="document.getElementById('vd${i}').classList.toggle('oculto')">ver pesos</button></td></tr>
+        <tr id="vd${i}" class="oculto"><td colspan="5"><table class="tbl" style="font-size:12px"><tr><th>Activo</th><th>Nuestro</th><th>PyPortfolioOpt</th><th>Diferencia</th></tr>${f.pesos.map(p =>
+          `<tr><td class="t">${esc(p.ticker)}</td><td>${nf(p.nuestro,2)}%</td><td>${nf(p.libreria,2)}%</td><td>${nf(p.nuestro - p.libreria,2)} pp</td></tr>`).join("")}</table></td></tr>`).join("");
+  } catch(e){ $("#verCargando").classList.add("oculto"); $("#verErr").textContent = e.message; }
+}
+async function bajarExcel(){
+  const b = $("#xlsBtn"); b.disabled = true; b.innerHTML = '<span class="spin"></span>Armando el Excel…';
+  try {
+    const r = await fetch(`api/portafolio/excel?tasa_libre=${+$("#oTasa").value}&peso_max=${+$("#oMax").value}`);
+    if(!r.ok){ let m = "No se pudo armar el Excel"; try { m = (await r.json()).detail || m; } catch(e){} throw new Error(m); }
+    const u = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+    a.href = u; a.download = `portafolio_${new Date().toISOString().slice(0,10)}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+  } catch(e){ toast(e.message); }
+  finally { b.disabled = false; b.textContent = "📥 Bajar todos los datos en Excel"; }
 }
 </script>
 </body>
