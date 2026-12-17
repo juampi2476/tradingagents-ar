@@ -140,3 +140,116 @@ def excel(R: pd.DataFrame, opt: dict, rob: dict | None, ver: dict | None) -> byt
                                   "PyPortfolioOpt %": p["libreria"], "Diferencia pp": round(p["nuestro"] - p["libreria"], 2)})
             pd.DataFrame(filas).to_excel(xw, "Verificación", index=False)
     return buf.getvalue()
+
+
+# ------------------------------------------------------------------ verificación de los destinos de "Qué hacer"
+
+def verificar_destino(exp: dict, carteras: dict, minimos: dict, tasa: float, peso_max: float) -> dict:
+    """Rehace con PyPortfolioOpt: 1) el punto de partida (equilibrio inverso), 2) los retornos de
+    Black-Litterman y 3) las carteras Máximo Sharpe / Mismo riesgo, más retorno / Mínima varianza,
+    con los mismos pesos mínimos y máximo por activo."""
+    try:
+        import pypfopt
+        from pypfopt import EfficientFrontier
+        from pypfopt.black_litterman import BlackLittermanModel, market_implied_prior_returns
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"No está instalada PyPortfolioOpt en el servidor ({e})."}
+    t = exp["tickers"]
+    B = exp["bl"]
+    cov = pd.DataFrame(exp["cov"], t, t)
+    mu = np.array(exp["mu"])
+    filas, insumos = [], []
+
+    # 1) punto de partida
+    prior_lib = market_implied_prior_returns(pd.Series(np.array(B["w"]) * 1e6, t), B["delta"], cov, risk_free_rate=tasa).values
+    prior_nos = np.array(B["pi"]) + tasa
+    d1 = float(np.abs(prior_lib - prior_nos).max() * 100)
+    insumos.append({"nombre": "Punto de partida (equilibrio inverso)", "ok": d1 < 0.01, "dif": round(d1, 6),
+                    "detalle": "Retornos que harían razonable tu cartera actual",
+                    "valores": [{"ticker": x, "nuestro": round(a * 100, 3), "libreria": round(b * 100, 3)} for x, a, b in zip(t, prior_nos, prior_lib)]})
+    # 2) Black-Litterman
+    if B["P"]:
+        bl = BlackLittermanModel(cov, pi=pd.Series(B["pi"], t), P=np.array(B["P"]), Q=np.array(B["Q"]),
+                                 omega=np.diag(B["omega"]), tau=B["tau"])
+        post_lib = bl.bl_returns().values + tasa
+    else:
+        post_lib = prior_lib
+    d2 = float(np.abs(post_lib - mu).max() * 100)
+    insumos.append({"nombre": "Retornos esperados (Black-Litterman)", "ok": d2 < 0.01, "dif": round(d2, 6),
+                    "detalle": f"Punto de partida + {len(B['Q'])} vistas (valuación, agentes y las tuyas)",
+                    "valores": [{"ticker": x, "nuestro": round(a * 100, 3), "libreria": round(b * 100, 3)} for x, a, b in zip(t, mu, post_lib)]})
+
+    # 3) carteras con los mismos límites
+    lo = np.array([minimos.get(x, 0) for x in t])
+    hi = np.maximum(np.full(len(t), max(peso_max, 1 / len(t) + 1e-6)), lo)
+    lim = list(zip(lo, hi))
+    covm = cov.values
+
+    def ef():
+        return EfficientFrontier(pd.Series(mu, t), cov, weight_bounds=lim)
+
+    def vec(d):
+        return np.array([d.get(x, 0.0) for x in t])
+
+    w0 = np.array([exp["pesos_actuales"][x] for x in t])
+    v0 = float(np.sqrt(w0 @ covm @ w0))
+    pedidos = [("Máximo Sharpe", "sharpe", lambda e: e.max_sharpe(risk_free_rate=tasa)),
+               ("Mismo riesgo, más retorno", "ret", lambda e: e.efficient_risk(target_volatility=v0 * (1 + 1e-6))),
+               ("Mínima varianza", "vol", lambda e: e.min_volatility())]
+    for nombre, criterio, fn in pedidos:
+        if nombre not in carteras:
+            continue
+        try:
+            e = ef()
+            fn(e)
+            w_lib = vec(e.clean_weights(cutoff=0, rounding=None))
+        except Exception as ex:  # noqa: BLE001
+            filas.append({"nombre": nombre, "ok": None, "error": f"La librería no pudo resolverlo: {ex}"})
+            continue
+        w_nos = vec(carteras[nombre]["pesos"])
+        r_n, r_l = float(w_nos @ mu), float(w_lib @ mu)
+        v_n, v_l = float(np.sqrt(w_nos @ covm @ w_nos)), float(np.sqrt(w_lib @ covm @ w_lib))
+        s_n, s_l = (r_n - tasa) / v_n, (r_l - tasa) / v_l
+        dif = float(np.abs(w_nos - w_lib).max() * 100)
+        ok_obj = {"sharpe": s_n >= s_l - 0.005, "ret": r_n >= r_l - 0.0005 and v_n <= v0 * 1.001 + 1e-9,
+                  "vol": v_n <= v_l + 0.0005}[criterio]
+        filas.append({"nombre": nombre, "ok": bool(dif <= 1.0 or ok_obj), "dif_max_pp": round(dif, 2),
+                      "nuestro": {"ret": round(r_n * 100, 2), "vol": round(v_n * 100, 2), "sharpe": round(s_n, 3)},
+                      "libreria": {"ret": round(r_l * 100, 2), "vol": round(v_l * 100, 2), "sharpe": round(s_l, 3)},
+                      "pesos": [{"ticker": x, "nuestro": round(float(a) * 100, 2), "libreria": round(float(b) * 100, 2),
+                                 "minimo": round(float(m) * 100, 2)} for x, a, b, m in zip(t, w_nos, w_lib, lo)]})
+    return {"libreria": f"PyPortfolioOpt {pypfopt.__version__}", "insumos": insumos, "filas": filas,
+            "todo_ok": all(i["ok"] for i in insumos) and all(f.get("ok") for f in filas),
+            "riesgo_actual": round(v0 * 100, 2)}
+
+
+def simular_ordenes(valuacion: dict, plan: dict, mu: dict, cov: pd.DataFrame, tasa: float) -> dict:
+    """Ejecuta las órdenes sobre tu tenencia (en papel) y recalcula cómo queda la cartera."""
+    cant = {p["ticker"]: p["cantidad"] for p in valuacion["posiciones"]}
+    precio = {p["ticker"]: p["precio"] for p in valuacion["posiciones"]}
+    usado = plan["resumen"].get("efectivo_usado_ars") or 0
+    caja = 0.0
+    for f in plan["pasos"]:
+        if f["accion"] == "vender":
+            cant[f["ticker"]] -= f["unidades"]
+            caja += f["unidades"] * f["precio"]
+        elif f["accion"] == "comprar":
+            cant[f["ticker"]] += f["unidades"]
+            caja -= f["unidades"] * f["precio"]
+    t = list(cov.columns)
+    valores = {x: cant[x] * (precio[x] or 0) for x in t}
+    # lo que no se reinvirtió queda como efectivo dentro de la misma base que usó el plan
+    sobrante = caja + usado
+    total = sum(valores.values()) + max(0.0, sobrante)
+    w = np.array([valores[x] / total for x in t]) if total else np.zeros(len(t))
+    m = np.array([mu[x] for x in t])
+    S = cov.values
+    r, v = float(w @ m), float(np.sqrt(w @ S @ w))
+    obj = plan["objetivo"]["pesos"]
+    filas = [{"ticker": x, "despues": round(float(a) * 100, 1), "objetivo": round(obj.get(x, 0) * 100, 1),
+              "dif": round((float(a) - obj.get(x, 0)) * 100, 1)} for x, a in zip(t, w)]
+    banda = plan["resumen"]["banda_pp"]
+    return {"filas": filas, "ret": round(r * 100, 2), "vol": round(v * 100, 2),
+            "sharpe": round((r - tasa) / v, 2) if v else None, "sobrante_ars": round(sobrante, 0),
+            "max_dif_pp": round(max(abs(f["dif"]) for f in filas), 1), "banda_pp": banda,
+            "ok": all(abs(f["dif"]) <= banda + 1.5 for f in filas)}
