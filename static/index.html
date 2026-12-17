@@ -475,6 +475,32 @@ textarea:focus{border-color:var(--ind)}
         </div>
         <div class="err" id="bErr"></div>
       </div>
+      <div class="card oculto" id="plan" style="margin-bottom:14px;border-color:rgba(34,211,238,.35)">
+        <div class="ctit"><h4>🧭 Tu plan para llegar a la cartera óptima</h4><span class="sub">según López de Prado et al. (2025) y Butler y Kwon (2022)</span></div>
+        <div class="fila" style="grid-template-columns:auto auto 1fr;gap:14px;align-items:center;margin-bottom:8px">
+          <label class="switch" style="margin:0"><input type="checkbox" id="plEf" onchange="pfPlan()"> Usar mi efectivo</label>
+          <label style="margin:0;display:flex;gap:8px;align-items:center;white-space:nowrap">No operar si el desvío es menor a
+            <select id="plBanda" onchange="pfPlan()" style="width:auto;padding:6px 10px;font-size:13px"><option value="3">3 puntos</option><option value="5" selected>5 puntos</option><option value="10">10 puntos</option></select></label>
+          <span></span>
+        </div>
+        <div id="plCargando" class="sub"><span class="spin"></span> Armando tu plan…</div>
+        <div id="plRes" class="oculto">
+          <div class="avance" id="plObj" style="margin-top:4px"></div>
+          <div class="kpis" id="plKpis" style="margin:14px 0"></div>
+          <div class="g3" style="margin-bottom:0">
+            <div class="scroll"><table class="tbl" id="plPasos"></table></div>
+            <div><div class="sub" style="font-weight:700;color:var(--txt);margin-bottom:8px">Por qué esta cartera</div><div id="plPorque" class="sub" style="line-height:1.6"></div></div>
+          </div>
+          <div class="sub" style="font-weight:700;color:var(--txt);margin:16px 0 8px">Cómo hacerlo y mantenerla</div>
+          <ol id="plReglas" class="sub" style="line-height:1.65;padding-left:20px;margin:0"></ol>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+            <button class="btn2" onclick="seguirPlan()">⭐ Seguir todos los activos del plan</button>
+            <button class="btn2" onclick="copiarPlan()" id="plCopiar">📋 Copiar órdenes</button>
+          </div>
+          <div class="nota">Es una sugerencia calculada con datos históricos, no asesoramiento financiero. Los precios pueden cambiar entre que lo ves y operás.</div>
+        </div>
+        <div class="err" id="plErr"></div>
+      </div>
       <div class="g2 oculto" id="oExtra">
         <div class="card scroll"><div class="ctit"><h4 id="oRebTit">⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
         <div class="card scroll"><div class="ctit"><h4>🔗 Correlación entre tus activos</h4></div><table class="tbl heat" id="oCorr"></table><div class="nota">Cerca de 1: se mueven juntos (poca diversificación). Cerca de 0 o negativo: se compensan.</div></div>
@@ -1179,7 +1205,7 @@ async function pfRobustez(){
     ROB = await api("portafolio/robustez", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
     $("#bCargando").classList.add("oculto");
     if(ROB.error || ROB.backtest?.error){ $("#bErr").textContent = ROB.error || ROB.backtest.error; return; }
-    pintarRobustez();
+    pintarRobustez(); pfPlan();
   } catch(e){ $("#bCargando").classList.add("oculto"); $("#bErr").textContent = e.message; }
 }
 function pintarRobustez(){
@@ -1204,6 +1230,51 @@ function pintarRobustez(){
     <b style="color:var(--txt)">Inestabilidad</b>: se remuestreó tu historia ${E.veces} veces; un método con mucha inestabilidad te haría rotar la cartera (y pagar comisiones) por ruido.${B.con_ipo ? "" : "<br><br>IPO no entra en el backtest porque hacen falta más de 2 años de historia en común."}<br><br>
     *<b style="color:var(--txt)">Tus pesos de hoy</b> es solo una referencia: esos pesos ya reflejan lo que subió en el pasado, así que su resultado está inflado y no compite por el 🏆.<br><br>
     Resultados pasados, no garantía de resultados futuros. No es asesoramiento financiero.`;
+}
+
+// ================================================================ PLAN DE ACCIÓN
+let PLAN = null;
+async function pfPlan(){
+  $("#plan").classList.remove("oculto"); $("#plCargando").classList.remove("oculto"); $("#plErr").textContent = "";
+  try {
+    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked}});
+    $("#plCargando").classList.add("oculto"); $("#plRes").classList.remove("oculto"); pintarPlan();
+  } catch(e){ $("#plCargando").classList.add("oculto"); $("#plErr").textContent = e.message; }
+}
+function pintarPlan(){
+  const P = PLAN, O = P.objetivo, R = P.resumen, ba = P.backtest_ancla, b1 = P.backtest_1n;
+  const ops = P.pasos.filter(f => f.accion !== "mantener");
+  $("#plObj").innerHTML = `🎯 <b>Cartera objetivo: ${esc(O.nombre)}</b> — ${ops.length ? `${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras` : "ya estás cerca del objetivo: no hace falta operar"}${R.tramos > 1 ? `, en <b>${R.tramos} tramos semanales</b>` : ""}.`;
+  const k = [
+    ["Riesgo esperado", `${nf(P.actual.vol,1)}% → <span class="${cls(P.actual.vol - O.vol)}">${nf(O.vol,1)}%</span>`, "volatilidad anual en USD"],
+    ba ? ["Fuera de muestra", `Sharpe ${nf(ba.sharpe,2)}`, `${esc(O.ancla)}: ${pc(ba.retorno,1)}/año · caída máx. ${nf(ba.max_dd,1)}%`] : ["Fuera de muestra", "–", "sin historia suficiente"],
+    b1 && O.ancla !== "Partes iguales (1/N)" ? ["Contra partes iguales", `Sharpe ${nf(b1.sharpe,2)}`, `1/N: ${pc(b1.retorno,1)}/año · caída máx. ${nf(b1.max_dd,1)}%`] : null,
+    ["Operás", `$ ${nf(R.ventas_ars + R.compras_ars,0)}`, `rotás ${nf(R.rotacion_pct,0)}% de la cartera`],
+    ["Costo estimado", `$ ${nf(R.costo_ars,0)}`, "comisiones + derechos BYMA"],
+  ].filter(Boolean);
+  $("#plKpis").style.gridTemplateColumns = `repeat(${k.length},1fr)`;
+  $("#plKpis").innerHTML = k.map(([a,b,c]) => `<div class="kpi"><div class="k">${a}</div><div class="v" style="font-size:17px">${b}</div><div class="s">${c}</div></div>`).join("");
+  const ic = {vender:"🔴 Vender", comprar:"🟢 Comprar", mantener:"⚪ Mantener"};
+  let n = 0;
+  $("#plPasos").innerHTML = `<tr><th>Paso</th><th>Activo</th><th>Unidades</th><th>Monto $</th><th>Peso hoy → objetivo</th><th></th></tr>` + P.pasos.map(f => {
+    const paso = f.accion === "mantener" ? "" : ++n;
+    return `<tr title="${esc(f.motivo)}"><td style="font-family:inherit;white-space:nowrap">${paso ? `<b>${paso}.</b> ` : ""}${ic[f.accion]}</td><td class="t">${esc(f.ticker)}</td>
+      <td>${f.unidades || "–"}</td><td>${f.monto_ars ? nf(f.monto_ars,0) : "–"}</td>
+      <td style="white-space:nowrap">${nf(f.peso_actual,1)}% → <b>${nf(f.peso_objetivo,1)}%</b></td>
+      <td>${f.accion === "comprar" ? `<button class="mini" onclick="analizarTk('${esc(f.ticker)}')" title="Pedile el análisis a los agentes antes de comprar">🔍</button>` : ""}</td></tr>
+      <tr><td colspan="6" class="sub" style="font-family:inherit;padding-top:0;font-size:11.5px;border-bottom:1px solid rgba(148,163,255,.06)">${esc(f.motivo)}</td></tr>`; }).join("");
+  $("#plPorque").innerHTML = P.porque.map(x => `<div style="margin-bottom:8px">• ${esc(x)}</div>`).join("");
+  $("#plReglas").innerHTML = (R.tramos > 1 ? [] : []).concat(P.reglas).map(x => `<li>${esc(x)}</li>`).join("");
+}
+async function seguirPlan(){
+  const ts = Object.keys(PLAN?.objetivo?.pesos || {}); let ok = 0;
+  for(const t of ts){ if(!(USR.lista || []).includes(t)){ try { await api("seguir", {method:"POST", body:{ticker:t}}); ok++; } catch(e){} } }
+  await refrescarLista(); toast(ok ? `⭐ Ahora seguís ${ok} activo${ok > 1 ? "s" : ""} más` : "Ya seguías todos los activos del plan");
+}
+function copiarPlan(){
+  const R = PLAN.resumen, l = PLAN.pasos.filter(f => f.accion !== "mantener").map((f,i) => `${i+1}. ${f.accion.toUpperCase()} ${f.unidades} ${f.ticker} (~$ ${nf(f.monto_ars,0)})`);
+  const txt = `Plan TradingAgents-AR · objetivo: ${PLAN.objetivo.nombre}\n` + (l.length ? l.join("\n") : "Sin operaciones: estás dentro de la banda.") + (R.tramos > 1 ? `\nHacerlo en ${R.tramos} tramos semanales.` : "");
+  navigator.clipboard?.writeText(txt); $("#plCopiar").textContent = "✓ Copiado"; setTimeout(() => $("#plCopiar").textContent = "📋 Copiar órdenes", 2000);
 }
 </script>
 </body>
