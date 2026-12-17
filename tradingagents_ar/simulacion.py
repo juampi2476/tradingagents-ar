@@ -59,7 +59,12 @@ def montecarlo(Rc: pd.DataFrame, destinos: dict, monto: float, aporte_mensual: f
     H = años * SEM
     rng = np.random.default_rng(semilla)
     nu = R.ajustar_t(np.log1p(X)) if modelo == "t" else None
-    XS = np.concatenate(list(R.generar(modelo, X, n, H, rng, bloque=bloque, nu=nu)), axis=0).astype(np.float32)
+    XS = np.empty((n, H, k), dtype=np.float32)  # se llena por lotes para no duplicar memoria
+    i0 = 0
+    for lote in R.generar(modelo, X, n, H, rng, bloque=bloque, nu=nu, lote=250):
+        XS[i0:i0 + len(lote)] = lote
+        i0 += len(lote)
+        del lote
     if modelo != "bootstrap" and mu_anual is not None:  # que el retorno medio simple coincida con el pedido
         XS += (np.asarray(mu_anual) / SEM - XS.reshape(-1, k).mean(0)).astype(np.float32)
     XS = np.clip(XS, -0.95, None)
@@ -345,4 +350,144 @@ def riesgo_cola(Rc: pd.DataFrame, destinos: dict, monto: float, mu_anual: np.nda
             "var99_normal": round(float(-np.expm1(-isg["var"])) * 100, 1),
             "is": {k: (round(v, 6) if isinstance(v, float) else v) for k, v in isn.items()},
             "breuer": br, "validacion": val}
+    return out
+
+
+# ------------------------------------------------------------------ veredicto a 5 años (todos los modelos juntos)
+
+def veredicto(Rc: pd.DataFrame, destinos: dict, monto: float, aporte_mensual: float, mu_exp: np.ndarray,
+              tasa: float, estres_filas: list | None = None, cola: dict | None = None,
+              backtest: dict | None = None, años: int = 5, n: int = 1000, semilla: int = 21) -> dict:
+    """Corre los 3 modelos de los papers (bootstrap estacionario de Politis-Romano, normal, t de
+    Glasserman et al.) con 2 supuestos de retorno (lo que sabe el programa / repetir la historia):
+    6 mundos posibles x n futuros cada uno. Junta todo y responde, para cada cartera:
+    cuánto se espera ganar, cuánto se puede perder, si es rentable y si es robusta."""
+    X0 = np.clip(Rc.values.astype(np.float64), -0.95, None)
+    T, k = X0.shape
+    H = años * SEM
+    aporte_4sem = aporte_mensual * 12 / 13
+    invertido = monto + aporte_4sem * (H // 4)
+    mundos = []
+    for sup in ("expectativas", "historia"):
+        X = X0 - X0.mean(0) + np.asarray(mu_exp) / SEM if sup == "expectativas" else X0
+        X = np.clip(X, -0.95, None)
+        for modelo in ("bootstrap", "normal", "t"):
+            rng = np.random.default_rng(semilla)
+            nu = R.ajustar_t(np.log1p(X)) if modelo == "t" else None
+            XS = np.empty((n, H, k), dtype=np.float32)
+            i0 = 0
+            for lote in R.generar(modelo, X, n, H, rng, nu=nu, lote=250):
+                XS[i0:i0 + len(lote)] = lote
+                i0 += len(lote)
+            if modelo != "bootstrap":
+                XS += (X.mean(0) - XS.reshape(-1, k).mean(0)).astype(np.float32)
+            np.clip(XS, -0.95, None, out=XS)
+            fin, ind = {}, {}
+            for nombre, w in destinos.items():
+                rp = XS @ np.asarray(w, dtype=np.float32)
+                v = np.full(n, float(monto))
+                for h in range(H):
+                    v = v * (1 + rp[:, h])
+                    if aporte_4sem and (h + 1) % 4 == 0:
+                        v = v + aporte_4sem
+                fin[nombre] = v
+                ind[nombre] = np.exp(np.log1p(rp.astype(np.float64)).sum(axis=1))  # cuánto rinde la cartera (sin aportes)
+            mundos.append({"supuesto": sup, "modelo": modelo, "finales": fin, "indice": ind})
+            del XS
+    nombres_mod = {"bootstrap": "Historia por bloques", "normal": "Normal", "t": "Colas pesadas (t)"}
+    nombres_sup = {"expectativas": "lo que sabe el programa", "historia": "repetir la historia"}
+    out = {"años": años, "invertido": round(invertido, 0), "monto": round(monto, 0), "tasa": round(tasa * 100, 1),
+           "n_total": n * len(mundos), "n_principal": n * 3, "mundos": len(mundos), "carteras": {}}
+    estres_filas = estres_filas or []
+    for nombre in destinos:
+        # El número principal sale de los 3 modelos con "lo que sabe el programa" (mezclar con
+        # "repetir la historia" daría una mediana sin sentido entre dos mundos muy distintos).
+        principal = [m for m in mundos if m["supuesto"] == "expectativas"]
+        hist = [m for m in mundos if m["supuesto"] == "historia"]
+        todos = np.concatenate([m["finales"][nombre] for m in principal])
+        ganancia = todos - invertido
+        perdidas = -ganancia[ganancia < 0]
+        # retorno anual compuesto de la cartera (no depende de los aportes)
+        cagr = np.concatenate([m["indice"][nombre] for m in principal]) ** (1 / años) - 1
+        todos_h = np.concatenate([m["finales"][nombre] for m in hist])
+        cagr_h = np.concatenate([m["indice"][nombre] for m in hist]) ** (1 / años) - 1
+        por_mundo = []
+        for m in mundos:
+            f = m["finales"][nombre]
+            c = m["indice"][nombre] ** (1 / años) - 1
+            por_mundo.append({"modelo": nombres_mod[m["modelo"]], "supuesto": nombres_sup[m["supuesto"]],
+                              "mediana": round(float(np.median(f)), 0), "cagr": round(float(np.median(c)) * 100, 1),
+                              "prob_ganar": round(float((f > invertido).mean()) * 100, 0)})
+        var95, cvar95 = R.var_cvar(-ganancia, 0.95)
+        med_cagr = float(np.median(cagr))
+        p_ganar = float((todos > invertido).mean())
+        p_ganarle_tasa = float((cagr > tasa).mean())
+        # --- ¿es rentable?
+        if med_cagr > tasa + 0.02 and p_ganar >= 0.75:
+            rent, rent_txt = "si", "Sí, es rentable"
+        elif med_cagr > tasa and p_ganar >= 0.6:
+            rent, rent_txt = "algo", "Rentable, pero justo"
+        elif med_cagr > 0:
+            rent, rent_txt = "dudosa", "Gana poco: no le gana con claridad a una inversión sin riesgo"
+        else:
+            rent, rent_txt = "no", "No es rentable"
+        # --- ¿es robusta? (lista de chequeos)
+        checks = []
+        gana_todos = all(p["mediana"] > invertido for p in por_mundo)
+        checks.append({"ok": gana_todos, "nombre": "Gana en los 6 mundos simulados",
+                       "detalle": "Con los 3 modelos y los 2 supuestos de retorno, el futuro típico termina arriba de lo que pusiste."
+                       if gana_todos else "En al menos un mundo simulado el futuro típico termina perdiendo plata."})
+        cagrs = [p["cagr"] for p in por_mundo if p["supuesto"] == nombres_sup["expectativas"]]
+        spread = max(cagrs) - min(cagrs)
+        checks.append({"ok": spread <= 4, "nombre": "El resultado no depende del modelo que se use",
+                       "detalle": f"Con los 3 modelos, el retorno anual típico va de {min(cagrs):.1f} % a {max(cagrs):.1f} % "
+                                  f"({spread:.1f} puntos de diferencia; se pide 4 o menos)."})
+        peor_crisis = None
+        for f in estres_filas:
+            r = f.get("resultado", {}).get(nombre)
+            if r is not None and f.get("tipo") == "real":
+                x = min(r["pct"], r.get("peor") if r.get("peor") is not None else r["pct"])
+                peor_crisis = x if peor_crisis is None else min(peor_crisis, x)
+        if peor_crisis is not None:
+            checks.append({"ok": peor_crisis > -40, "nombre": "Aguanta las crisis reales",
+                           "detalle": f"En la peor crisis de la historia probada llegó a {peor_crisis:.0f} % (se pide que no pase de −40 %)."})
+        if cola and not cola.get("error") and nombre in cola.get("carteras", {}):
+            br = cola["carteras"][nombre]["breuer"]["perdida_max"]
+            checks.append({"ok": br < 35, "nombre": "El peor escenario creíble a 1 mes es tolerable",
+                           "detalle": f"Peor caída plausible en un mes: −{br:.0f} % (Breuer et al.; se pide menos de 35 %)."})
+            val = cola["carteras"][nombre].get("validacion", {})
+            if val and not val.get("error"):
+                ok_val = sum(r["aprobado"] for m in val.values() for r in m.values())
+                tot = sum(len(m) for m in val.values())
+                checks.append({"ok": ok_val >= tot - 1, "nombre": "Las medidas de riesgo acertaron en el pasado",
+                               "detalle": f"{ok_val} de {tot} pruebas del VaR aprobadas (Kupiec y Christoffersen)."})
+        if backtest and not backtest.get("error"):
+            b = next((m for m in backtest["metodos"] if m["nombre"] == nombre), None)
+            if b and nombre != "Tu cartera actual":
+                checks.append({"ok": b["retorno"] > tasa * 100 and b["sharpe"] > 0.3, "nombre": "Funcionó en el backtest",
+                               "detalle": f"Siguiéndola con datos de cada momento y pagando comisiones: {b['retorno']:+.1f} % anual, Sharpe {b['sharpe']:.2f}."})
+        checks.append({"ok": p_ganar >= 0.7, "nombre": "Gana plata en la mayoría de los futuros",
+                       "detalle": f"Termina arriba de lo que pusiste en el {p_ganar * 100:.0f} % de los {n * len(principal):,} futuros principales (se pide 70 % o más).".replace(",", ".")})
+        n_ok = sum(c["ok"] for c in checks)
+        if n_ok == len(checks):
+            rob, rob_txt = "si", "Sí, es robusta"
+        elif n_ok >= len(checks) - 1:
+            rob, rob_txt = "algo", "Bastante robusta, con un punto débil"
+        elif n_ok >= len(checks) / 2:
+            rob, rob_txt = "dudosa", "Robustez media: tiene varios puntos débiles"
+        else:
+            rob, rob_txt = "no", "No es robusta"
+        out["carteras"][nombre] = {
+            "esperado_mediana": round(float(np.median(todos)), 0), "esperado_promedio": round(float(np.mean(todos)), 0),
+            "ganancia_mediana": round(float(np.median(ganancia)), 0), "cagr_mediana": round(med_cagr * 100, 1),
+            "p10": round(float(np.percentile(todos, 10)), 0), "p90": round(float(np.percentile(todos, 90)), 0),
+            "prob_ganar": round(p_ganar * 100, 0), "prob_ganarle_tasa": round(p_ganarle_tasa * 100, 0),
+            "prob_perder": round((1 - p_ganar) * 100, 0),
+            "prob_perder_20": round(float((todos < invertido * 0.8).mean()) * 100, 0),
+            "perdida_si_pierde": round(float(perdidas.mean()), 0) if len(perdidas) else 0,
+            "var95": round(var95, 0), "cvar95": round(cvar95, 0),
+            "rentable": rent, "rentable_txt": rent_txt, "robusta": rob, "robusta_txt": rob_txt,
+            "chequeos": checks, "chequeos_ok": n_ok, "mundos": por_mundo,
+            "historia": {"mediana": round(float(np.median(todos_h)), 0), "cagr": round(float(np.median(cagr_h)) * 100, 1),
+                         "prob_ganar": round(float((todos_h > invertido).mean()) * 100, 0)}}
     return out
