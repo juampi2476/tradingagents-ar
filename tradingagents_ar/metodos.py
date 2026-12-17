@@ -311,14 +311,15 @@ def _metricas(r: pd.Series, tasa: float) -> dict:
 
 
 def backtest(R: pd.DataFrame, tasa: float, peso_max: float, pesos_actuales: np.ndarray,
-             ventana: int = 504, cada: int = 21, minimo: int = 252) -> dict:
+             ventana: int = 504, cada: int = 21, minimo: int = 126) -> dict:
     """Walk-forward: cada `cada` ruedas recalcula los pesos SOLO con datos pasados
     (ventana móvil de hasta `ventana` ruedas), opera al día siguiente y cobra costos BYMA ida y vuelta."""
     X = R.values
     T, n = X.shape
     simples = np.expm1(X)
     con_ipo = T >= 504 + 3 * cada
-    inicio = 504 if con_ipo else minimo
+    # con poca historia se arranca antes (6 meses de datos como mínimo para estimar)
+    inicio = 504 if con_ipo else (252 if T >= 252 + 6 * cada else minimo)
     if T < inicio + 2 * cada:
         return {"error": f"Hace falta más historia en común entre tus activos para el backtest "
                          f"(hay {T} ruedas, se necesitan al menos {inicio + 2 * cada})."}
