@@ -87,7 +87,7 @@ def reporte_macro(hasta: str) -> str:
     inf = inflacion_mensual()
     if inf is not None and not inf.empty:
         # la inflación de un mes se publica ~mitad del mes siguiente: usamos la publicada
-        inf_vis = inf[inf.index <= t - pd.Timedelta(days=45)]
+        inf_vis = inf[inf.index <= t - pd.Timedelta(days=16)]  # el INDEC publica a mediados del mes siguiente
         if not inf_vis.empty:
             ult = inf_vis.tail(3)
             txt = ", ".join(f"{i.strftime('%m/%Y')}: {v:.1f}%" for i, v in ult.items())
