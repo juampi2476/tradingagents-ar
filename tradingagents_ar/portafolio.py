@@ -1,0 +1,311 @@
+"""Portafolio: carga (archivo del broker, texto, IOL), valuación y optimización de Markowitz.
+
+Todo se mide en DÓLARES CCL (precio en pesos / CCL), que es lo que importa en Argentina:
+en pesos casi todo "gana" por inflación.
+"""
+from __future__ import annotations
+
+import io
+import re
+
+import numpy as np
+import pandas as pd
+import requests
+
+from .datos import mercado
+from .instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, resolver
+
+# ------------------------------------------------------------------ lectura
+
+COL_TICKER = ["ticker", "símbolo", "simbolo", "especie", "instrumento", "activo", "código", "codigo", "symbol", "titulo", "título"]
+COL_CANT = ["cantidad", "nominales", "tenencia", "cant", "qty", "cantidad disponible", "valor nominal", "vn", "unidades"]
+COL_VALOR = ["valorizado", "valuación", "valuacion", "monto", "total", "valor actual", "importe", "valor"]
+COL_PRECIO = ["último precio", "ultimo precio", "precio", "cotización", "cotizacion", "último", "ultimo"]
+EFECTIVO = {"$": "ARS", "PESOS": "ARS", "ARS": "ARS", "CAUCION": "ARS", "US$": "USD", "USD": "USD",
+            "DOLARES": "USD", "DÓLARES": "USD", "MEP": "USD", "DOLAR MEP": "USD", "USD MEP": "USD"}
+RE_TICKER = re.compile(r"^[A-Z][A-Z0-9.]{0,9}$")
+
+
+def _norm(s) -> str:
+    return re.sub(r"\s+", " ", str(s).strip().lower())
+
+
+def _ticker(valor) -> str | None:
+    t = str(valor).strip().upper().replace(".BA", "")
+    t = re.split(r"[\s\-–(/|]+", t)[0] if t else ""
+    return t if RE_TICKER.match(t) else None
+
+
+def _numero(v) -> float | None:
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return None
+    if isinstance(v, (int, float, np.number)):
+        return float(v)
+    s = str(v).strip().replace("$", "").replace("US", "").replace(" ", "")
+    if not s:
+        return None
+    # formato argentino 1.234,56 -> 1234.56
+    if "," in s and s.rfind(",") > s.rfind("."):
+        s = s.replace(".", "").replace(",", ".")
+    else:
+        s = s.replace(",", "")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _buscar_col(columnas, opciones):
+    nc = [_norm(c) for c in columnas]
+    for op in opciones:
+        for i, c in enumerate(nc):
+            if c == op:
+                return columnas[i]
+    for op in opciones:
+        for i, c in enumerate(nc):
+            if op in c:
+                return columnas[i]
+    return None
+
+
+def leer_texto(texto: str) -> tuple[list, dict]:
+    """'AAPL 10', 'GGAL, 200', '10 MELI', 'pesos 150000' (una por línea)."""
+    pos, ef = {}, {}
+    for linea in texto.splitlines():
+        partes = [p for p in re.split(r"[\s,;:\t=]+", linea.strip()) if p]
+        if len(partes) < 2:
+            continue
+        nums = [p for p in partes if _numero(p) is not None and not RE_TICKER.match(p.upper())]
+        txts = [p for p in partes if p not in nums]
+        if not nums or not txts:
+            continue
+        nombre, cant = " ".join(txts).upper(), _numero(nums[0])
+        if nombre in EFECTIVO:
+            ef[EFECTIVO[nombre]] = ef.get(EFECTIVO[nombre], 0) + cant
+            continue
+        t = _ticker(txts[0])
+        if t and cant:
+            pos[t] = pos.get(t, 0) + cant
+    return [{"ticker": t, "cantidad": c} for t, c in pos.items()], ef
+
+
+def leer_archivo(contenido: bytes, nombre: str) -> tuple[list, dict]:
+    """Excel o CSV exportado por el broker (Cocos, Balanz, IOL, etc.). Detecta las columnas solo."""
+    nombre = nombre.lower()
+    hojas = []
+    if nombre.endswith((".xlsx", ".xls")):
+        hojas = list(pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None).values())
+    else:
+        txt = contenido.decode("utf-8-sig", errors="ignore")
+        if "\n" in txt and not any(s in txt.splitlines()[0] for s in (",", ";", "\t")):
+            return leer_texto(txt)
+        hojas = [pd.read_csv(io.StringIO(txt), sep=None, engine="python", header=None)]
+    pos, ef = {}, {}
+    for crudo in hojas:
+        crudo = crudo.dropna(how="all")
+        # la fila de encabezado es la primera que tiene una columna de ticker y una de cantidad
+        enc = None
+        for i in range(min(25, len(crudo))):
+            fila = [str(x) for x in crudo.iloc[i].tolist()]
+            if _buscar_col(fila, COL_TICKER) and (_buscar_col(fila, COL_CANT) or _buscar_col(fila, COL_VALOR)):
+                enc = i
+                break
+        if enc is None:
+            continue
+        df = crudo.iloc[enc + 1:].copy()
+        df.columns = [str(x) for x in crudo.iloc[enc].tolist()]
+        ct, cc = _buscar_col(df.columns, COL_TICKER), _buscar_col(df.columns, COL_CANT)
+        cv, cp = _buscar_col(df.columns, COL_VALOR), _buscar_col(df.columns, COL_PRECIO)
+        for _, f in df.iterrows():
+            crudo_t = str(f.get(ct, "")).strip().upper()
+            cant = _numero(f.get(cc)) if cc else None
+            valor = _numero(f.get(cv)) if cv else None
+            if crudo_t in EFECTIVO or crudo_t.startswith(("PESOS", "DOLAR", "DÓLAR")):
+                mon = EFECTIVO.get(crudo_t, "USD" if "DOL" in crudo_t or "DÓL" in crudo_t else "ARS")
+                ef[mon] = ef.get(mon, 0) + (valor or cant or 0)
+                continue
+            t = _ticker(crudo_t)
+            if not t or not (cant or valor):
+                continue
+            p = pos.setdefault(t, {"ticker": t, "cantidad": 0.0})
+            p["cantidad"] += cant or 0
+            if valor:
+                p["valor_informado"] = p.get("valor_informado", 0) + valor
+            if cp and _numero(f.get(cp)):
+                p["precio_informado"] = _numero(f.get(cp))
+    return list(pos.values()), ef
+
+
+def importar_iol(usuario: str, clave: str) -> tuple[list, dict]:
+    """Trae la tenencia de InvertirOnline con su API oficial. La clave no se guarda."""
+    r = requests.post("https://api.invertironline.com/token", timeout=30,
+                      data={"username": usuario, "password": clave, "grant_type": "password"})
+    if r.status_code != 200:
+        raise ValueError("IOL rechazó el usuario o la clave (¿tenés habilitada la API en tu cuenta de IOL?).")
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    p = requests.get("https://api.invertironline.com/api/v2/portafolio/argentina", headers=h, timeout=30)
+    if p.status_code != 200:
+        raise ValueError(f"IOL no devolvió el portafolio ({p.status_code}).")
+    pos = []
+    for a in p.json().get("activos", []):
+        t = a.get("titulo", {}) or {}
+        tick = _ticker(t.get("simbolo", ""))
+        if not tick:
+            continue
+        pos.append({"ticker": tick, "cantidad": float(a.get("cantidad") or 0),
+                    "valor_informado": float(a.get("valorizado") or 0) or None,
+                    "precio_informado": float(a.get("ultimoPrecio") or 0) or None,
+                    "tipo_iol": t.get("tipo"), "descripcion": t.get("descripcion")})
+    ef = {}
+    try:
+        e = requests.get("https://api.invertironline.com/api/v2/estadocuenta", headers=h, timeout=30).json()
+        for c in e.get("cuentas", []):
+            mon = "USD" if "dolar" in str(c.get("moneda", "")).lower() else "ARS"
+            ef[mon] = ef.get(mon, 0) + float(c.get("disponible") or 0)
+    except Exception:  # noqa: BLE001
+        pass
+    return pos, ef
+
+
+# ------------------------------------------------------------------ valuación
+
+def _tipo(ticker: str) -> str:
+    if ticker in CEDEARS:
+        return "cedear"
+    if ticker in LOCALES_ADR or ticker in LOCALES_SIN_ADR:
+        return "local"
+    if re.match(r"^(AL|GD|AE|TX|TZ|TV|BPO|BA|PR|DICP|PARP|CUAP|S\d|X\d|T\d)", ticker):
+        return "bono"
+    return "otro"
+
+
+def valuar(posiciones: list, efectivo: dict, hasta: str) -> dict:
+    ccl_s = mercado.serie_ccl(hasta, 30)
+    ccl = float(ccl_s.iloc[-1]) if ccl_s is not None and len(ccl_s) else None
+    filas, sin_precio = [], []
+    for p in posiciones:
+        t = p["ticker"]
+        tipo = _tipo(t)
+        df = mercado.precios(f"{t}.BA", hasta, 15)
+        precio = float(df["Close"].iloc[-1]) if not df.empty else p.get("precio_informado")
+        if p.get("valor_informado"):
+            valor = float(p["valor_informado"])
+        elif precio:
+            valor = p["cantidad"] * precio / (100 if tipo == "bono" and precio > 1000 else 1)
+        else:
+            sin_precio.append(t)
+            continue
+        filas.append({"ticker": t, "tipo": tipo, "cantidad": p["cantidad"], "precio": precio,
+                      "valor_ars": round(valor, 2), "valor_usd": round(valor / ccl, 2) if ccl else None})
+    total_tit = sum(f["valor_ars"] for f in filas)
+    ef_ars = float(efectivo.get("ARS", 0) or 0) + float(efectivo.get("USD", 0) or 0) * (ccl or 0)
+    total = total_tit + ef_ars
+    for f in filas:
+        f["peso"] = round(f["valor_ars"] / total, 4) if total else 0
+    filas.sort(key=lambda f: -f["valor_ars"])
+    return {"fecha": hasta, "ccl": ccl, "posiciones": filas, "efectivo": efectivo,
+            "efectivo_ars": round(ef_ars, 2), "total_ars": round(total, 2),
+            "total_usd": round(total / ccl, 2) if ccl else None, "sin_precio": sin_precio}
+
+
+# ------------------------------------------------------------------ optimización (Markowitz en USD CCL)
+
+def _retornos_usd(tickers: list, hasta: str, dias: int = 730) -> pd.DataFrame:
+    ccl = mercado.serie_ccl(hasta, dias + 10)
+    series = {}
+    for t in tickers:
+        df = mercado.precios(f"{t}.BA", hasta, dias)
+        if df.empty or ccl is None or ccl.empty:
+            continue
+        j = pd.concat([df["Close"], ccl], axis=1, keys=["p", "c"]).ffill().dropna()
+        j = j[j.index.isin(df.index)]
+        if len(j) > 120:
+            series[t] = j["p"] / j["c"]
+    if not series:
+        return pd.DataFrame()
+    precios = pd.DataFrame(series).dropna()
+    r = np.log(precios).diff().dropna()
+    # descartar días con saltos absurdos (errores de datos)
+    return r[(r.abs() < 0.35).all(axis=1)]
+
+
+def optimizar(valuacion: dict, hasta: str, tasa_libre: float = 0.04, peso_max: float = 0.40,
+              n_frontera: int = 30) -> dict:
+    from scipy.optimize import minimize
+
+    pos = [p for p in valuacion["posiciones"] if p["tipo"] in ("cedear", "local", "otro")]
+    tickers = [p["ticker"] for p in pos]
+    R = _retornos_usd(tickers, hasta)
+    if R.shape[1] < 2:
+        return {"error": "Hacen falta al menos 2 acciones o CEDEARs con 6 meses de historia para optimizar."}
+    tickers = list(R.columns)
+    n = len(tickers)
+    mu = R.mean().values * 252
+    cov = R.cov().values * 252
+    peso_max = max(peso_max, 1.0 / n + 1e-6)
+    limites = [(0.0, peso_max)] * n
+    suma1 = {"type": "eq", "fun": lambda w: w.sum() - 1}
+    w0 = np.ones(n) / n
+
+    def vol(w):
+        return float(np.sqrt(w @ cov @ w))
+
+    def ret(w):
+        return float(w @ mu)
+
+    def resolver_(obj, extra=()):
+        r = minimize(obj, w0, method="SLSQP", bounds=limites, constraints=[suma1, *extra],
+                     options={"maxiter": 500, "ftol": 1e-10})
+        return np.clip(r.x, 0, 1) / np.clip(r.x, 0, 1).sum()
+
+    w_minvar = resolver_(vol)
+    w_sharpe = resolver_(lambda w: -(ret(w) - tasa_libre) / max(vol(w), 1e-9))
+    valores = {p["ticker"]: p["valor_ars"] for p in pos if p["ticker"] in tickers}
+    tot = sum(valores.values())
+    w_actual = np.array([valores[t] / tot for t in tickers]) if tot else w0
+    # mismo riesgo que hoy, máximo retorno posible
+    v_act = vol(w_actual)
+    w_mismo_riesgo = resolver_(lambda w: -ret(w), [{"type": "ineq", "fun": lambda w: v_act - vol(w)}])
+
+    frontera = []
+    r_min, r_max = ret(w_minvar), ret(resolver_(lambda w: -ret(w)))
+    for objetivo in np.linspace(r_min, r_max, n_frontera):
+        w = resolver_(vol, [{"type": "eq", "fun": lambda w, o=objetivo: ret(w) - o}])
+        frontera.append({"vol": round(vol(w) * 100, 2), "ret": round(ret(w) * 100, 2)})
+
+    rng = np.random.default_rng(7)
+    nube = []
+    for _ in range(1200):
+        w = rng.dirichlet(np.ones(n) * 0.6)
+        if w.max() <= peso_max + 1e-9:
+            nube.append({"vol": round(vol(w) * 100, 2), "ret": round(ret(w) * 100, 2),
+                         "sharpe": round((ret(w) - tasa_libre) / vol(w), 2)})
+
+    def cartera(nombre, w):
+        return {"nombre": nombre, "pesos": {t: round(float(x), 4) for t, x in zip(tickers, w)},
+                "ret": round(ret(w) * 100, 2), "vol": round(vol(w) * 100, 2),
+                "sharpe": round((ret(w) - tasa_libre) / max(vol(w), 1e-9), 2)}
+
+    carteras = [cartera("Actual", w_actual), cartera("Mínima varianza", w_minvar),
+                cartera("Máximo Sharpe", w_sharpe), cartera("Mismo riesgo, más retorno", w_mismo_riesgo)]
+
+    # rebalanceo hacia máximo Sharpe (sobre el valor que hoy está en estos activos)
+    precios = {p["ticker"]: p["precio"] for p in pos}
+    rebalanceo = []
+    for t, w in zip(tickers, w_sharpe):
+        objetivo_ars = tot * w
+        dif = objetivo_ars - valores[t]
+        pr = precios.get(t) or 0
+        rebalanceo.append({"ticker": t, "actual_ars": round(float(valores[t]), 2),
+                           "objetivo_ars": round(float(objetivo_ars), 2), "diferencia_ars": round(float(dif), 2),
+                           "unidades": int(round(dif / pr)) if pr else None})
+    rebalanceo.sort(key=lambda x: -abs(x["diferencia_ars"]))
+
+    corr = R.corr().round(2)
+    return {"tickers": tickers, "excluidos": [p["ticker"] for p in valuacion["posiciones"] if p["ticker"] not in tickers],
+            "desde": R.index[0].strftime("%Y-%m-%d"), "hasta": R.index[-1].strftime("%Y-%m-%d"),
+            "tasa_libre": tasa_libre, "peso_max": peso_max,
+            "activos": [{"ticker": t, "ret": round(float(m) * 100, 2), "vol": round(float(np.sqrt(cov[i, i])) * 100, 2)}
+                        for i, (t, m) in enumerate(zip(tickers, mu))],
+            "frontera": frontera, "nube": nube, "carteras": carteras, "rebalanceo": rebalanceo,
+            "correlacion": {"tickers": tickers, "matriz": corr.values.tolist()}}
