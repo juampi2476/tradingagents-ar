@@ -515,6 +515,7 @@ textarea:focus{border-color:var(--ind)}
           <button data-o="Máximo Sharpe">⚡ Máximo Sharpe</button>
           <button data-o="recomendada">🧭 Recomendada por los papers</button>
           <button data-o="Mínima varianza">🛡️ Menor riesgo</button>
+          <button data-o="Óptima por simulación">🏆 Óptima por simulación</button>
         </div>
         <div class="nota" id="plDestDesc" style="margin:0 0 12px"></div>
         <div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:8px">
@@ -585,6 +586,22 @@ Todas las carteras se prueban contra <b>los mismos</b> futuros, como si corriera
         <div class="err" id="sErr"></div>
       </div>
       <div id="sOut" class="oculto">
+        <div class="card" style="margin-bottom:14px;border-color:rgba(34,197,94,.35)">
+          <div class="ctit"><h4>🏆 Tu cartera óptima</h4><span class="sub">la que más gana a 5 años sin pasarse de tu límite de pérdida</span></div>
+          <div class="fila" style="grid-template-columns:2fr 1fr;align-items:end;gap:12px">
+            <div><label for="oLim">¿Cuánto aceptás perder, en promedio, en el peor 5 % de los futuros a 5 años?</label>
+              <select id="oLim"><option value="10">10 % — muy conservador</option><option value="15">15 % — conservador</option><option value="20">20 %</option><option value="25" selected>25 % — moderado</option><option value="30">30 %</option><option value="40">40 % — agresivo</option><option value="50">50 % — muy agresivo</option><option value="60">60 %</option><option value="70">70 %</option></select></div>
+            <button class="btn" style="margin:0;padding:12px 18px" id="oBtn" onclick="pfOptima()">Calcular cartera óptima</button>
+          </div>
+          <div id="oCargando" class="sub oculto" style="margin-top:12px"><span class="spin"></span> Buscando la mejor combinación entre miles de futuros… (puede tardar hasta un minuto en el servidor gratis)</div>
+          <div class="err" id="oErr"></div>
+          <div id="oRes"></div>
+          <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Las otras carteras (Máximo Sharpe, Mínima varianza…) se calculan con un promedio y una volatilidad. Esta se calcula <b>directamente con los futuros simulados</b>: el programa prueba combinaciones de pesos y se queda con la que <b>más hace crecer tu plata a 5 años</b> (en el futuro típico), con una sola condición: que <b>en el 5 % de los futuros más feos no pierdas en promedio más de lo que elegiste arriba</b>.<br><br>
+Para que sea robusta, la condición se tiene que cumplir <b>en los 3 modelos a la vez</b> (historia por bloques, normal y colas pesadas): no alcanza con que funcione en el modelo más optimista. Respeta tus mínimos ("conservar al menos…") y el peso máximo por activo.<br><br>
+Después de elegirla, se la controla con <b>futuros nuevos que el programa nunca vio</b>: así se evita que la cartera esté "hecha a medida" de unos futuros en particular.<br><br>
+<b>Cómo elegir el límite:</b> pensá cuánto aguantarías ver bajar tu cartera sin vender en el peor momento. Si con 25 % te ponés nervioso, elegí 15 %. Menos riesgo casi siempre significa menos ganancia esperada.<br><br>
+<b>De dónde sale:</b> el CVaR y su formulación como programa lineal son de Rockafellar y Uryasev; los futuros, de Politis y Romano y de Glasserman y coautores; buscar el máximo crecimiento de largo plazo es el criterio de Kelly. Juntarlos así es una construcción propia de esta página.</div></details>
+        </div>
         <div class="card" style="margin-bottom:14px">
           <div class="ctit"><h4>🔮 Veredicto a 5 años: ¿cuánto se espera ganar?</h4><span class="sub" id="sVerInfo"></span></div>
           <div class="subtabs" id="sVerDest"></div>
@@ -1268,7 +1285,7 @@ async function cargarPortafolio(){
 async function pfEnviar(promesa, btn){
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; OPT_SIM = null; if($("#oRes")) $("#oRes").innerHTML = ""; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
   catch(e){ $("#pfErr").textContent = e.message; }
   finally { if(b){ b.disabled = false; b.textContent = txt; } }
 }
@@ -1464,7 +1481,7 @@ async function pfPlan(){
   document.querySelectorAll("#plDestinos button").forEach(b => b.classList.toggle("on", b.dataset.o === PLAN_OBJ));
   $("#plDestDesc").textContent = DEST_DESC[PLAN_OBJ] || "";
   try {
-    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked, objetivo: PLAN_OBJ, conservar: +$("#plCons").value}});
+    PLAN = await api("portafolio/plan", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value, banda: +$("#plBanda").value, usar_efectivo: $("#plEf").checked, objetivo: PLAN_OBJ, conservar: +$("#plCons").value, pesos: PLAN_OBJ === "Óptima por simulación" && OPT_SIM ? OPT_SIM.pesos : null}});
     $("#plCargando").classList.add("oculto"); $("#plRes").classList.remove("oculto"); pintarPlan();
   } catch(e){ $("#plCargando").classList.add("oculto"); $("#plErr").textContent = e.message; }
 }
@@ -1472,6 +1489,12 @@ function pintarPlan(){
   const P = PLAN, O = P.objetivo, R = P.resumen, ba = P.backtest_ancla, b1 = P.backtest_1n;
   const ops = P.pasos.filter(f => f.accion !== "mantener");
   $("#plObj").innerHTML = `🎯 <b>Destino: ${esc(O.nombre)}</b> — ${ops.length ? `${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras` : "ya estás cerca del objetivo: no hace falta operar"}${R.tramos > 1 ? `, en <b>${R.tramos} tramos semanales</b>` : ""}.`;
+  if(O.nombre === "Óptima por simulación"){
+    const crec = (r, v) => r - v * v / 200;  // crecimiento típico ≈ retorno promedio − riesgo²/2
+    const Rr = {ret_hoy: P.actual?.ret, vol_hoy: P.actual?.vol, ret_obj: O.ret, vol_obj: O.vol};
+    if(Rr.ret_hoy != null && Rr.ret_obj != null && Rr.vol_hoy != null && Rr.vol_obj != null)
+      $("#plObj").innerHTML += `<div class="nota" style="margin-top:8px">📌 Abajo el "retorno esperado" es un <b>promedio simple</b>. Con mucho riesgo el promedio engaña: si un año ganás 50 % y al otro perdés 50 %, el promedio da 0 % pero terminás perdiendo 25 %. Lo que vas a ver en tu cuenta a 5 años es el <b>crecimiento típico</b> (≈ promedio − riesgo²/2): hoy <b>${pc(crec(Rr.ret_hoy, Rr.vol_hoy),1)}</b> por año → con este destino <b>${pc(crec(Rr.ret_obj, Rr.vol_obj),1)}</b>. Por eso esta cartera gana más en la simulación aunque su promedio sea menor.</div>`;
+  }
   const flecha = (a, b, mejorSiSube, suf="%", d=1) => `${nf(a,d)}${suf} → <span class="${cls(mejorSiSube ? b - a : a - b)}">${nf(b,d)}${suf}</span>`;
   const k = [
     ["Retorno esperado", flecha(P.actual.ret, O.ret, true), "anual en USD, hoy → destino"],
@@ -1569,6 +1592,7 @@ const DEST_DESC = {
   "Máximo Sharpe": "La cartera que más retorno esperado da por cada unidad de riesgo (la de la tangente en la frontera eficiente).",
   "recomendada": "La más robusta según los dos papers: elige por resultados fuera de muestra y estabilidad, no por el promedio histórico.",
   "Mínima varianza": "La cartera de menor riesgo posible con tus activos, sin mirar retornos esperados.",
+  "Óptima por simulación": "La que más hace crecer tu plata a 5 años en miles de futuros simulados, sin pasarse de la pérdida máxima que elegiste en 🧪 Simular. Se calcula allá.",
 };
 function pfVista(v){
   document.querySelectorAll("#pfVistas button").forEach(b => b.classList.toggle("on", b.dataset.p === v));
@@ -1673,7 +1697,8 @@ function pintarVerifDestino(){
   const P = PLAN, V = P.verificacion || null, S = P.simulacion || null, O = P.objetivo;
   const fila = V && V.filas ? V.filas.find(f => f.nombre === P.destino) : null;
   let res;
-  if(V && V.error) res = `⚠️ ${esc(V.error)}`;
+  if(P.destino === "Óptima por simulación" || (O && O.nombre === "Óptima por simulación")) res = OPT_SIM && !OPT_SIM.cumple ? `⚠️ <b>No se pudo cumplir tu límite de ${nf(OPT_SIM.limite,0)}%</b> con tus activos, mínimos y tope por activo: esta es la de menor riesgo posible. En futuros nuevos, en el peor 5 % pierde en promedio ${OPT_SIM.fuera_de_muestra.map(f => nf(f.cvar,1) + "%").join(", ")} según el modelo.` : OPT_SIM ? `✅ <b>Verificada con futuros nuevos.</b> El optimizador eligió los pesos con unos futuros simulados y después se controló con otros ${nf(OPT_SIM.n_por_modelo * 3,0)} que nunca vio: en el peor 5 % pierde en promedio ${OPT_SIM.fuera_de_muestra.map(f => nf(f.cvar,1) + "%").join(", ")} según el modelo (tu límite: ${nf(OPT_SIM.limite,0)}%).` : "Calculala primero en 🧪 Simular.";
+  else if(V && V.error) res = `⚠️ ${esc(V.error)}`;
   else if(!V) res = `Este destino usa los métodos robustos de los papers (HRP, NCO, covarianza limpia…). Su cálculo se verifica contra PyPortfolioOpt en <b>🔬 Análisis → Verificación</b>. Abajo, la simulación de las órdenes.`;
   else if(V.todo_ok) res = `✅ <b>Coincide.</b> PyPortfolioOpt llegó a los mismos retornos esperados y a la misma cartera "${esc(P.destino === "Mínima varianza" ? "Menor riesgo" : P.destino)}" (diferencia máxima ${nf(fila?.dif_max_pp ?? 0, 2)} puntos de peso).`;
   else res = `⚠️ <b>Hay diferencias con la librería.</b> No uses este destino hasta revisarlo: mirá la tabla.`;
@@ -1851,6 +1876,36 @@ function pintarVeredicto(){
   ${nombres.map(n => { const x = V.carteras[n]; const ic = v => ({si:"✅", algo:"🟢", dudosa:"🟡", no:"❌"})[v];
     return `<tr><td><b style="color:${SIM_COL[n]||C.txt}">●</b> ${n}</td><td>${usd(x.esperado_mediana)}</td><td class="${cls(x.cagr_mediana)}">${pc(x.cagr_mediana,1)}</td><td>${nf(x.prob_ganar,0)}%</td><td>${ic(x.rentable)} ${({si:"Sí", algo:"Sí, justo", dudosa:"Gana poco", no:"No"})[x.rentable]}</td><td>${ic(x.robusta)} ${x.chequeos_ok}/${x.chequeos.length}</td><td>${simDestinoBtn(n)}</td></tr>`; }).join("")}</table></div>`;
   $("#sVer").innerHTML = h;
+}
+
+let OPT_SIM = null;
+async function pfOptima(){
+  $("#oCargando").classList.remove("oculto"); $("#oErr").textContent = ""; $("#oBtn").disabled = true;
+  try {
+    OPT_SIM = await api("portafolio/optima", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value,
+      conservar: +$("#plCons").value, monto_usd: +$("#sMonto").value || null, aporte_mensual: +$("#sAporte").value || 0,
+      supuesto: "expectativas", modelo: "bootstrap", limite: +$("#oLim").value}});
+    pintarOptima();
+  } catch(e){ $("#oErr").textContent = e.message; }
+  $("#oCargando").classList.add("oculto"); $("#oBtn").disabled = false;
+}
+function pintarOptima(){
+  const O = OPT_SIM, V = O.veredicto, c = V.carteras["Óptima por simulación"], a = V.carteras["Tu cartera actual"];
+  const ic = v => ({si:"✅", algo:"🟢", dudosa:"🟡", no:"❌"})[v];
+  let h = "";
+  if(!O.cumple) h += `<div class="nota" style="border-left:3px solid #f59e0b;padding-left:10px">⚠️ <b>Con tus activos, tus mínimos y el peso máximo no se puede bajar a ${nf(O.limite,0)}%.</b> Lo menos que se puede es ${nf(O.minimo_posible,1)}%: te muestro esa cartera, la de menor riesgo posible. Para bajar más, habría que sumar activos más tranquilos (bonos del Tesoro de EE.UU., oro) o bajar los mínimos.</div>`;
+  const dif = c.esperado_mediana - a.esperado_mediana;
+  h += `<p class="ver-frase">Con <b>${usd(V.invertido)}</b>, a 5 años lo más probable es que tengas <b>${usd(c.esperado_mediana)}</b> (${pc(c.cagr_mediana,1)} por año), contra <b>${usd(a.esperado_mediana)}</b> (${pc(a.cagr_mediana,1)} por año) si dejás tu cartera como está: <b class="${dif >= 0 ? "pos" : "neg"}">${dif >= 0 ? "+" : "−"}${usd(Math.abs(dif))}</b>.</p>
+  <div class="scroll"><table class="tbl"><tr><th></th><th>Lo más probable</th><th>Por año</th><th>Prob. de ganar</th><th>Prob. de perder +20 %</th><th>Peor 5 % (CVaR)</th><th>¿Rentable?</th><th>¿Robusta?</th></tr>
+  ${[["Tu cartera actual", a], ["🏆 Óptima", c]].map(([n, x]) => `<tr><td><b>${n}</b></td><td>${usd(x.esperado_mediana)}</td><td class="${cls(x.cagr_mediana)}">${pc(x.cagr_mediana,1)}</td><td>${nf(x.prob_ganar,0)}%</td><td>${nf(x.prob_perder_20,0)}%</td><td class="neg">${x.cvar95 > 0 ? "−" + usd(x.cvar95) : "+" + usd(-x.cvar95)}</td><td>${ic(x.rentable)} ${({si:"Sí", algo:"Sí, justo", dudosa:"Gana poco", no:"No"})[x.rentable]}</td><td>${ic(x.robusta)} ${x.chequeos_ok}/${x.chequeos.length}</td></tr>`).join("")}</table></div>
+  <div class="sub" style="color:var(--txt);margin:14px 0 6px"><b>Cómo queda la cartera</b> (en % de lo invertido):</div>
+  <div class="scroll"><table class="tbl"><tr><th>Activo</th><th>Hoy</th><th>Óptima</th><th>Cambio</th><th></th></tr>
+  ${O.filas.map(f => `<tr><td><b>${esc(f.ticker)}</b>${f.minimo > 0.05 && Math.abs(f.optima - f.minimo) < 0.15 ? ` <span class="sub">(en tu mínimo de ${nf(f.minimo,0)}%)</span>` : ""}${Math.abs(f.optima - O.peso_max) < 0.15 ? ` <span class="sub">(en el tope de ${nf(O.peso_max,0)}%)</span>` : ""}</td><td>${nf(f.actual,1)}%</td><td><b>${nf(f.optima,1)}%</b></td><td class="${f.cambio > 0.5 ? "pos" : f.cambio < -0.5 ? "neg" : ""}">${f.cambio > 0 ? "+" : ""}${nf(f.cambio,1)}</td><td style="width:30%"><div style="height:8px;border-radius:4px;background:linear-gradient(90deg,#22c55e ${f.optima}%,transparent ${f.optima}%);border:1px solid var(--borde,#2a2f4a)"></div></td></tr>`).join("")}</table></div>
+  <div class="sub" style="color:var(--txt);margin:14px 0 6px"><b>Control con futuros nuevos</b> (que el optimizador nunca vio):</div>
+  <div class="scroll"><table class="tbl"><tr><th>Modelo</th><th>Pérdida promedio en el peor 5 %</th><th>Tu límite</th><th>Retorno anual típico</th><th>Prob. de perder</th></tr>
+  ${O.fuera_de_muestra.map(f => `<tr><td>${f.modelo}</td><td>${f.cvar <= O.limite + 0.5 ? "✅" : "⚠️"} ${nf(f.cvar,1)}%</td><td>${nf(O.limite,0)}%</td><td class="${cls(f.cagr)}">${pc(f.cagr,1)}</td><td>${nf(f.prob_perder,0)}%</td></tr>`).join("")}</table></div>
+  <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="PLAN_OBJ='Óptima por simulación'; pfVista('hacer'); pfPlan();">Cómo llegar a esta cartera →</button></div>`;
+  $("#oRes").innerHTML = h;
 }
 </script>
 </body>
