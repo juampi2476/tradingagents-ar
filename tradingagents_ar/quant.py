@@ -506,6 +506,9 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
                       "curva": [round(float(x), 4) for x in (1 + bt["bench"]).cumprod().values] if bt["bench"] is not None else []},
             "iguales": {"todo": ew_m, "prueba_final": ew_oos},
             "asignacion_estrategias": {n: round(float(a[n]) * 100, 1) for n in nombres},
+            # retornos mensuales netos de costos (para el simulador de la página)
+            "retornos": {n: [round(float(x), 5) for x in sr[n].values] for n in nombres + ["cartera"]},
+            "retornos_bench": [round(float(x), 5) for x in bt["bench"].values] if bt["bench"] is not None else [],
             "exposicion": round(float(w.sum()) * 100, 1), "liquidez": round((1 - float(w.sum())) * 100, 1),
             "vol_estimada": round(v * exp * 100, 1),
             "pesos": {t: round(float(x), 4) for t, x in w.items() if x > 0.0005},
