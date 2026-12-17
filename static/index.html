@@ -451,15 +451,32 @@ textarea:focus{border-color:var(--ind)}
         </div>
         <div class="err" id="oErr"></div>
         <div id="oRes" class="oculto">
+          <div class="sub" style="margin:4px 0 8px;font-weight:600;color:var(--txt)">Markowitz clásico</div>
           <div class="carteras" id="oCarteras"></div>
+          <div class="sub" style="margin:4px 0 8px;font-weight:600;color:var(--txt)">Métodos robustos <span style="font-weight:400">· López de Prado et al. (2025) y Butler y Kwon (2022)</span></div>
+          <div class="carteras" id="oCarteras2"></div>
+          <div class="nota" id="oInfo" style="line-height:1.7;margin:-4px 0 14px"></div>
           <div class="g2" style="margin-bottom:0">
             <div><div style="height:340px"><canvas id="chFront"></canvas></div><div class="nota">Cada punto gris es una cartera posible con tus activos. La línea es la frontera eficiente: el máximo retorno esperado para cada nivel de riesgo.</div></div>
             <div><div style="height:340px"><canvas id="chPesos"></canvas></div></div>
           </div>
         </div>
       </div>
+      <div class="card oculto" id="oRob" style="margin-bottom:14px">
+        <div class="ctit"><h4>🧪 ¿Qué método le hubiera ido mejor a tu cartera?</h4><span class="sub" id="bInfo"></span></div>
+        <div id="bCargando" class="sub"><span class="spin"></span> Simulando cada método mes a mes con datos que en ese momento existían…</div>
+        <div id="bRes" class="oculto">
+          <div style="height:320px"><canvas id="chBt"></canvas></div>
+          <div class="scroll" style="margin-top:12px"><table class="tbl" id="bTabla"></table></div>
+          <div class="g2" style="margin:16px 0 0">
+            <div><div style="height:260px"><canvas id="chEst"></canvas></div></div>
+            <div class="nota" style="line-height:1.6;margin:0" id="bNota"></div>
+          </div>
+        </div>
+        <div class="err" id="bErr"></div>
+      </div>
       <div class="g2 oculto" id="oExtra">
-        <div class="card scroll"><div class="ctit"><h4>⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
+        <div class="card scroll"><div class="ctit"><h4 id="oRebTit">⚖️ Cómo rebalancear hacia Máximo Sharpe</h4></div><table class="tbl" id="oReb"></table><div class="nota">Sobre el valor que hoy tenés en estos activos, sin contar efectivo. No incluye comisiones. No es asesoramiento financiero: los retornos pasados no garantizan los futuros.</div></div>
         <div class="card scroll"><div class="ctit"><h4>🔗 Correlación entre tus activos</h4></div><table class="tbl heat" id="oCorr"></table><div class="nota">Cerca de 1: se mueven juntos (poca diversificación). Cerca de 0 o negativo: se compensan.</div></div>
       </div>
     </div>
@@ -879,7 +896,9 @@ init();
 // ================================================================ CUENTA, VISTAS, MERCADO
 let USR = {email: null}, PF = null, OPT = null, carteraSel = "Máximo Sharpe", tLogin = null;
 const DIAS = ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
-const COL_CART = {"Actual":"#f59e0b","Mínima varianza":"#22d3ee","Máximo Sharpe":"#22c55e","Mismo riesgo, más retorno":"#a78bfa"};
+const COL_CART = {"Actual":"#f59e0b","Mínima varianza":"#22d3ee","Máximo Sharpe":"#22c55e","Mismo riesgo, más retorno":"#a78bfa",
+  "Markowitz clásico":"#22c55e","Covarianza limpia":"#38bdf8","Mín. varianza limpia":"#2dd4bf","HRP":"#f472b6","NCO":"#facc15","IPO (experimental)":"#fb923c",
+  "Partes iguales (1/N)":"#94a3b8","Tus pesos de hoy":"#f59e0b"};
 function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 3200); }
 async function api(ruta, opt={}){
   const o = {...opt, headers:{...(opt.body && !(opt.body instanceof FormData) ? {"content-type":"application/json"} : {}), ...(opt.headers||{})}};
@@ -1045,16 +1064,26 @@ async function pfOptimizar(){
     const j = await api("portafolio/optimizar", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
     OPT = j.optimizacion;
     if(OPT.error){ $("#oErr").textContent = OPT.error; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); return; }
-    $("#oRes").classList.remove("oculto"); $("#oExtra").classList.remove("oculto"); pintarOptim();
+    $("#oRes").classList.remove("oculto"); $("#oExtra").classList.remove("oculto"); pintarOptim(); pfRobustez();
   } catch(e){ $("#oErr").textContent = e.message; }
   finally { $("#oBtn").disabled = false; $("#oBtn").textContent = "Calcular"; }
 }
 function pintarOptim(){
   const O = OPT, act = O.carteras.find(c => c.nombre === "Actual");
-  $("#oCarteras").innerHTML = O.carteras.map(c => `<div class="cart ${c.nombre === carteraSel ? "on" : ""}" onclick="carteraSel='${c.nombre}';pintarOptim()">
+  const tarjeta = c => `<div class="cart ${c.nombre === carteraSel ? "on" : ""}" onclick="carteraSel='${c.nombre}';pintarOptim()">
     <div class="n"><i style="background:${COL_CART[c.nombre]}"></i>${esc(c.nombre)}</div>
     <div class="r ${cls(c.ret)}">${pc(c.ret,1)}</div><div class="s">retorno esperado/año (USD)</div>
-    <div class="s" style="margin-top:4px">riesgo ${nf(c.vol,1)}% · Sharpe <b style="color:var(--txt)">${nf(c.sharpe,2)}</b>${c.nombre !== "Actual" && act ? ` <span class="${cls(c.sharpe - act.sharpe)}">(${c.sharpe - act.sharpe > 0 ? "+" : ""}${nf(c.sharpe - act.sharpe,2)})</span>` : ""}</div></div>`).join("");
+    <div class="s" style="margin-top:4px">riesgo ${nf(c.vol,1)}% · Sharpe <b style="color:var(--txt)">${nf(c.sharpe,2)}</b>${c.nombre !== "Actual" && act ? ` <span class="${cls(c.sharpe - act.sharpe)}">(${c.sharpe - act.sharpe > 0 ? "+" : ""}${nf(c.sharpe - act.sharpe,2)})</span>` : ""}</div>${c.descripcion ? `<div class="s" style="margin-top:6px;line-height:1.4">${esc(c.descripcion)}</div>` : ""}</div>`;
+  const clasicas = O.carteras.filter(c => !c.metodo), nuevas = O.carteras.filter(c => c.metodo);
+  $("#oCarteras").innerHTML = clasicas.map(tarjeta).join("");
+  $("#oCarteras2").innerHTML = nuevas.map(tarjeta).join("");
+  const R = O.ruido || {}, G = O.grupos_nco || {}, gr = {};
+  Object.entries(G).forEach(([t,g]) => (gr[g] = gr[g] || []).push(t));
+  $("#oInfo").innerHTML = [
+    R.senales != null ? `🧹 La covarianza de tus activos tiene <b>${R.senales}</b> ${R.senales === 1 ? "factor real" : "factores reales"} y <b>${R.ruido}</b> de ruido (Marchenko-Pastur).` : "",
+    Object.keys(gr).length ? `🧩 Grupos que usa NCO: ${Object.values(gr).map(g => `<b>${g.map(esc).join(", ")}</b>`).join(" · ")}.` : "",
+    O.ipo ? `🔮 Retorno anual previsto por IPO: ${Object.entries(O.ipo.retorno_previsto).map(([t,v]) => `${esc(t)} <span class="${cls(v)}">${pc(v,1)}</span>`).join(" · ")}.` : `🔮 IPO necesita 2 años de historia en común entre tus activos (hay ${O.historia_dias || 0} ruedas).`,
+    `📅 Datos: ${O.desde.split("-").reverse().join("/")} a ${O.hasta.split("-").reverse().join("/")} en dólares CCL.`].filter(Boolean).map(x => `<div>${x}</div>`).join("");
   const ds = [
     {type:"scatter", label:"Carteras posibles", data: O.nube.map(p => ({x:p.vol, y:p.ret})), pointRadius:1.6, backgroundColor:"rgba(139,147,181,.22)", order:5},
     {type:"line", label:"Frontera eficiente", data: O.frontera.map(p => ({x:p.vol, y:p.ret})), borderColor: C.cian, borderWidth:2.5, pointRadius:0, tension:.3, order:2},
@@ -1068,7 +1097,11 @@ function pintarOptim(){
       {label:"Actual", data: O.tickers.map(t => act.pesos[t]*100), backgroundColor: COL_CART["Actual"] + "aa", borderRadius:5},
       ...(sel.nombre !== "Actual" ? [{label: sel.nombre, data: O.tickers.map(t => sel.pesos[t]*100), backgroundColor: COL_CART[sel.nombre], borderRadius:5}] : [])]},
     options:{maintainAspectRatio:false, plugins:{title:{display:true, text:"Pesos: actual vs " + sel.nombre, color:C.txt}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.raw,1)}%`}}}, scales:{x:{grid:{display:false}}, y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
-  $("#oReb").innerHTML = `<tr><th>Activo</th><th>Hoy</th><th>Objetivo</th><th>Diferencia $</th><th>Acción</th></tr>` + O.rebalanceo.map(r => {
+  const tot = Object.values(O.valores || {}).reduce((a,b) => a+b, 0);
+  const reb = sel.nombre === "Actual" || !O.valores ? O.rebalanceo : O.tickers.map(t => { const obj = tot * sel.pesos[t], dif = obj - O.valores[t], pr = O.precios[t];
+    return {ticker:t, actual_ars:O.valores[t], objetivo_ars:obj, diferencia_ars:dif, unidades: pr ? Math.round(dif / pr) : null}; }).sort((a,b) => Math.abs(b.diferencia_ars) - Math.abs(a.diferencia_ars));
+  $("#oRebTit").textContent = "⚖️ Cómo rebalancear hacia " + (sel.nombre === "Actual" ? "Máximo Sharpe" : sel.nombre);
+  $("#oReb").innerHTML = `<tr><th>Activo</th><th>Hoy</th><th>Objetivo</th><th>Diferencia $</th><th>Acción</th></tr>` + reb.map(r => {
     const acc = !r.unidades ? `<span class="sub">mantener</span>` : r.unidades > 0 ? `<span class="pos">comprar ${r.unidades}</span>` : `<span class="neg">vender ${-r.unidades}</span>`;
     return `<tr><td class="t">${esc(r.ticker)}</td><td>${nf(r.actual_ars,0)}</td><td>${nf(r.objetivo_ars,0)}</td><td class="${cls(r.diferencia_ars)}">${r.diferencia_ars > 0 ? "+" : ""}${nf(r.diferencia_ars,0)}</td><td>${acc}</td></tr>`; }).join("") +
     (O.excluidos?.length ? `<tr><td colspan="5" class="sub" style="font-family:inherit">Fuera de la optimización (bonos, futuros o sin historia): ${esc(O.excluidos.join(", "))}</td></tr>` : "");
@@ -1136,6 +1169,41 @@ function initExtra(){
   ["dragenter","dragover"].forEach(e => z.addEventListener(e, ev => { ev.preventDefault(); z.classList.add("sobre"); }));
   ["dragleave","drop"].forEach(e => z.addEventListener(e, ev => { ev.preventDefault(); z.classList.remove("sobre"); }));
   z.addEventListener("drop", ev => pfArchivo(ev.dataTransfer.files[0]));
+}
+
+// ================================================================ BACKTEST Y ESTABILIDAD
+let ROB = null;
+async function pfRobustez(){
+  $("#oRob").classList.remove("oculto"); $("#bRes").classList.add("oculto"); $("#bCargando").classList.remove("oculto"); $("#bErr").textContent = "";
+  try {
+    ROB = await api("portafolio/robustez", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value}});
+    $("#bCargando").classList.add("oculto");
+    if(ROB.error || ROB.backtest?.error){ $("#bErr").textContent = ROB.error || ROB.backtest.error; return; }
+    pintarRobustez();
+  } catch(e){ $("#bCargando").classList.add("oculto"); $("#bErr").textContent = e.message; }
+}
+function pintarRobustez(){
+  const B = ROB.backtest, E = ROB.estabilidad, fc = f => f.split("-").reverse().join("/");
+  $("#bRes").classList.remove("oculto");
+  $("#bInfo").textContent = `${fc(B.desde)} a ${fc(B.hasta)} · en dólares CCL · rebalanceo cada ${B.rebalanceo_dias} ruedas · costo ${nf(B.costo_ida_pct,2)}% por operación`;
+  const orden = B.metodos.slice().sort((a,b) => (b.sharpe ?? -9) - (a.sharpe ?? -9)), mejor = orden.find(m => m.nombre !== "Tus pesos de hoy").nombre;
+  mk("chBt", {type:"line", data:{labels: B.fechas, datasets: B.metodos.map(m => ({label: m.nombre, data: m.curva, borderColor: COL_CART[m.nombre] || C.gris,
+      borderWidth: m.nombre === mejor ? 3 : m.nombre.startsWith("Partes") || m.nombre.startsWith("Tus") ? 1.3 : 1.8, borderDash: m.nombre.startsWith("Partes") || m.nombre.startsWith("Tus") ? [5,4] : [], pointRadius:0, tension:.15}))},
+    options:{maintainAspectRatio:false, plugins:{title:{display:true, text:"Cuánto valdrían US$ 100 invertidos con cada método (fuera de muestra)", color:C.txt}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: US$ ${nf(c.raw,1)}`}}}, scales: escalas()}});
+  const est = {}; (E.metodos || []).forEach(m => est[m.nombre] = m.desvio_medio);
+  $("#bTabla").innerHTML = `<tr><th>Método</th><th>Retorno anual</th><th>Volatilidad</th><th>Sharpe</th><th>Caída máx.</th><th>Rotación/mes</th><th>Inestabilidad</th></tr>` + orden.map((m,i) =>
+    `<tr${m.nombre === mejor ? ' style="background:rgba(34,197,94,.08)"' : ""}><td class="t"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COL_CART[m.nombre] || C.gris};margin-right:6px"></span>${esc(m.nombre)}${m.nombre === mejor ? " 🏆" : ""}${m.nombre === "Tus pesos de hoy" ? ' <span class="sub" style="font-weight:400;font-size:11px">referencia*</span>' : ""}</td>
+     <td class="${cls(m.retorno)}">${pc(m.retorno,1)}</td><td>${nf(m.vol,1)}%</td><td><b>${nf(m.sharpe,2)}</b></td><td class="neg">${nf(m.max_dd,1)}%</td><td>${nf(m.rotacion,1)}%</td>
+     <td>${est[m.nombre] != null ? nf(est[m.nombre],1) + " pp" : "–"}</td></tr>`).join("");
+  const em = (E.metodos || []).slice().sort((a,b) => a.desvio_medio - b.desvio_medio);
+  mk("chEst", {type:"bar", data:{labels: em.map(m => m.nombre), datasets:[{data: em.map(m => m.desvio_medio), backgroundColor: em.map(m => COL_CART[m.nombre] || C.gris), borderRadius:6}]},
+    options:{indexAxis:"y", maintainAspectRatio:false, plugins:{legend:{display:false}, title:{display:true, text:"Inestabilidad: cuánto se mueven los pesos (pp)", color:C.txt}, tooltip:{callbacks:{label: c => ` ±${nf(c.raw,1)} puntos de peso por activo`}}}, scales:{x:{grid:{color:C.grid}}, y:{grid:{display:false}}}}});
+  const m1 = orden.find(m => m.nombre === mejor), est1 = em[0];
+  $("#bNota").innerHTML = `<b style="color:var(--txt)">Cómo leerlo.</b> Cada mes, cada método eligió pesos usando solo los 2 años anteriores, y se le cobraron las comisiones de BYMA. Así se evita el error de "optimizar mirando el resultado".<br><br>
+    🏆 Con tus activos, el mejor Sharpe fuera de muestra fue <b style="color:var(--txt)">${esc(m1.nombre)}</b> (${nf(m1.sharpe,2)}). El más estable fue <b style="color:var(--txt)">${esc(est1?.nombre || "–")}</b>: si cambian un poco los datos, sus pesos se mueven ±${nf(est1?.desvio_medio,1)} puntos.<br><br>
+    <b style="color:var(--txt)">Inestabilidad</b>: se remuestreó tu historia ${E.veces} veces; un método con mucha inestabilidad te haría rotar la cartera (y pagar comisiones) por ruido.${B.con_ipo ? "" : "<br><br>IPO no entra en el backtest porque hacen falta más de 2 años de historia en común."}<br><br>
+    *<b style="color:var(--txt)">Tus pesos de hoy</b> es solo una referencia: esos pesos ya reflejan lo que subió en el pasado, así que su resultado está inflado y no compite por el 🏆.<br><br>
+    Resultados pasados, no garantía de resultados futuros. No es asesoramiento financiero.`;
 }
 </script>
 </body>
