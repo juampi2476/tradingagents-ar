@@ -25,7 +25,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -35,6 +35,8 @@ from tradingagents_ar.agentes.grafo import TradingAgentsAR
 from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
+from tradingagents_ar import db, seguimiento
+from tradingagents_ar import portafolio as cartera
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.getenv("DATA_DIR", "/tmp/reportes")
@@ -46,6 +48,23 @@ MAX_DIA = int(os.getenv("MAX_ANALISIS_DIA", "30"))
 ETAPAS = ["datos", "analistas", "debate", "trader", "riesgo", "gestor", "final"]
 
 app = FastAPI(title="TradingAgents-AR")
+db.iniciar()
+COOKIE = "ta_sesion"
+
+
+def _email_sesion(request: Request) -> Optional[str]:
+    return db.email_de_sesion(request.cookies.get(COOKIE) or request.headers.get("x-sesion"))
+
+
+def _requiere_sesion(request: Request) -> str:
+    e = _email_sesion(request)
+    if not e:
+        raise HTTPException(401, "Entrá con tu mail para usar esta función.")
+    return e
+
+
+def _hoy() -> str:
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date().isoformat()
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
 
 TRABAJOS: dict[str, dict] = {}
@@ -58,7 +77,7 @@ RE_TICKER = re.compile(r"^[A-Z0-9][A-Z0-9./\-]{0,14}$")
 
 class Pedido(BaseModel):
     ticker: str
-    email: str
+    email: Optional[str] = ""
     tipo: Optional[str] = None
     clave: Optional[str] = ""
     ia: Optional[str] = "auto"
@@ -69,7 +88,7 @@ def _guardar(id_: str, resultado: dict):
         json.dump(resultado, f, ensure_ascii=False, default=str)
 
 
-def _correr(id_: str, ped: Pedido, url_base: str):
+def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] = None):
     t = TRABAJOS[id_]
     t["estado"] = "corriendo"
     t["inicio"] = time.time()
@@ -79,13 +98,11 @@ def _correr(id_: str, ped: Pedido, url_base: str):
         t["pasos"].append({"etapa": etapa, "texto": texto, "t": round(time.time() - t["inicio"], 1)})
 
     try:
-        hoy = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date().isoformat()
-        ta = TradingAgentsAR(proveedor=ped.ia or None, verbose=False)
-        progreso("datos", f"Motor de IA: {ta.llm.descripcion() if ta.llm.proveedor == 'mock' else motor_ia.PROVEEDORES[ta.llm.proveedor]['nombre']}")
-        res = ta.decidir(ped.ticker, hoy, ped.tipo or None, progreso=progreso, incluir_paquete=True)
-        res["proveedor"] = ta.llm.proveedor
+        res = seguimiento.analizar_para(email_usuario, ped.ticker, ped.tipo or None, _hoy(), progreso=progreso,
+                                        proveedor=ped.ia or None)
         res["duracion_seg"] = round(time.time() - t["inicio"], 1)
-        _guardar(id_, res)
+        id_ = res["id"]
+        t["id_reporte"] = id_
         t["resultado"] = res
         progreso("mail", f"Enviando el informe a {ped.email}")
         try:
@@ -222,10 +239,13 @@ def ia_ajustes(p: PedidoAdmin, request: Request):
 @app.post("/api/analizar")
 def analizar(ped: Pedido, request: Request):
     ped.ticker = ped.ticker.strip().upper().replace(".BA", "")
-    ped.email = ped.email.strip()
-    if APP_CLAVE and (ped.clave or "") != APP_CLAVE:
+    ped.email = (ped.email or "").strip()
+    email_usuario = _email_sesion(request)
+    if APP_CLAVE and not email_usuario and (ped.clave or "") != APP_CLAVE:
         raise HTTPException(401, "Código de acceso incorrecto.")
-    if not RE_MAIL.match(ped.email):
+    if email_usuario and not ped.email:
+        ped.email = email_usuario
+    if not RE_MAIL.match(ped.email or ""):
         raise HTTPException(400, "El mail no parece válido.")
     if not RE_TICKER.match(ped.ticker):
         raise HTTPException(400, "Ticker inválido.")
@@ -254,7 +274,7 @@ def analizar(ped: Pedido, request: Request):
     TRABAJOS[id_] = {"estado": "en_cola", "etapa": None, "pasos": [], "ticker": inst.ticker,
                      "tipo": inst.tipo, "creado": time.time()}
     url_base = os.getenv("PUBLIC_URL") or str(request.base_url)
-    POOL.submit(_correr, id_, ped, url_base.rstrip("/") + "/")
+    POOL.submit(_correr, id_, ped, url_base.rstrip("/") + "/", email_usuario)
     return {"id": id_, "ticker": inst.ticker, "tipo": inst.tipo}
 
 
@@ -263,7 +283,7 @@ def estado(id_: str, desde: int = 0):
     t = TRABAJOS.get(id_)
     if not t:
         raise HTTPException(404, "No encontré ese análisis (puede que el servidor se haya reiniciado).")
-    out = {k: t.get(k) for k in ("estado", "etapa", "ticker", "tipo", "error", "mail")}
+    out = {k: t.get(k) for k in ("estado", "etapa", "ticker", "tipo", "error", "mail", "id_reporte")}
     out["pasos"] = t["pasos"][desde:]
     out["n_pasos"] = len(t["pasos"])
     out["segundos"] = round(time.time() - t.get("inicio", time.time()), 1) if t.get("inicio") else 0
@@ -276,6 +296,12 @@ def estado(id_: str, desde: int = 0):
 def reporte(id_: str):
     if not re.match(r"^[a-f0-9]{14}$", id_):
         raise HTTPException(404)
+    try:
+        guardado = db.leer_analisis(id_)
+    except Exception:  # noqa: BLE001
+        guardado = None
+    if guardado:
+        return JSONResponse(json.loads(json.dumps(guardado, default=str)))
     ruta = os.path.join(DATA_DIR, f"{id_}.json")
     if not os.path.exists(ruta):
         raise HTTPException(404, "El informe ya no está en el servidor (se borra cuando se reinicia). Lo tenés en tu mail.")
@@ -286,3 +312,294 @@ def reporte(id_: str):
 @app.get("/salud")
 def salud():
     return {"ok": True}
+
+
+# ================================================================== LOGIN POR MAIL
+
+class PedidoLogin(BaseModel):
+    email: str
+    codigo: Optional[str] = None
+
+
+def _es_local(request: Request) -> bool:
+    return (request.client.host if request.client else "") in ("127.0.0.1", "::1", "localhost")
+
+
+@app.post("/api/login/codigo")
+def login_codigo(p: PedidoLogin, request: Request):
+    email = p.email.strip().lower()
+    if not RE_MAIL.match(email):
+        raise HTTPException(400, "El mail no parece válido.")
+    codigo = db.crear_codigo(email)
+    if codigo is None:
+        raise HTTPException(429, "Ya te mandamos un código hace unos segundos. Revisá tu mail (y Spam).")
+    cuerpo = (f'<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:20px">'
+              f'<h2 style="color:#4f46e5">TradingAgents-AR</h2><p>Tu código para entrar es:</p>'
+              f'<p style="font-size:34px;font-weight:800;letter-spacing:6px">{codigo}</p>'
+              f'<p style="color:#6b7280;font-size:13px">Vence en 15 minutos. Si no lo pediste, ignorá este mail.</p></div>')
+    ok, det = notificar.enviar_html(email, f"Tu código de TradingAgents-AR: {codigo}", cuerpo)
+    if ok:
+        return {"enviado": True}
+    if _es_local(request):
+        return {"enviado": False, "modo_local": True, "codigo": codigo,
+                "aviso": "Todavía no hay servicio de mail configurado; como estás en tu compu, te muestro el código acá."}
+    raise HTTPException(503, f"No se pudo mandar el mail con el código: {det}")
+
+
+@app.post("/api/login/verificar")
+def login_verificar(p: PedidoLogin, request: Request, response: Response):
+    email = p.email.strip().lower()
+    token = db.verificar_codigo(email, p.codigo or "")
+    if not token:
+        raise HTTPException(401, "Código incorrecto o vencido.")
+    seguro = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(COOKIE, token, max_age=60 * 24 * 3600, httponly=True, samesite="lax", secure=seguro)
+    return {"email": email}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response):
+    t = request.cookies.get(COOKIE)
+    if t:
+        db.cerrar_sesion(t)
+    response.delete_cookie(COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/yo")
+def yo(request: Request):
+    e = _email_sesion(request)
+    if not e:
+        return {"email": None}
+    u = db.usuario(e)
+    return {"email": e, "dia_mail": u.get("dia_mail", 0), "mail_semanal": bool(u.get("mail_semanal", 1)),
+            "seguimientos": len(db.seguimientos(e)), "tiene_portafolio": bool(db.leer_portafolio(e))}
+
+
+class PedidoPrefs(BaseModel):
+    dia_mail: Optional[int] = None
+    mail_semanal: Optional[bool] = None
+
+
+@app.post("/api/preferencias")
+def preferencias(p: PedidoPrefs, request: Request):
+    e = _requiere_sesion(request)
+    cambios = {}
+    if p.dia_mail is not None and 0 <= p.dia_mail <= 6:
+        cambios["dia_mail"] = p.dia_mail
+    if p.mail_semanal is not None:
+        cambios["mail_semanal"] = 1 if p.mail_semanal else 0
+    db.actualizar_usuario(e, **cambios)
+    return yo(request)
+
+
+# ================================================================== MEMORIA: ESTRATEGIAS SEGUIDAS
+
+class PedidoSeguir(BaseModel):
+    ticker: str
+    tipo: Optional[str] = None
+    estrategia: Optional[str] = ""
+
+
+@app.get("/api/estrategias")
+def estrategias(request: Request):
+    e = _requiere_sesion(request)
+    out = []
+    for s in db.seguimientos(e):
+        hist = db.historial(e, s["ticker"], 12)
+        out.append({**s, "historial": hist, "ultimo": hist[0] if hist else None})
+    otros = [h for h in db.historial(e, None, 40) if h["ticker"] not in {s["ticker"] for s in out}]
+    vistos, recientes = set(), []
+    for h in otros:
+        if h["ticker"] not in vistos:
+            vistos.add(h["ticker"])
+            recientes.append(h)
+    return {"seguidos": out, "buscados": recientes[:12]}
+
+
+@app.post("/api/seguir")
+def seguir(p: PedidoSeguir, request: Request):
+    e = _requiere_sesion(request)
+    t = p.ticker.strip().upper().replace(".BA", "")
+    if not RE_TICKER.match(t):
+        raise HTTPException(400, "Ticker inválido.")
+    db.seguir(e, t, p.tipo or resolver(t).tipo, (p.estrategia or "").strip()[:2000])
+    return estrategias(request)
+
+
+@app.post("/api/estrategia")
+def estrategia(p: PedidoSeguir, request: Request):
+    e = _requiere_sesion(request)
+    db.guardar_estrategia(e, p.ticker.strip().upper(), (p.estrategia or "").strip())
+    return {"ok": True}
+
+
+@app.delete("/api/seguir/{ticker}")
+def dejar(ticker: str, request: Request):
+    e = _requiere_sesion(request)
+    db.dejar_de_seguir(e, ticker.strip().upper())
+    return estrategias(request)
+
+
+ULTIMO_ENVIO_MANUAL: dict = {}
+
+
+@app.post("/api/estrategias/enviar-ahora")
+def enviar_ahora(request: Request):
+    e = _requiere_sesion(request)
+    if time.time() - ULTIMO_ENVIO_MANUAL.get(e, 0) < 3600:
+        raise HTTPException(429, "Ya pediste un informe en la última hora.")
+    if seguimiento.ESTADO["corriendo"]:
+        raise HTTPException(409, "Ya hay un informe semanal en curso. Probá en unos minutos.")
+    ULTIMO_ENVIO_MANUAL[e] = time.time()
+    url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
+    threading.Thread(target=seguimiento.correr_semanal, args=(url, e), daemon=True).start()
+    return {"ok": True, "mensaje": "Estamos analizando tus activos. El mail te llega en unos minutos."}
+
+
+# ================================================================== PORTAFOLIO
+
+class PedidoTexto(BaseModel):
+    texto: str
+
+
+class PedidoIOL(BaseModel):
+    usuario: str
+    clave: str
+
+
+class PedidoManual(BaseModel):
+    posiciones: list
+    efectivo: Optional[dict] = None
+
+
+class PedidoOptim(BaseModel):
+    tasa_libre: Optional[float] = 4.0
+    peso_max: Optional[float] = 40.0
+
+
+def _guardar_y_valuar(e: str, pos: list, ef: dict, fuente: str):
+    if not pos and not ef:
+        raise HTTPException(400, "No encontré activos. Revisá el archivo o el formato (ej.: AAPL 10).")
+    db.guardar_portafolio(e, pos, ef, fuente)
+    return portafolio_ver_(e)
+
+
+def portafolio_ver_(e: str):
+    pf = db.leer_portafolio(e)
+    if not pf:
+        return {"portafolio": None}
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    seguidos = {s["ticker"] for s in db.seguimientos(e)}
+    for p in v["posiciones"]:
+        p["seguido"] = p["ticker"] in seguidos
+    return {"portafolio": pf, "valuacion": json.loads(json.dumps(v, default=float))}
+
+
+@app.get("/api/portafolio")
+def portafolio_ver(request: Request):
+    return portafolio_ver_(_requiere_sesion(request))
+
+
+@app.post("/api/portafolio/texto")
+def portafolio_texto(p: PedidoTexto, request: Request):
+    e = _requiere_sesion(request)
+    pos, ef = cartera.leer_texto(p.texto[:20000])
+    return _guardar_y_valuar(e, pos, ef, "texto")
+
+
+@app.post("/api/portafolio/archivo")
+async def portafolio_archivo(request: Request, archivo: UploadFile = File(...)):
+    e = _requiere_sesion(request)
+    contenido = await archivo.read()
+    if len(contenido) > 5_000_000:
+        raise HTTPException(400, "El archivo es muy grande (máx. 5 MB).")
+    try:
+        pos, ef = cartera.leer_archivo(contenido, archivo.filename or "archivo.csv")
+    except Exception as ex:  # noqa: BLE001
+        raise HTTPException(400, f"No pude leer el archivo: {ex}")
+    return _guardar_y_valuar(e, pos, ef, f"archivo: {archivo.filename}")
+
+
+@app.post("/api/portafolio/iol")
+def portafolio_iol(p: PedidoIOL, request: Request):
+    e = _requiere_sesion(request)
+    try:
+        pos, ef = cartera.importar_iol(p.usuario.strip(), p.clave)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+    return _guardar_y_valuar(e, pos, ef, "InvertirOnline")
+
+
+@app.post("/api/portafolio/manual")
+def portafolio_manual(p: PedidoManual, request: Request):
+    e = _requiere_sesion(request)
+    pos = []
+    for x in p.posiciones[:200]:
+        t = str(x.get("ticker", "")).strip().upper().replace(".BA", "")
+        try:
+            c = float(x.get("cantidad") or 0)
+        except (TypeError, ValueError):
+            c = 0
+        if RE_TICKER.match(t) and c > 0:
+            pos.append({"ticker": t, "cantidad": c})
+    ef = {k: float(v or 0) for k, v in (p.efectivo or {}).items() if k in ("ARS", "USD")}
+    return _guardar_y_valuar(e, pos, ef, "manual")
+
+
+@app.post("/api/portafolio/optimizar")
+def portafolio_optimizar(p: PedidoOptim, request: Request):
+    e = _requiere_sesion(request)
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(400, "Primero cargá tu portafolio.")
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    o = cartera.optimizar(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100)
+    return JSONResponse(json.loads(json.dumps({"valuacion": v, "optimizacion": o}, default=float)))
+
+
+# ================================================================== MERCADO EN VIVO (franja de la portada)
+
+_MERCADO = {"t": 0, "datos": None}
+
+
+@app.get("/api/mercado")
+def mercado_hoy():
+    if _MERCADO["datos"] and time.time() - _MERCADO["t"] < 600:
+        return _MERCADO["datos"]
+    from tradingagents_ar.datos import paquete, mercado as mk
+    hoy = _hoy()
+    m = paquete._macro(hoy)
+    datos = {"dolares": m.get("dolares"), "brecha": m.get("brecha"), "riesgo_pais": m.get("riesgo_pais"),
+             "inflacion": (m.get("inflacion") or [None])[-1], "indices": []}
+    for tk, nombre in [("^MERV", "Merval"), ("^GSPC", "S&P 500"), ("GGAL.BA", "GGAL"), ("YPFD.BA", "YPF")]:
+        try:
+            df = mk.precios(tk, hoy, 10)
+            if len(df) >= 2:
+                c = df["Close"]
+                datos["indices"].append({"nombre": nombre, "valor": float(c.iloc[-1]),
+                                         "var": float((c.iloc[-1] / c.iloc[-2] - 1) * 100)})
+        except Exception:  # noqa: BLE001
+            pass
+    _MERCADO.update(t=time.time(), datos=json.loads(json.dumps(datos, default=float)))
+    return _MERCADO["datos"]
+
+
+# ================================================================== TAREA SEMANAL (la llama GitHub Actions)
+
+@app.post("/api/tareas/semanal")
+def tarea_semanal(request: Request, token: str = ""):
+    if os.getenv("TAREA_TOKEN") and token != os.getenv("TAREA_TOKEN"):
+        raise HTTPException(401, "Token inválido.")
+    if seguimiento.ESTADO["corriendo"]:
+        return {"iniciada": False, "corriendo": True}
+    url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
+    threading.Thread(target=seguimiento.correr_semanal, args=(url,), daemon=True).start()
+    return {"iniciada": True}
+
+
+@app.get("/api/tareas/semanal")
+def tarea_semanal_estado():
+    e = dict(seguimiento.ESTADO)
+    e["log"] = e["log"][-15:]
+    return e
