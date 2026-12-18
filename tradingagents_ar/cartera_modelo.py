@@ -129,8 +129,10 @@ def resumen(e: dict) -> dict:
 
 def unidades(ordenes: list, precios_ars: dict, ccl: float | None) -> None:
     """Agrega cuántos CEDEARs o acciones son, al último precio en pesos y al dólar CCL."""
+    ccl = ccl if ccl and math.isfinite(ccl) and ccl > 0 else None
     for o in ordenes:
         p = precios_ars.get(o["ticker"])
+        p = float(p) if p is not None and math.isfinite(float(p)) and float(p) > 0 else None
         o["precio_ars"] = p
         o["monto_ars"] = round(o["monto_usd"] * ccl, 0) if ccl else None
         o["unidades"] = int(o["monto_usd"] * ccl // p) if (p and ccl) else None
