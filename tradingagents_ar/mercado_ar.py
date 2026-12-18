@@ -181,11 +181,26 @@ def tasas_hoy() -> dict:
 def _yf_mensual(tickers: list[str], desde: str) -> pd.DataFrame:
     import yfinance as yf
 
-    def bajar():
-        df = yf.download(tickers, start=desde, progress=False, auto_adjust=True, group_by="column")
-        c = df["Close"] if isinstance(df.columns, pd.MultiIndex) else df[["Close"]].rename(columns={"Close": tickers[0]})
+    def leer(lista):
+        df = yf.download(lista, start=desde, progress=False, auto_adjust=True, group_by="column")
+        if df is None or df.empty:
+            return pd.DataFrame()
+        c = df["Close"] if isinstance(df.columns, pd.MultiIndex) else df[["Close"]].rename(columns={"Close": lista[0]})
         c.index = pd.to_datetime(c.index).tz_localize(None)
         return c
+
+    def bajar():
+        c = leer(tickers)
+        # Yahoo a veces devuelve la descarga incompleta (límite de pedidos): los que faltan se piden de a uno
+        faltan = [t for t in tickers if t not in c.columns or c[t].dropna().empty]
+        for t in faltan:
+            try:
+                x = leer([t])
+                if t in x.columns and not x[t].dropna().empty:
+                    c = c.drop(columns=[t], errors="ignore").join(x[[t]], how="outer")
+            except Exception:  # noqa: BLE001
+                pass
+        return c.reindex(columns=tickers)   # siempre las mismas columnas (vacías si Yahoo no dio el dato)
     return cacheado(f"mar|yf|{','.join(tickers)}|{desde}|{dt.date.today()}", bajar, ttl_horas=12)
 
 
@@ -217,8 +232,9 @@ def _historia_usd(desde: str) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     infl_m = (infl / 100).resample("ME").last()
     yfm = yfd.resample("ME").last().pct_change()
     cols = {}
+    yfm = yfm.reindex(columns=["SPY", "QQQ", "GLD", "BTC-USD", "GGAL", "YPF", "PAM", "BMA"])
     cols["sp500"], cols["nasdaq"], cols["oro"], cols["cripto"] = yfm["SPY"], yfm["QQQ"], yfm["GLD"], yfm["BTC-USD"]
-    cols["merval"] = yfm[["GGAL", "YPF", "PAM", "BMA"]].mean(axis=1)
+    cols["merval"] = yfm[["GGAL", "YPF", "PAM", "BMA"]].mean(axis=1, skipna=True)   # con las que haya
     for clase, tk in (("sob_corto", "GD30D"), ("sob_largo", "GD35D")):
         s = bonos[tk]
         cols[clase] = s.resample("ME").last().pct_change() if s is not None and len(s) > 200 else None
@@ -230,6 +246,11 @@ def _historia_usd(desde: str) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     cols["mep"] = pd.Series(0.0, index=mep_m.index)
     H = pd.DataFrame({k: v for k, v in cols.items() if v is not None})
     H = H[H.index >= pd.Timestamp(desde)].iloc[:-1]  # el mes en curso está incompleto
+    if "sp500" not in H or H["sp500"].isna().mean() > 0.3:
+        if "nasdaq" in H and H["nasdaq"].isna().mean() <= 0.3:
+            H["sp500"] = H["nasdaq"]
+        else:
+            raise RuntimeError("Yahoo Finance no devolvió los precios del S&P 500. Probá de nuevo en unos minutos.")
     for k in IDS:  # si una serie falta (por ejemplo data912 caído), se usa la más parecida
         if k not in H or H[k].isna().mean() > 0.3:
             H[k] = H["sp500"] if k in ACCIONES else H["tasa_pesos"]
