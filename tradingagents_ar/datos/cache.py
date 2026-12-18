@@ -3,7 +3,9 @@ de datos (Neon: sobrevive a los reinicios). Lo que tarda en calcularse o bajarse
 import hashlib
 import os
 import pickle
+import threading
 import time
+import uuid
 
 from ..config import CONFIG
 
@@ -25,10 +27,18 @@ def _db():
 
 
 def _a_disco(ruta: str, valor) -> None:
-    tmp = ruta + f".{os.getpid()}.tmp"
-    with open(tmp, "wb") as f:
-        pickle.dump(valor, f)
-    os.replace(tmp, ruta)
+    """Guardar en el caché nunca puede romper la página: si falla, se sigue sin guardar.
+    Cada escritura usa su propio archivo temporal (antes dos hilos guardando lo mismo chocaban)."""
+    tmp = f"{ruta}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(tmp, "wb") as f:
+            pickle.dump(valor, f)
+        os.replace(tmp, ruta)
+    except Exception:  # noqa: BLE001
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 
 def cacheado(clave: str, funcion, ttl_horas: float = 12):
@@ -46,7 +56,10 @@ def cacheado(clave: str, funcion, ttl_horas: float = 12):
         if guardado is not None:
             valor, creado = guardado
             _a_disco(ruta, valor)
-            os.utime(ruta, (creado, creado))   # que venza cuando vence en la base, no más tarde
+            try:
+                os.utime(ruta, (creado, creado))   # que venza cuando vence en la base, no más tarde
+            except OSError:
+                pass
             return valor
     t0 = time.time()
     valor = funcion()
