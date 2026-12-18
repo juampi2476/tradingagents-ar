@@ -996,6 +996,7 @@ class PedidoMercado(BaseModel):
     moneda_medida: Optional[str] = "usd"
     aporte_mensual: Optional[float] = 0
     sin_cripto: Optional[bool] = False
+    metodo: Optional[str] = "markowitz"
 
 
 _MERCADO_CACHE: dict = {}
@@ -1028,16 +1029,17 @@ def mercado_armar(p: PedidoMercado, request: Request):
     mon_m = "ars_real" if p.moneda_medida == "ars_real" else "usd"
     cfg["mercado"] = {"horizonte_meses": meses, "presupuesto": presupuesto, "moneda_presupuesto": mon_p,
                       "moneda_medida": mon_m, "aporte_mensual": max(0.0, float(p.aporte_mensual or 0)),
-                      "sin_cripto": bool(p.sin_cripto)}
+                      "sin_cripto": bool(p.sin_cripto),
+                      "metodo": p.metodo if p.metodo in mercado_ar.METODOS_CARTERA else "markowitz"}
     cfg.setdefault("frecuencia", "mensual")
     cfg.setdefault("universo", "con_cripto")
     cfg.setdefault("canal", "mail")
     cfg.setdefault("activo", False)  # guardar acá no activa los envíos del analista quant
     db.guardar_quant_config(e, cfg)
-    clave = (_hoy(), cfg["perfil"], meses, round(presupuesto), mon_p, mon_m, bool(p.sin_cripto))
+    clave = (_hoy(), cfg["perfil"], meses, round(presupuesto), mon_p, mon_m, bool(p.sin_cripto), cfg["mercado"]["metodo"])
     if clave not in _MERCADO_CACHE:
         try:
-            res = mercado_ar.armar(cfg["perfil"], meses, presupuesto, mon_p, mon_m, bool(p.sin_cripto))
+            res = mercado_ar.armar(cfg["perfil"], meses, presupuesto, mon_p, mon_m, bool(p.sin_cripto), cfg["mercado"]["metodo"])
         except Exception as err:  # noqa: BLE001
             raise HTTPException(502, f"No se pudieron bajar los datos del mercado: {err}")
         if len(_MERCADO_CACHE) > 20:
