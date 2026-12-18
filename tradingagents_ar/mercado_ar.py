@@ -278,42 +278,96 @@ def a_moneda(E_usd: dict, H_usd: pd.DataFrame, mep_m: pd.Series, infl_m: pd.Seri
 
 # ------------------------------------------------------------------ optimización
 
+VOL_OBJETIVO = {"conservador": 0.08, "moderado": 0.12, "agresivo": 0.18, "muy_agresivo": 0.25}  # igual que el analista quant
+
+
+def _resolver(mu: np.ndarray, S: np.ndarray, vol_max: float, cons_base: list, bounds: list) -> np.ndarray | None:
+    """Máximo retorno esperado con volatilidad anual ≤ vol_max (frontera eficiente de Markowitz)."""
+    cons = cons_base + [{"type": "ineq", "fun": lambda w: vol_max ** 2 - w @ S @ w * 12}]
+    mejor = None
+    n = len(mu)
+    for w0 in (np.full(n, 1 / n), np.eye(n)[int(np.argmin(np.diag(S)))]):
+        w0 = np.clip(w0, [b[0] for b in bounds], [b[1] for b in bounds])
+        w0 = w0 / w0.sum()
+        r = minimize(lambda w: -(w @ mu), w0, method="SLSQP", bounds=bounds, constraints=cons,
+                     options={"maxiter": 600, "ftol": 1e-12})
+        x = r.x
+        # se acepta si cumple todas las restricciones (SLSQP a veces avisa "fallo" con una solución válida)
+        factible = (all(c["fun"](x) >= -1e-6 for c in cons if c["type"] == "ineq")
+                    and all(abs(c["fun"](x)) < 1e-6 for c in cons if c["type"] == "eq")
+                    and all(lo - 1e-9 <= xi <= hi + 1e-9 for xi, (lo, hi) in zip(x, bounds)))
+        if factible and (mejor is None or x @ mu > mejor @ mu):
+            mejor = x
+    return mejor
+
+
 def optimizar(E: dict, H: pd.DataFrame, perfil: str, meses: int, sin_cripto: bool = False) -> dict:
+    """La cartera que MÁS rinde sin pasarse del riesgo (volatilidad) que acepta tu perfil, respetando los
+    topes por horizonte, acciones, riesgo argentino y cripto. Si con esos topes no se llega al riesgo
+    objetivo, queda por debajo (más tranquila). También calcula la frontera eficiente para mostrar
+    cuánto rendiría aceptando más riesgo."""
     P = PERFIL_MV[perfil]
     riesgo_h, liq_min = tope_horizonte(meses)
     riesgo_max = min(P["riesgo_max"], riesgo_h)
     acc_max = min(P["acciones_max"], riesgo_max)
     cripto_max = 0.0 if sin_cripto else min(P["cripto_max"], riesgo_max)
     mu = np.array([(1 + E[k]) ** (1 / 12) - 1 for k in IDS])
-    S = H[IDS].cov().values
-    S = S + np.eye(len(IDS)) * 1e-6
-    lam = P["lambda"]
+    S = H[IDS].cov().values + np.eye(len(IDS)) * 1e-6
     idx = {k: i for i, k in enumerate(IDS)}
     sel = lambda ks: np.array([1.0 if k in ks else 0.0 for k in IDS])  # noqa: E731
-    cons = [{"type": "eq", "fun": lambda w: w.sum() - 1},
-            {"type": "ineq", "fun": lambda w: riesgo_max - sel(RIESGOSAS) @ w},
-            {"type": "ineq", "fun": lambda w: acc_max - sel(ACCIONES) @ w},
-            {"type": "ineq", "fun": lambda w: sel(LIQUIDEZ) @ w - liq_min},
-            {"type": "ineq", "fun": lambda w: P["arg_max"] - sel(ARGENTINA) @ w}]
-    bounds = [(0, 0.6)] * len(IDS)
-    bounds[idx["cripto"]] = (0, cripto_max)
-    bounds[idx["merval"]] = (0, min(P["merval_max"], acc_max))
 
-    def obj(w):
-        return -(w @ mu - lam / 2 * w @ S @ w)
-    w0 = np.full(len(IDS), 1 / len(IDS))
-    w0[idx["cripto"]] = 0
-    w0 /= w0.sum()
-    r = minimize(obj, w0, method="SLSQP", bounds=bounds, constraints=cons, options={"maxiter": 500, "ftol": 1e-12})
-    w = np.clip(r.x, 0, None)
+    def restricciones(riesgo_max, acc_max, arg_max, cripto_max, merval_max):
+        cons = [{"type": "eq", "fun": lambda w: w.sum() - 1},
+                {"type": "ineq", "fun": lambda w: riesgo_max - sel(RIESGOSAS) @ w},
+                {"type": "ineq", "fun": lambda w: acc_max - sel(ACCIONES) @ w},
+                {"type": "ineq", "fun": lambda w: sel(LIQUIDEZ) @ w - liq_min},
+                {"type": "ineq", "fun": lambda w: arg_max - sel(ARGENTINA) @ w}]
+        b = [(0, 0.6)] * len(IDS)
+        b[idx["cripto"]] = (0, cripto_max)
+        b[idx["merval"]] = (0, merval_max)
+        return cons, b
+
+    cons, bounds = restricciones(riesgo_max, acc_max, P["arg_max"], cripto_max, min(P["merval_max"], acc_max))
+    vol_obj = VOL_OBJETIVO[perfil]
+    w = _resolver(mu, S, vol_obj, cons, bounds)
+    if w is None:  # sin solución con el tope de riesgo: la de menor riesgo posible
+        r = minimize(lambda w: w @ S @ w, np.full(len(IDS), 1 / len(IDS)), method="SLSQP", bounds=bounds, constraints=cons)
+        w = r.x
+    w = np.clip(w, 0, None)
     w[w < 0.01] = 0
     w = w / w.sum()
     ret = float((1 + w @ mu) ** 12 - 1)
     vol = float(np.sqrt(w @ S @ w * 12))
-    return {"pesos": {k: float(w[i]) for i, k in enumerate(IDS)}, "ret": ret, "vol": vol,
+    # frontera: con los topes de tu horizonte, pero con los del perfil más agresivo, para ver el trade-off
+    Pm = PERFIL_MV["muy_agresivo"]
+    c2, b2 = restricciones(riesgo_h, min(Pm["acciones_max"], riesgo_h), Pm["arg_max"],
+                           0.0 if sin_cripto else min(Pm["cripto_max"], riesgo_h), Pm["merval_max"])
+    frontera = []
+    for v in (0.03, 0.05, 0.07, 0.09, 0.12, 0.15, 0.18, 0.22, 0.26, 0.30, 0.35):
+        wf = _resolver(mu, S, v, c2, b2)
+        if wf is None:
+            continue
+        vf = float(np.sqrt(wf @ S @ wf * 12))
+        rf = float((1 + wf @ mu) ** 12 - 1)
+        if not frontera or rf * 100 > frontera[-1]["ret"] + 0.05:
+            frontera.append({"vol": round(vf * 100, 1), "ret": round(rf * 100, 1)})
+    perfiles = {}
+    for pid in PERFIL_MV:  # dónde cae cada perfil con tu horizonte
+        if pid == perfil:
+            perfiles[pid] = {"vol": round(vol * 100, 1), "ret": round(ret * 100, 1)}
+            continue
+        Pp = PERFIL_MV[pid]
+        rm = min(Pp["riesgo_max"], riesgo_h)
+        am = min(Pp["acciones_max"], rm)
+        cp, bp = restricciones(rm, am, Pp["arg_max"], 0.0 if sin_cripto else min(Pp["cripto_max"], rm), min(Pp["merval_max"], am))
+        wp = _resolver(mu, S, VOL_OBJETIVO[pid], cp, bp)
+        if wp is not None:
+            perfiles[pid] = {"vol": round(float(np.sqrt(wp @ S @ wp * 12)) * 100, 1),
+                             "ret": round(float((1 + wp @ mu) ** 12 - 1) * 100, 1)}
+    return {"pesos": {k: float(w[i]) for i, k in enumerate(IDS)}, "ret": ret, "vol": vol, "vol_objetivo": vol_obj,
             "limites": {"riesgo_max": riesgo_max, "acciones_max": acc_max, "cripto_max": cripto_max, "liquidez_min": liq_min,
                         "argentina_max": P["arg_max"], "merval_max": min(P["merval_max"], acc_max)},
-            "ok": bool(r.success)}
+            "frontera": frontera, "perfiles": perfiles, "ok": True}
 
 
 # ------------------------------------------------------------------ de pesos a órdenes con el presupuesto
