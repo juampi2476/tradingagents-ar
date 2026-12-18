@@ -409,10 +409,10 @@ def _concentrar(w: np.ndarray, i_b: int | None, minimo: float = PESO_MINIMO) -> 
     """Las posiciones muy chicas no valen la comisión. El peso de los satélites se concentra en sus mejores
     ideas (las de más peso) hasta que cada una llegue al mínimo. Antes se descartaban y su peso iba a parar
     al S&P 500, que terminaba quedándose con casi toda la cartera."""
+    w = np.nan_to_num(np.array(w, dtype=float), nan=0.0, posinf=0.0, neginf=0.0).clip(min=0)
     tot = float(w.sum())
     if tot <= 0:
         return w
-    w = np.array(w, dtype=float)
     b = w[i_b] if i_b is not None else 0.0
     if i_b is not None:
         w[i_b] = 0.0
