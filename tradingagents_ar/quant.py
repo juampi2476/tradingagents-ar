@@ -82,7 +82,12 @@ ESTRATEGIAS = {
     "valmom": {"nombre": "Value + momentum (50/50)", "paper": "Asness, Moskowitz y Pedersen (2013), Journal of Finance",
                "fiel": "Combinación 50/50 de value y momentum, que se compensan.",
                "adaptacion": "Long-only con los dos indicadores de arriba."},
+    "spy_trend": {"nombre": "S&P 500 con filtro de tendencia", "paper": "Moskowitz, Ooi y Pedersen (2012); Hurst, Ooi y Pedersen (2017)",
+                  "fiel": "Momentum de serie de tiempo aplicado al índice: comprado si su retorno de 12 meses supera la tasa sin riesgo.",
+                  "adaptacion": "En vez de vender en corto cuando la señal es negativa, pasa a liquidez (letras del Tesoro de EE.UU.)."},
 }
+SATELITES = ["tsmom", "xsmom", "trend", "value", "valmom"]
+NUCLEO = "spy_trend"
 
 
 def universo(opcion: str, propios: list[str] | None = None) -> dict:
@@ -171,6 +176,13 @@ def pesos_estrategia(nombre: str, S: dict, fecha) -> pd.Series:
         return w / w.sum() if w.sum() > 0 else w
     if nombre == "xsmom":
         return _top(S["mom"].loc[fecha].where(ok))
+    if nombre == "spy_trend":
+        w = pd.Series(0.0, index=vol.index)
+        r12 = S["r12"].loc[fecha].get(BENCH)
+        rf12 = float(S["rf_anual"].get(fecha, 0.0)) if "rf_anual" in S else 0.0
+        if BENCH in w.index and r12 is not None and not pd.isna(r12) and r12 > rf12:
+            w[BENCH] = 1.0
+        return w
     if nombre == "value":
         return _top(S["value"].loc[fecha].where(ok))
     if nombre == "valmom":
@@ -194,7 +206,10 @@ def _limitar(w: pd.Series, maximo: float, cripto_max: float) -> pd.Series:
     if tot > 0:
         w = w.where(w >= PESO_MINIMO * tot, 0.0)
         w = w / w.sum() * tot if w.sum() > 0 else w
+    indice = w.get(BENCH) if BENCH in w.index else None
     w = w.clip(upper=maximo)
+    if indice is not None:  # el S&P 500 es un índice ya diversificado: no se le aplica el tope por activo
+        w[BENCH] = indice
     c = [t for t in w.index if t in CRIPTO]
     if c and w[c].sum() > cripto_max:
         w[c] = w[c] * (cripto_max / w[c].sum()) if w[c].sum() > 0 else 0
@@ -214,65 +229,80 @@ def asignar(hist: pd.DataFrame, nombres: list[str]) -> pd.Series:
     return a / a.sum() if a.sum() > 0 else a
 
 
+def combinar(pesos_hoy: dict, a: pd.Series, nucleo: float) -> pd.Series:
+    """Núcleo + satélite (extensión propia): una parte fija en el S&P 500 con filtro de tendencia y el
+    resto repartido entre las demás estrategias según `asignar`. Si ninguna satélite califica, esa parte
+    queda en liquidez."""
+    base = pesos_hoy[NUCLEO] * nucleo if NUCLEO in pesos_hoy else 0
+    sat = sum(pesos_hoy[n] * a.get(n, 0) for n in SATELITES if n in pesos_hoy)
+    return base + sat * ((1 - nucleo) if NUCLEO in pesos_hoy else 1)
+
+
+def _banda(w: pd.Series, prev: pd.Series, banda: float) -> pd.Series:
+    """No tocar un activo si está a menos de `banda` de su objetivo (ahorra comisiones)."""
+    w = w.where((w - prev).abs() >= banda, prev)
+    return w / w.sum() if w.sum() > 1 else w
+
+
 def backtest(diario: pd.DataFrame, nombres: list[str] | None = None, perfil: dict | None = None,
-             desde_meses: int = 13, banda: float = 0.03) -> dict:
+             desde_meses: int = 13, banda: float = 0.03, rf_anual: pd.Series | None = None) -> dict:
     """Backtest mensual. La señal de fin del mes t se aplica al retorno del mes t+1 (sin mirar el futuro).
-    Costos: COSTO por cada peso que se compra o se vende."""
+    Costos: COSTO por cada peso que se compra o se vende. La parte en liquidez rinde la tasa de las letras
+    del Tesoro de EE.UU. a 3 meses conocida al momento de decidir (rf_anual, en decimal anual)."""
     nombres = nombres or list(ESTRATEGIAS)
     S = señales(diario)
+    rf = (rf_anual.reindex(S["precio"].index, method="ffill").fillna(0) if rf_anual is not None
+          else pd.Series(0.0, index=S["precio"].index))
+    S["rf_anual"] = rf
     R = S["precio"].pct_change(fill_method=None)              # retorno del mes
     fechas = S["precio"].index
     perfil = perfil or {}
     maximo, cripto_max, vol_obj = perfil.get("max_activo", 1.0), perfil.get("cripto_max", 1.0), perfil.get("vol_obj")
+    nucleo = perfil.get("nucleo", 0.5)
     out = {n: {"r": [], "turn": [], "w": None} for n in nombres}
     combo = {"r": [], "turn": [], "w": pd.Series(0.0, index=diario.columns), "exp": []}
-    rets_hist = {n: [] for n in nombres}
-    idx = []
+    idx, rf_meses = [], []
     for i in range(desde_meses + 48, len(fechas) - 1):   # 5 años de historia para value
         f, sig = fechas[i], fechas[i + 1]
         r_sig = R.loc[sig].fillna(0)
+        rf_m = (1 + float(rf.loc[f])) ** (1 / 12) - 1
         pesos_hoy = {}
         for n in nombres:
             w = pesos_estrategia(n, S, f).reindex(diario.columns).fillna(0)
-            pesos_hoy[n] = w
             prev = out[n]["w"] if out[n]["w"] is not None else w * 0
+            w = _banda(w, prev, banda)
+            pesos_hoy[n] = w
             turn = float((w - prev).abs().sum())
-            r = float((w * r_sig).sum()) - turn * COSTO
+            r = float((w * r_sig).sum()) + (1 - float(w.sum())) * rf_m - turn * COSTO
             out[n]["r"].append(r)
             out[n]["turn"].append(turn)
-            # los pesos derivan con los precios hasta el próximo rebalanceo
             drift = w * (1 + r_sig)
-            out[n]["w"] = drift / drift.sum() * w.sum() if drift.sum() > 0 else w
-        # --- combinación: paridad de riesgo entre estrategias (vol de 36 meses previos) y control de vol
-        hist = pd.DataFrame({n: out[n]["r"][:-1] for n in nombres})
-        a = asignar(hist, nombres)
-        wc = sum(pesos_hoy[n] * a[n] for n in nombres)
+            tot = float(drift.sum() + (1 - w.sum()) * (1 + rf_m))
+            out[n]["w"] = drift / tot if tot > 0 else drift
+        # --- combinación: núcleo + satélites (paridad de riesgo, solo las que vienen ganando) y control de vol
+        hist = pd.DataFrame({n: out[n]["r"][:-1] for n in SATELITES if n in nombres})
+        a = asignar(hist, list(hist.columns))
+        wc = combinar(pesos_hoy, a, nucleo)
         wc = _limitar(wc, maximo, cripto_max)
         exp = 1.0
         if vol_obj:
-            # Moreira y Muir: exposición ∝ 1/varianza reciente; acá con la vol de los pesos actuales
             ventana = diario.loc[:f].tail(126).pct_change(fill_method=None)
             cols = wc[wc > 0].index
             if len(cols):
                 cov = ventana[cols].cov().fillna(0) * 252
                 v = float(np.sqrt(max(wc[cols] @ cov.values @ wc[cols], 1e-12)))
                 exp = min(1.0, vol_obj / v) if v > 0 else 1.0
-        wc = wc * exp
-        # banda de no operar (igual que las órdenes reales): si un activo está cerca de su objetivo, no se toca
-        prev = combo["w"].reindex(wc.index).fillna(0)
-        wc = wc.where((wc - prev).abs() >= banda, prev)
-        if wc.sum() > 1:
-            wc = wc / wc.sum()
+        wc = _banda(wc * exp, combo["w"].reindex(wc.index).fillna(0), banda)
         turn = float((wc - combo["w"]).abs().sum())
-        r = float((wc * r_sig).sum()) - turn * COSTO
+        r = float((wc * r_sig).sum()) + (1 - float(wc.sum())) * rf_m - turn * COSTO
         combo["r"].append(r)
         combo["turn"].append(turn)
         combo["exp"].append(float(wc.sum()))
         drift = wc * (1 + r_sig)
-        combo["w"] = drift  # la parte en liquidez queda quieta (sin rendimiento: conservador)
-        tot = float(drift.sum() + (1 - wc.sum()))
+        tot = float(drift.sum() + (1 - wc.sum()) * (1 + rf_m))
         combo["w"] = drift / tot if tot > 0 else drift
         idx.append(sig)
+        rf_meses.append(rf_m)
     idx = pd.DatetimeIndex(idx)
     series = {n: pd.Series(out[n]["r"], idx) for n in nombres}
     series["cartera"] = pd.Series(combo["r"], idx)
@@ -280,9 +310,8 @@ def backtest(diario: pd.DataFrame, nombres: list[str] | None = None, perfil: dic
     ew = R.reindex(idx).mean(axis=1).fillna(0)
     turnover = {n: float(np.mean(out[n]["turn"]) * 12) for n in nombres}
     turnover["cartera"] = float(np.mean(combo["turn"]) * 12)
-    return {"series": series, "bench": bench, "iguales": ew, "turnover": turnover,
-            "exposicion_media": float(np.mean(combo["exp"])) if combo["exp"] else None,
-            "ultimos_pesos": {n: pesos_hoy[n] for n in nombres} if len(idx) else {}}
+    return {"series": series, "bench": bench, "iguales": ew, "turnover": turnover, "rf": pd.Series(rf_meses, idx),
+            "exposicion_media": float(np.mean(combo["exp"])) if combo["exp"] else None}
 
 
 # ------------------------------------------------------------------ métricas
@@ -379,13 +408,13 @@ def pbo_cscv(M: pd.DataFrame, S: int = 8) -> float | None:
 # ------------------------------------------------------------------ análisis completo
 
 PERFILES = {
-    "conservador": {"nombre": "Conservador", "vol_obj": 0.08, "max_activo": 0.10, "cripto_max": 0.0,
+    "conservador": {"nucleo": 0.6, "nombre": "Conservador", "vol_obj": 0.08, "max_activo": 0.10, "cripto_max": 0.0,
                     "desc": "Prioriza no perder: volatilidad objetivo 8 % anual, máximo 10 % por activo, sin cripto."},
-    "moderado": {"nombre": "Moderado", "vol_obj": 0.12, "max_activo": 0.12, "cripto_max": 0.05,
+    "moderado": {"nucleo": 0.5, "nombre": "Moderado", "vol_obj": 0.12, "max_activo": 0.12, "cripto_max": 0.05,
                  "desc": "Equilibrio: volatilidad objetivo 12 % anual, máximo 12 % por activo, hasta 5 % en cripto."},
-    "agresivo": {"nombre": "Agresivo", "vol_obj": 0.18, "max_activo": 0.15, "cripto_max": 0.10,
+    "agresivo": {"nucleo": 0.4, "nombre": "Agresivo", "vol_obj": 0.18, "max_activo": 0.15, "cripto_max": 0.10,
                  "desc": "Busca más retorno: volatilidad objetivo 18 % anual, máximo 15 % por activo, hasta 10 % en cripto."},
-    "muy_agresivo": {"nombre": "Muy agresivo", "vol_obj": 0.25, "max_activo": 0.20, "cripto_max": 0.20,
+    "muy_agresivo": {"nucleo": 0.3, "nombre": "Muy agresivo", "vol_obj": 0.25, "max_activo": 0.20, "cripto_max": 0.20,
                      "desc": "Acepta caídas grandes: volatilidad objetivo 25 % anual, máximo 20 % por activo, hasta 20 % en cripto."},
 }
 
@@ -401,6 +430,25 @@ def perfil_de_respuestas(resp: dict) -> tuple[str, int]:
     if p <= 16:
         return "agresivo", p
     return "muy_agresivo", p
+
+
+def tasa_libre(hasta: str) -> pd.Series | None:
+    """Tasa anual (decimal) de las letras del Tesoro de EE.UU. a 3 meses (^IRX), a fin de cada mes."""
+    import yfinance as yf
+
+    def bajar():
+        d = yf.download("^IRX", start="2005-01-01", end=(pd.Timestamp(hasta) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                        progress=False, auto_adjust=False)
+        if d is None or d.empty:
+            return None
+        c = d["Close"]
+        c = c.iloc[:, 0] if isinstance(c, pd.DataFrame) else c
+        c.index = pd.to_datetime(c.index).tz_localize(None)
+        return (c / 100).resample("ME").last().ffill()
+    try:
+        return cacheado(f"quant|irx|{hasta}", bajar)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def diario_universo(hasta: str, opcion_universo: str = "con_cripto", propios: list[str] | None = None) -> pd.DataFrame:
@@ -449,7 +497,8 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
     if diario.empty:
         return {"error": "No se pudieron bajar los precios."}
     perfil = PERFILES[perfil_id]
-    bt = backtest(diario, perfil=perfil, banda=banda)
+    rf = tasa_libre(hasta)
+    bt = backtest(diario, perfil=perfil, banda=banda, rf_anual=rf)
     sr = bt["series"]
     if len(sr["cartera"]) < 48:
         return {"error": "Hace falta más historia para un backtest confiable."}
@@ -464,21 +513,27 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
         lo, hi = sharpe_bootstrap(r)
         filas.append({
             "id": n, "nombre": ESTRATEGIAS[n]["nombre"] if n in ESTRATEGIAS else f"Tu cartera ({perfil['nombre']})",
-            "paper": ESTRATEGIAS.get(n, {}).get("paper", "Combinación por paridad de riesgo + control de volatilidad (Moreira y Muir 2017)"),
+            "paper": ESTRATEGIAS.get(n, {}).get("paper", f"Núcleo {perfil['nucleo'] * 100:.0f} % en S&P 500 con tendencia + satélites por paridad de riesgo + control de volatilidad (Moreira y Muir 2017)"),
             "todo": metricas(r, bt["bench"], bt["turnover"][n]), "dentro": metricas(ins, bt["bench"]),
             "prueba_final": metricas(oos, bt["bench"]),
             "sharpe_ic90": [lo, hi], "psr": sharpe_probabilistico(r), "dsr": sharpe_deflactado(r, srs_mens),
             "curva": [round(float(x), 4) for x in (1 + r).cumprod().values]})
+    # S&P 500 al mismo riesgo que tu cartera: una parte en el índice y el resto en letras del Tesoro
+    k_eq = min(1.0, float(sr["cartera"].std() / bt["bench"].std())) if bt["bench"] is not None and bt["bench"].std() > 0 else 1.0
+    bench_eq = k_eq * bt["bench"] + (1 - k_eq) * bt["rf"] if bt["bench"] is not None else None
     bench_m = metricas(bt["bench"], None) if bt["bench"] is not None else {}
     bench_oos = metricas(bt["bench"][bt["bench"].index >= corte]) if bt["bench"] is not None else {}
     ew_m, ew_oos = metricas(bt["iguales"]), metricas(bt["iguales"][bt["iguales"].index >= corte])
     pbo = pbo_cscv(M)
     # ---------- cartera de hoy (datos hasta el último fin de mes completo o hasta hoy)
     S = señales(diario)
+    S["rf_anual"] = (rf.reindex(S["precio"].index, method="ffill").fillna(0) if rf is not None
+                     else pd.Series(0.0, index=S["precio"].index))
     f = S["precio"].index[-1]
-    a = asignar(M, nombres)
+    sats = [n for n in SATELITES if n in nombres]
+    a = asignar(M[sats], sats)
     pes = {n: pesos_estrategia(n, S, f).reindex(diario.columns).fillna(0) for n in nombres}
-    w = sum(pes[n] * a[n] for n in nombres)
+    w = combinar(pes, a, perfil["nucleo"])
     w = _limitar(w, perfil["max_activo"], perfil["cripto_max"])
     ventana = diario.tail(126).pct_change(fill_method=None)
     cols = w[w > 0].index
@@ -505,7 +560,13 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
             "bench": {"nombre": "S&P 500 (SPY)", "todo": bench_m, "prueba_final": bench_oos,
                       "curva": [round(float(x), 4) for x in (1 + bt["bench"]).cumprod().values] if bt["bench"] is not None else []},
             "iguales": {"todo": ew_m, "prueba_final": ew_oos},
-            "asignacion_estrategias": {n: round(float(a[n]) * 100, 1) for n in nombres},
+            "bench_mismo_riesgo": {"nombre": f"S&P 500 al mismo riesgo ({k_eq * 100:.0f} % índice + {100 - k_eq * 100:.0f} % letras)",
+                                   "todo": metricas(bench_eq) if bench_eq is not None else {},
+                                   "prueba_final": metricas(bench_eq[bench_eq.index >= corte]) if bench_eq is not None else {},
+                                   "curva": [round(float(x), 4) for x in (1 + bench_eq).cumprod().values] if bench_eq is not None else []},
+            "tasa_libre_hoy": round(float(rf.iloc[-1]) * 100, 2) if rf is not None and len(rf) else None,
+            "asignacion_estrategias": {**{n: round(float(a.get(n, 0)) * (1 - perfil["nucleo"]) * 100, 1) for n in sats},
+                                       NUCLEO: round(perfil["nucleo"] * 100, 1)},
             # retornos mensuales netos de costos (para el simulador de la página)
             "retornos": {n: [round(float(x), 5) for x in sr[n].values] for n in nombres + ["cartera"]},
             "retornos_bench": [round(float(x), 5) for x in bt["bench"].values] if bt["bench"] is not None else [],
@@ -516,7 +577,7 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
             "info_estrategias": ESTRATEGIAS, "costo_lado": round(COSTO * 100, 3),
             "sesgos": ["Supervivencia: el universo son los CEDEARs que existen HOY; empresas que quebraron o se dejaron de cotizar no están, y eso infla los resultados del pasado.",
                        "Las señales se calculan con el precio del subyacente en dólares; el CEDEAR puede desviarse por el CCL y por el spread.",
-                       "La liquidez se supone sin rendimiento (conservador): en la realidad podría rendir algo en dólares.",
+                       "La liquidez rinde en el backtest la tasa de las letras del Tesoro de EE.UU. a 3 meses; en la práctica, un fondo de liquidez en dólares o una caución en dólares rinde algo parecido o menos.",
                        "Antes de 2024 los ETF de bitcoin y ether no existían: se usa el precio de la cripto."]}
 
 
