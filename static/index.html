@@ -280,6 +280,7 @@ textarea:focus{border-color:var(--ind)}
     <button data-v="analizar" class="on">🔍 Analizar</button>
     <button data-v="portafolio">💼 Mi portafolio</button>
     <button data-v="estrategias">⭐ Mis estrategias<span class="n oculto" id="nSeg"></span></button>
+    <button data-v="mercado">🇦🇷 Mejor cartera</button>
     <button data-v="quant">🤖 Analista quant</button>
   </nav>
 
@@ -744,6 +745,77 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
 
   <!-- ================= MIS ESTRATEGIAS ================= -->
 
+
+  <div class="vista" id="v-mercado">
+    <div class="card" style="margin-bottom:14px">
+      <div class="ctit"><h4>🇦🇷 La mejor cartera con todo el mercado argentino</h4><span class="sub">pesos, plazo fijo, bonos CER, dólar MEP, bonos en dólares, CEDEARs, acciones, oro y cripto</span></div>
+      <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Contanos tu situación y el programa mira <b>todo lo que se puede comprar hoy en Argentina</b>, estima cuánto puede rendir y cuánto riesgo tiene cada opción con datos de hoy (tasas, TIR de los bonos, riesgo país, inflación y dólar esperados por el relevamiento del BCRA), y arma la combinación que <b>más rinde para el riesgo que aceptás</b>. Después te dice exactamente qué comprar con tu presupuesto.</p>
+      <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Cómo decide:</b> cada tipo de inversión tiene un retorno esperado y un riesgo. El programa busca la mezcla que maximiza "retorno esperado menos un castigo por riesgo", y ese castigo es más grande cuanto más conservador sos (es el método de Markowitz, premio Nobel de Economía 1990).<br><br>
+<b>De dónde salen los retornos esperados</b> (no se inventan):<br>
+• <b>Pesos (caución, plazo fijo, LECAP)</b>: la tasa que se paga hoy.<br>
+• <b>Bonos CER</b>: su TIR real de hoy más la inflación esperada.<br>
+• <b>Bonos en dólares</b>: la tasa del Tesoro de EE.UU. más el riesgo país, que es justamente cuánto más pagan esos bonos.<br>
+• <b>Acciones</b>: la tasa del Tesoro más una prima de 5 %; en las argentinas se suma también el riesgo país.<br>
+• <b>Inflación y dólar futuros</b>: lo que esperan en promedio los economistas que encuesta el BCRA (REM).<br><br>
+<b>Cómo mide el riesgo:</b> mira cómo se movieron de verdad, mes a mes, desde fines de 2021, y cómo se mueven juntos. Por ejemplo, los bonos argentinos y las acciones argentinas suelen caer a la vez.<br><br>
+<b>Tu horizonte manda:</b> si vas a necesitar la plata pronto, limita las inversiones que pueden caer mucho, aunque rindan más, porque no hay tiempo para recuperarse.</div></details>
+    </div>
+    <div class="g2" style="align-items:start">
+      <div class="card">
+        <div class="ctit"><h4>1. Tu perfil de riesgo</h4><span class="sub" id="mPerfilTxt"></span></div>
+        <div class="qpreg"><div class="qtit">1. ¿Para cuándo podrías necesitar esta plata?</div><label class="qopt"><input type="radio" name="m_horizonte" value="1"> En menos de 1 año</label><label class="qopt"><input type="radio" name="m_horizonte" value="2"> En 1 a 3 años</label><label class="qopt"><input type="radio" name="m_horizonte" value="3"> En 3 a 7 años</label><label class="qopt"><input type="radio" name="m_horizonte" value="4"> En más de 7 años</label></div><div class="qpreg"><div class="qtit">2. Si tu cartera cae 25 % en dos meses, ¿qué hacés?</div><label class="qopt"><input type="radio" name="m_caida" value="1"> Vendo todo para no perder más</label><label class="qopt"><input type="radio" name="m_caida" value="2"> Vendo una parte</label><label class="qopt"><input type="radio" name="m_caida" value="3"> No toco nada y espero</label><label class="qopt"><input type="radio" name="m_caida" value="4"> Compro más aprovechando</label></div><div class="qpreg"><div class="qtit">3. ¿Qué buscás principalmente?</div><label class="qopt"><input type="radio" name="m_objetivo" value="1"> No perder plata (aunque gane poco)</label><label class="qopt"><input type="radio" name="m_objetivo" value="2"> Ganarle a la inflación o al dólar con poco riesgo</label><label class="qopt"><input type="radio" name="m_objetivo" value="3"> Crecer bastante aceptando bajones</label><label class="qopt"><input type="radio" name="m_objetivo" value="4"> El máximo retorno posible</label></div><div class="qpreg"><div class="qtit">4. ¿Cuánta experiencia tenés invirtiendo?</div><label class="qopt"><input type="radio" name="m_experiencia" value="1"> Ninguna</label><label class="qopt"><input type="radio" name="m_experiencia" value="2"> Poca (menos de 1 año)</label><label class="qopt"><input type="radio" name="m_experiencia" value="3"> Algo (1 a 3 años)</label><label class="qopt"><input type="radio" name="m_experiencia" value="4"> Bastante (más de 3 años y pasé alguna crisis)</label></div><div class="qpreg"><div class="qtit">5. ¿Qué parte de tus ahorros es esta plata?</div><label class="qopt"><input type="radio" name="m_proporcion" value="1"> Casi todos</label><label class="qopt"><input type="radio" name="m_proporcion" value="2"> Más de la mitad</label><label class="qopt"><input type="radio" name="m_proporcion" value="3"> Menos de la mitad</label><label class="qopt"><input type="radio" name="m_proporcion" value="4"> Una parte chica que podría perder</label></div>
+        <div class="nota" id="mPerfilRes" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <div class="ctit"><h4>2. Tu plata y tus plazos</h4></div>
+        <div class="fila"><div><label for="mMonto">¿Cuánto vas a invertir?</label><input id="mMonto" type="number" min="0" step="10000" value="1000000"></div>
+        <div><label for="mMon">Moneda</label><select id="mMon"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></div></div>
+        <label for="mAporte">¿Cuánto podés sumar por mes? (en la misma moneda, opcional)</label><input id="mAporte" type="number" min="0" step="1000" value="0">
+        <label for="mHor">¿Cuándo vas a necesitar esta plata?</label>
+        <select id="mHor"><option value="3">En 3 meses</option><option value="6">En 6 meses</option><option value="12">En 1 año</option><option value="24">En 2 años</option><option value="36" selected>En 3 años</option><option value="60">En 5 años</option><option value="120">En 10 años o más</option></select>
+        <label for="mMed">¿Cómo querés medir si ganás o perdés?</label>
+        <select id="mMed"><option value="usd" selected>En dólares (ganarle al dólar)</option><option value="ars_real">En pesos, descontada la inflación (ganarle a la inflación)</option></select>
+        <label class="switch" style="margin-top:10px"><input type="checkbox" id="mSinCripto"> No quiero cripto</label>
+        <button class="btn" id="mBtn" onclick="mercadoArmar()">Armar mi cartera</button>
+        <div class="err" id="mErr"></div>
+      </div>
+    </div>
+    <div id="mCargando" class="card oculto" style="margin-top:14px"><span class="spin"></span> Mirando el mercado: tasas, bonos, dólar, riesgo país, inflación esperada y precios de hoy… (la primera vez del día puede tardar hasta un minuto)</div>
+    <div id="mRes" class="oculto" style="margin-top:14px">
+      <div class="card" style="margin-bottom:14px;border-color:rgba(34,197,94,.35)">
+        <div class="ctit"><h4>🏆 Tu cartera</h4><span class="sub" id="mResInfo"></span></div>
+        <div id="mResumen"></div>
+        <div class="g2" style="align-items:center;margin-top:8px"><div style="height:280px"><canvas id="chMercado"></canvas></div><div id="mPorClase"></div></div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Retorno esperado</b>: cuánto se espera que rinda por año en la moneda que elegiste, con los datos de hoy. No es una promesa: es el promedio de lo que podría pasar.<br>
+<b>Riesgo (volatilidad)</b>: cuánto suele moverse para arriba o para abajo en un año. Con 10 %, un año normal termina entre −10 % y +10 % del esperado, y uno malo, peor.<br>
+<b>Por qué no todo a lo que más rinde</b>: lo que más rinde suele ser lo más riesgoso, y si todo cae junto (por ejemplo, bonos y acciones argentinas en una crisis) perdés mucho. Mezclar cosas que no se mueven igual baja el riesgo sin bajar tanto el retorno.<br>
+<b>Topes</b>: según tu perfil y tu horizonte hay un máximo para lo riesgoso, para las acciones, para lo argentino (bonos y acciones del país) y para la cripto, y un mínimo de liquidez para imprevistos.</div></details>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>🛒 Qué comprar</h4><span class="sub" id="mOrdInfo"></span></div>
+        <div class="scroll"><table class="tbl" id="mOrd"></table></div>
+        <div class="nota">Los precios son de hoy con demora (data912). Revisalos en tu broker antes de mandar la orden. Los bonos cotizan cada 100 de valor nominal: las "unidades" son valor nominal. Los montos chicos que no valen la comisión se juntan en caución.</div>
+      </div>
+      <div class="card" style="margin-bottom:14px;border-color:rgba(99,102,241,.4)">
+        <div class="ctit"><h4>🎲 ¿Qué puede pasar? Simulación</h4><span class="sub">miles de futuros con la historia real de cada inversión</span></div>
+        <div id="mSimRes"></div>
+        <div style="height:300px;margin-top:8px"><canvas id="chMsim"></canvas></div>
+        <div class="scroll" style="margin-top:10px"><table class="tbl" id="mSimTabla"></table></div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Se arman 4.000 futuros posibles <b>reordenando por bloques de varios meses</b> lo que pasó de verdad desde fines de 2021, con las mismas rachas buenas y malas y sin separar lo que se mueve junto (bootstrap estacionario de Politis y Romano). Para que el resultado no dependa de si esos años fueron buenos o malos, a cada inversión se le pone el retorno esperado de hoy y se mantienen sus sustos.<br><br>
+En los <b>mismos futuros</b> se simula qué pasaría si pusieras todo en <b>plazo fijo</b>, en <b>dólar MEP</b> o en el <b>S&P 500</b>, para ver si la cartera vale la pena frente a lo más simple.<br>
+<b>Lo más probable</b> es el resultado del medio; <b>8 de cada 10 futuros</b> dejan afuera el 10 % más optimista y el 10 % más pesimista.</div></details>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>🔭 Todo el mercado hoy</h4><span class="sub" id="mMercInfo"></span></div>
+        <div class="scroll"><table class="tbl" id="mClases"></table></div>
+        <div class="nota" id="mSupuestos"></div>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>⚠️ Lo que tenés que saber</h4></div>
+        <ul id="mLimites" class="sub" style="line-height:1.7;margin:0;padding-left:18px"></ul>
+      </div>
+    </div>
+  </div>
   <div class="vista" id="v-quant">
     <div class="card" style="margin-bottom:14px">
       <div class="ctit"><h4>🤖 Tu analista quant</h4><span class="sub">estrategias de papers académicos · backtest honesto · te avisa qué comprar y qué vender</span></div>
@@ -816,8 +888,12 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
           <p class="ej">Ejemplo: si un banco argentino vale la mitad que hace 5 años, entra en la lista de "baratos".</p></div>
           <div><b>5. Value + momentum juntos</b><span class="sub">Asness, Moskowitz y Pedersen (2013)</span>
           <p>Mezcla mitad y mitad de las dos anteriores. El mismo estudio mostró que cuando una anda mal la otra suele andar bien, así que juntas tienen menos sobresaltos que cada una sola.</p></div>
-          <div><b>➕ Cómo junta todo y cuánto invierte</b><span class="sub">Moreira y Muir (2017) + reglas de tu perfil</span>
-          <p>Las estrategias se suman como si fueran 5 asesores votando. A los más tranquilos se les da más voz, y <b>los que perdieron plata en los últimos 3 años no votan</b> hasta que se recuperen (esta regla la agregué yo; no sale de un paper). Después, si el mercado está muy agitado, invierte menos y te dice que dejes una parte en efectivo: Moreira y Muir mostraron que bajar la exposición cuando sube la volatilidad mejora el resultado por unidad de riesgo. Por último aplica tu perfil (máximo por activo, máximo en cripto) y descarta posiciones de menos de 2,5 % para no pagar comisión por compras chiquitas.</p></div>
+          <div><b>6. S&P 500 con filtro de tendencia (el núcleo)</b><span class="sub">Moskowitz, Ooi y Pedersen (2012); Hurst, Ooi y Pedersen (2017)</span>
+          <p>La regla más simple: tener el S&P 500 mientras viene subiendo en el último año más que la tasa sin riesgo, y pasar a liquidez (letras del Tesoro de EE.UU.) cuando deja de subir. Opera muy poco (pocas comisiones) y históricamente esquiva buena parte de las caídas grandes, como la de 2008 o la de 2022.</p>
+          <p class="ej">Ejemplo: si el S&P 500 subió 15 % en el año y las letras pagan 4 %, estás adentro. Si cayó 5 %, salís y cobrás la tasa.</p></div>
+          <div><b>➕ Cómo junta todo y cuánto invierte</b><span class="sub">núcleo + satélite, Moreira y Muir (2017) y tu perfil</span>
+          <p>Una parte fija va al <b>núcleo</b> (el S&P 500 con filtro de tendencia): 60 % si sos conservador, 50 % moderado, 40 % agresivo y 30 % muy agresivo. El resto se reparte entre las otras 5 estrategias como si fueran asesores votando: a las más tranquilas se les da más voz y <b>las que perdieron plata en los últimos 3 años no votan</b> hasta que se recuperen. El núcleo y esa regla los agregué yo; no salen de un paper.</p>
+          <p>Si el mercado está muy agitado, invierte menos y deja una parte en liquidez, que rinde la tasa de las letras del Tesoro de EE.UU. (Moreira y Muir mostraron que bajar la exposición cuando sube la volatilidad mejora el resultado por unidad de riesgo). Para pagar menos comisiones, no toca un activo si está a menos de la banda que elegiste de su objetivo, y descarta posiciones de menos de 2,5 %.</p></div>
         </div>
         <div class="nota">Diferencia con los papers: en los originales, además de comprar lo bueno, <b>apuestan a la baja</b> (venden en corto) lo malo. En BYMA eso no es práctico para una persona, así que acá <b>solo se compra</b>. Por eso los resultados pueden ser distintos a los del paper, y por eso cada estrategia se vuelve a probar abajo con datos reales y comisiones.</div>
       </div>
@@ -853,7 +929,8 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
 • <b>Últimos 3 años (prueba final)</b>: esos años se guardaron aparte y no se usaron para nada. Es el examen más honesto.<br>
 • <b>DSR (Sharpe deflactado)</b>: probabilidad de que la estrategia sea buena de verdad y no solo la ganadora de casualidad entre varias que se probaron (Bailey y López de Prado). Arriba de 95 % es una evidencia fuerte.<br>
 • <b>Rotación</b>: qué parte de la cartera se compra y se vende por año. Más rotación es más comisiones.<br><br>
-<b>Fiel o adaptada</b>: los papers originales también venden en corto (apuestan a la baja), que en BYMA no se puede hacer fácil. Acá todas solo compran, así que son <b>adaptaciones</b> y pueden rendir distinto que en el paper.</div></details>
+<b>S&P 500 al mismo riesgo</b>: tu cartera puede rendir menos que el S&P 500 simplemente porque toma menos riesgo. Esta fila pone una parte en el índice y el resto en letras del Tesoro para que tenga los mismos sustos que tu cartera: si tu cartera le gana a esta fila, agrega valor de verdad.<br><br>
+<b>Fiel o adaptada</b>: los papers originales también venden en corto (apuestan a la baja), que en Argentina solo se puede hacer con futuros y opciones. Acá todas solo compran, así que son <b>adaptaciones</b> y pueden rendir distinto que en el paper.</div></details>
       </div>
       <div class="card" style="margin-bottom:14px" id="qPapelCard">
         <div class="ctit"><h4>📒 Seguimiento en papel</h4><span class="sub">cómo te habría ido siguiendo al analista desde que empezaste</span></div>
@@ -1353,7 +1430,7 @@ async function verificarCodigo(){
 
 function vista(v){
   if(v !== "analizar" && !USR.email){
-    abrirLogin(v === "quant" ? "Entrá para que el analista quant arme tu cartera y te avise qué comprar y qué vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
+    abrirLogin(v === "mercado" ? "Entrá para que el programa arme tu mejor cartera con todo el mercado argentino." : v === "quant" ? "Entrá para que el analista quant arme tu cartera y te avise qué comprar y qué vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
     return;
   }
   document.querySelectorAll(".vistas button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
@@ -1361,6 +1438,7 @@ function vista(v){
   if(v === "portafolio") cargarPortafolio();
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
+  if(v === "mercado") cargarMercado();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "analizar") q.delete("v"); else q.set("v", v);
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
@@ -2112,15 +2190,16 @@ function pintarQuant(){
   $("#qHoy").innerHTML = h;
   // cartera
   const nomE = id => (Q.info_estrategias[id] || {}).nombre || id;
-  const corto = {tsmom:"Momentum", xsmom:"Ganadores", trend:"Tendencia", value:"Value", valmom:"Value+Mom."};
+  const corto = {tsmom:"Momentum", xsmom:"Ganadores", trend:"Tendencia", value:"Value", valmom:"Value+Mom.", spy_trend:"S&P+tendencia"};
   $("#qCartInfo").textContent = `${Q.activos.filter(a => a.peso > 0).length} activos de ${Q.universo} analizados`;
   $("#qCart").innerHTML = `<tr><th>Activo</th><th>Peso</th><th style="text-align:left">Lo eligen</th><th>12 meses</th><th>Tendencia</th><th>Value 5 años</th><th>Volatilidad</th></tr>` +
     Q.activos.filter(a => a.peso > 0 || a.n_estrategias >= 3).slice(0, 25).map(a => `<tr><td><b>${esc(a.ticker)}</b>${a.cripto ? " <span class='sub'>cripto</span>" : ""}</td><td><b>${a.peso > 0 ? nf(a.peso,1) + "%" : "–"}</b></td><td class="sub" style="text-align:left;white-space:nowrap">${a.estrategias.map(k => corto[k] || k).join(" · ") || "–"}</td><td class="${cls(a.r12)}">${a.r12 == null ? "–" : pc(a.r12,0)}</td><td>${a.tendencia == null ? "–" : (a.tendencia > 0.5 ? "↗️ " : a.tendencia < -0.5 ? "↘️ " : "➡️ ") + nf(a.tendencia,2)}</td><td>${a.value_5a == null ? "–" : pc(a.value_5a,0)}</td><td>${a.vol == null ? "–" : nf(a.vol,0) + "%"}</td></tr>`).join("");
   // estrategias
   $("#qBtInfo").textContent = `backtest ${Q.desde.slice(0,7)} a ${Q.hasta.slice(0,7)} · prueba final desde ${Q.corte_prueba_final.slice(0,7)} · costo ${nf(Q.costo_lado,2)}% por operación`;
-  const colE = {tsmom:C.ind, xsmom:C.amb, trend:C.cian, value:C.rosa, valmom:C.vio, cartera:C.verde};
+  const colE = {tsmom:C.ind, xsmom:C.amb, trend:C.cian, value:C.rosa, valmom:C.vio, spy_trend:"#eab308", cartera:C.verde};
   mk("chQuant", {type:"line", data:{labels:Q.fechas, datasets:[...Q.estrategias.map(e => ({label:e.nombre, data:e.curva, borderColor:colE[e.id], borderWidth:e.id === "cartera" ? 3 : 1.5, pointRadius:0, tension:.1})),
-    {label:"S&P 500", data:Q.bench.curva, borderColor:C.gris, borderDash:[5,4], borderWidth:1.5, pointRadius:0}]},
+    {label:"S&P 500", data:Q.bench.curva, borderColor:C.gris, borderDash:[5,4], borderWidth:1.5, pointRadius:0},
+    ...(Q.bench_mismo_riesgo && Q.bench_mismo_riesgo.curva.length ? [{label:"S&P 500 al mismo riesgo", data:Q.bench_mismo_riesgo.curva, borderColor:C.mut, borderDash:[2,3], borderWidth:1.5, pointRadius:0}] : [])]},
     options:{responsive:true, maintainAspectRatio:false, interaction:{mode:"index", intersect:false}, plugins:{legend:{position:"bottom", labels:{boxWidth:10}}, tooltip:{callbacks:{label:c => `${c.dataset.label}: ${nf(c.raw * 100,0)}`}}}, scales:{x:{grid:{display:false}, ticks:{maxTicksLimit:10}}, y:{type:"logarithmic", grid:{color:C.grid}, ticks:{callback:v => nf(v * 100,0)}}}}});
   const fila = (n, t, pf, extra) => `<td>${t.cagr == null ? "–" : pc(t.cagr,1)}</td><td>${t.sharpe == null ? "–" : nf(t.sharpe,2)}${extra || ""}</td><td class="neg">${t.max_dd == null ? "–" : "−" + nf(t.max_dd,0) + "%"}</td><td>${pf && pf.cagr != null ? pc(pf.cagr,1) : "–"}</td><td>${pf && pf.sharpe != null ? nf(pf.sharpe,2) : "–"}</td>`;
   let t = `<tr><th>Estrategia</th><th>Anual</th><th>Sharpe [IC 90 %]</th><th>Peor caída</th><th>Últimos 3 años</th><th>Sharpe 3 años</th><th>DSR</th><th>Rotación</th><th>Veredicto</th></tr>`;
@@ -2131,10 +2210,12 @@ function pintarQuant(){
     t += `<tr><td><b style="color:${colE[e.id]}">●</b> <b>${e.nombre}</b><div class="sub">${esc(e.paper)}${info ? `<br>Fiel: ${esc(info.fiel)}<br>Adaptado: ${esc(info.adaptacion)}` : ""}</div></td>${fila(e.id, e.todo, pf, ` <span class="sub">[${nf(e.sharpe_ic90[0],2)}; ${nf(e.sharpe_ic90[1],2)}]</span>`)}<td>${e.dsr == null ? "–" : nf(e.dsr * 100,0) + "%"}</td><td>${e.todo.turnover_anual == null ? "–" : nf(e.todo.turnover_anual,0) + "%"}</td><td>${ver}</td></tr>`;
   });
   t += `<tr><td><b>S&P 500 (SPY)</b><div class="sub">comprar y mantener: la vara a superar</div></td>${fila("b", Q.bench.todo, Q.bench.prueba_final)}<td>–</td><td>0%</td><td></td></tr>`;
+  if(Q.bench_mismo_riesgo) t += `<tr><td><b>${esc(Q.bench_mismo_riesgo.nombre)}</b><div class="sub">la comparación justa: el S&P 500 con el mismo nivel de sustos que tu cartera</div></td>${fila("q", Q.bench_mismo_riesgo.todo, Q.bench_mismo_riesgo.prueba_final)}<td>–</td><td>–</td><td></td></tr>`;
   t += `<tr><td><b>Partes iguales</b><div class="sub">todo el universo en partes iguales</div></td>${fila("e", Q.iguales.todo, Q.iguales.prueba_final)}<td>–</td><td>–</td><td></td></tr>`;
   $("#qEst").innerHTML = t;
   $("#qPbo").innerHTML = (Q.pbo == null ? "" : `<b>Probabilidad de sobreajuste (PBO): ${nf(Q.pbo * 100,0)}%</b>: si eligiéramos la mejor estrategia mirando solo una mitad de la historia, en ese porcentaje de los casos sería peor que la mediana en la otra mitad (Bailey, Borwein, López de Prado y Zhu). Menos de 50 % es bueno; cerca de 0 %, muy bueno. `) +
-    `Peso de cada estrategia en tu cartera hoy: ${Object.entries(Q.asignacion_estrategias).map(([k,v]) => `${nomE(k)} ${nf(v,0)}%`).join(" · ")} (las que perdieron plata en los últimos 3 años quedan afuera hasta que se recuperen).`;
+    `Peso de cada estrategia en tu cartera hoy: ${Object.entries(Q.asignacion_estrategias).map(([k,v]) => `${nomE(k)} ${nf(v,0)}%`).join(" · ")} (las que perdieron plata en los últimos 3 años quedan afuera hasta que se recuperen).` +
+    (Q.tasa_libre_hoy != null ? ` La liquidez rinde la tasa de las letras del Tesoro de EE.UU.: hoy ${nf(Q.tasa_libre_hoy,2)} % anual.` : "");
   // papel
   const pa = Q.papel;
   $("#qPapel").innerHTML = pa ? `<p class="ver-frase">Desde el ${pa.desde.split("-").reverse().join("/")}, siguiendo las recomendaciones: <b class="${cls(pa.cartera)}">${pc(pa.cartera,1)}</b>, contra <b>${pc(pa.sp500,1)}</b> del S&P 500 (en dólares, sin comisiones).</p>` +
@@ -2198,6 +2279,117 @@ function quantSimular(){
     let pe = 0, ga = 0; for(let k = 0; k < N; k++){ if(camino[j][k] < pu) pe++; if(camino[j][k] > caminoB[j][k]) ga++; }
     return `<tr><td><b>${a} año${a > 1 ? "s" : ""}</b></td><td>US$ ${nf(pu,0)}</td><td><b>US$ ${nf(q(camino[j],.5),0)}</b></td><td>US$ ${nf(q(camino[j],.1),0)} – ${nf(q(camino[j],.9),0)}</td><td>US$ ${nf(q(caminoB[j],.5),0)}</td><td>${nf(pe / N * 100,0)}%</td><td>${nf(ga / N * 100,0)}%</td></tr>`; }).join("");
   $("#qsTabla").innerHTML = `<tr><th>Plazo</th><th>Pusiste</th><th>Lo más probable</th><th>8 de cada 10 futuros</th><th>S&P 500 (lo más probable)</th><th>Prob. de perder</th><th>Le gana al S&P 500</th></tr>` + filas;
+}
+
+// ================================================================== MEJOR CARTERA DE ARGENTINA
+let MRES = null, MCFG = null;
+const MCOL = {tasa_pesos:"#38bdf8", plazo_fijo:"#7dd3fc", cer:"#a78bfa", mep:"#22c55e", sob_corto:"#f59e0b", sob_largo:"#f97316", sp500:"#6366f1", nasdaq:"#818cf8", merval:"#06b6d4", oro:"#eab308", cripto:"#ec4899"};
+function mPuntos(){ const ks = ["horizonte","caida","objetivo","experiencia","proporcion"], r = {}; for(const k of ks){ const x = document.querySelector(`input[name=m_${k}]:checked`); if(!x) return null; r[k] = +x.value; } return r; }
+function mMostrarPerfil(){
+  const r = mPuntos();
+  if(!r){ $("#mPerfilRes").innerHTML = "Respondé las 5 preguntas para ver tu perfil."; return; }
+  const id = quantPerfilLocal(r), info = MCFG && MCFG.perfiles ? MCFG.perfiles[id] : null;
+  $("#mPerfilRes").innerHTML = `Tu perfil: <b>${QPERF[id]}</b>.`; $("#mPerfilTxt").textContent = QPERF[id];
+}
+async function cargarMercado(){
+  try { MCFG = await api("mercado/config"); } catch(e){ return; }
+  document.querySelectorAll("#v-mercado input[type=radio]").forEach(x => x.onchange = mMostrarPerfil);
+  if(MCFG.respuestas) Object.entries(MCFG.respuestas).forEach(([k,v]) => { const x = document.querySelector(`input[name=m_${k}][value="${v}"]`); if(x) x.checked = true; });
+  const m = MCFG.mercado;
+  if(m){ $("#mMonto").value = m.presupuesto; $("#mMon").value = m.moneda_presupuesto; $("#mAporte").value = m.aporte_mensual || 0;
+    const h = [3,6,12,24,36,60,120].reduce((a,b) => Math.abs(b - m.horizonte_meses) < Math.abs(a - m.horizonte_meses) ? b : a); $("#mHor").value = String(h);
+    $("#mMed").value = m.moneda_medida; $("#mSinCripto").checked = !!m.sin_cripto; }
+  mMostrarPerfil();
+  if(m && !MRES) mercadoArmar();
+}
+async function mercadoArmar(){
+  const r = mPuntos(); $("#mErr").textContent = "";
+  if(!r){ $("#mErr").textContent = "Respondé las 5 preguntas del perfil de riesgo."; return; }
+  $("#mCargando").classList.remove("oculto"); $("#mBtn").disabled = true;
+  try {
+    MRES = await api("mercado/armar", {method:"POST", body:{respuestas:r, horizonte_meses:+$("#mHor").value, presupuesto:+$("#mMonto").value,
+      moneda_presupuesto:$("#mMon").value, moneda_medida:$("#mMed").value, aporte_mensual:+$("#mAporte").value || 0, sin_cripto:$("#mSinCripto").checked}});
+    $("#mRes").classList.remove("oculto"); pintarMercado();
+  } catch(e){ $("#mErr").textContent = e.message; }
+  $("#mCargando").classList.add("oculto"); $("#mBtn").disabled = false;
+}
+function pintarMercado(){
+  const R = MRES, C0 = R.cartera, S = R.supuestos, usd = R.moneda === "usd";
+  const enQue = usd ? "en dólares" : "en pesos, por encima de la inflación";
+  const hor = R.meses >= 12 ? `${nf(R.meses / 12, R.meses % 12 ? 1 : 0)} año${R.meses >= 24 ? "s" : ""}` : `${R.meses} meses`;
+  $("#mResInfo").textContent = `perfil ${R.perfil_info.nombre} · horizonte ${hor} · datos al ${R.fecha.split("-").reverse().join("/")}`;
+  const L = C0.limites;
+  $("#mResumen").innerHTML = `<p class="ver-frase">Con tu perfil <b>${R.perfil_info.nombre}</b> y la plata para dentro de <b>${hor}</b>, la mejor combinación que encontramos rinde en promedio <b class="${cls(C0.ret * 100)}">${pc(C0.ret * 100,1)} por año ${enQue}</b>, con un riesgo (volatilidad) de <b>${nf(C0.vol * 100,1)} %</b> por año.</p>
+    <div class="sub">Topes que se aplicaron: hasta ${nf(L.riesgo_max * 100,0)} % en inversiones riesgosas, hasta ${nf(L.acciones_max * 100,0)} % en acciones, hasta ${nf(L.argentina_max * 100,0)} % en riesgo argentino (bonos y acciones del país), hasta ${nf(L.cripto_max * 100,0)} % en cripto, y al menos ${nf(L.liquidez_min * 100,0)} % de liquidez.</div>`;
+  const cl = R.clases.filter(c => c.peso > 0).sort((a,b) => b.peso - a.peso);
+  mk("chMercado", {type:"doughnut", data:{labels:cl.map(c => c.nombre), datasets:[{data:cl.map(c => c.peso), backgroundColor:cl.map(c => MCOL[c.id]), borderWidth:0}]},
+    options:{responsive:true, maintainAspectRatio:false, cutout:"58%", plugins:{legend:{display:false}, tooltip:{callbacks:{label:c => `${c.label}: ${nf(c.raw,1)} %`}}}}});
+  $("#mPorClase").innerHTML = cl.map(c => `<div style="display:flex;gap:10px;align-items:flex-start;margin:6px 0"><span style="width:12px;height:12px;border-radius:3px;background:${MCOL[c.id]};margin-top:4px;flex:none"></span><div><b>${nf(c.peso,0)} % — ${esc(c.nombre)}</b><div class="sub">${esc(c.explica)}</div></div></div>`).join("");
+  // órdenes
+  const O = R.ordenes, simb = R.moneda_presupuesto === "USD" ? "US$" : "$";
+  $("#mOrdInfo").textContent = `presupuesto ${simb} ${nf(R.presupuesto,0)}${R.moneda_presupuesto === "USD" ? ` (≈ $ ${nf(R.presupuesto_ars,0)} al MEP de $ ${nf(R.mep_hoy,0)})` : ""}`;
+  let t = `<tr><th>Tipo</th><th>Qué comprar</th><th>Monto aprox. (pesos)</th><th>Unidades</th><th>Cómo</th></tr>`;
+  O.filas.forEach(f => f.items.forEach((it, i) => { t += `<tr><td>${i === 0 ? `<b style="color:${MCOL[f.clase]}">●</b> ${esc(f.nombre)} <span class="sub">${nf(f.peso_final * 100,0)} %</span>` : ""}</td><td><b>${esc(it.que)}</b></td><td>$ ${nf(it.monto,0)}</td><td>${it.unidades == null ? "–" : nf(it.unidades,0) + (it.por100 ? " VN" : "")}</td><td class="sub" style="max-width:360px;white-space:normal">${esc(it.detalle || "")}</td></tr>`; }));
+  $("#mOrd").innerHTML = t;
+  // mercado
+  $("#mMercInfo").textContent = `retornos esperados ${enQue}`;
+  $("#mClases").innerHTML = `<tr><th>Inversión</th><th>Retorno esperado por año</th><th>Riesgo (vol.)</th><th>En tu cartera</th><th>De dónde sale</th></tr>` +
+    R.clases.map(c => `<tr><td><b style="color:${MCOL[c.id]}">●</b> <b>${esc(c.nombre)}</b></td><td class="${cls(c.esperado)}"><b>${pc(c.esperado,1)}</b>${usd ? "" : ` <span class="sub">(${pc(c.esperado_usd,1)} en US$)</span>`}</td><td>${nf(c.vol,0)} %</td><td>${c.peso > 0 ? "<b>" + nf(c.peso,0) + " %</b>" : "–"}</td><td class="sub" style="max-width:420px;white-space:normal">${esc(c.fuente)}</td></tr>`).join("");
+  $("#mSupuestos").innerHTML = `<b>Supuestos de hoy:</b> inflación esperada para los próximos 12 meses <b>${nf(S.inflacion * 100,1)} %</b> y dólar oficial esperado <b>$ ${nf(S.tc_esperado || 0,0)}</b> (mediana del REM del BCRA${S.rem_fecha ? ", " + S.rem_fecha.slice(0,7) : ""}), o sea una devaluación esperada de <b>${nf(S.devaluacion_12m * 100,1)} %</b> en 12 meses${Math.abs(S.devaluacion - S.devaluacion_12m) > 0.001 ? ` (para tu horizonte se usa <b>${nf(S.devaluacion * 100,1)} %</b> anual promedio: lo que el dólar suba por encima de la inflación en el primer año se cuenta una sola vez y después se supone que acompaña a la inflación)` : ""}; riesgo país <b>${nf(S.riesgo_pais,0)}</b> puntos; tasa del Tesoro de EE.UU. a 5 años <b>${nf(S.ust5 * 100,2)} %</b>. Dólar MEP hoy: $ ${nf(S.mep_hoy,0)}. Riesgo medido con datos de ${R.desde} a ${R.hasta}.`;
+  $("#mLimites").innerHTML = R.limitaciones.map(x => `<li>${esc(x)}</li>`).join("");
+  mercadoSimular();
+}
+function mercadoSimular(){
+  const R = MRES, Hs = R.historia.series, mu = R.historia.mu_mensual, w = R.cartera.pesos, ids = Object.keys(Hs);
+  const n = Hs[ids[0]].length, H = R.meses, N = 4000, B = 6, usd = R.moneda === "usd";
+  // en la moneda de medición: retornos históricos sin su promedio + retorno esperado de hoy
+  const adj = {}; ids.forEach(k => { const m = Hs[k].reduce((a,x) => a + x, 0) / n; adj[k] = Hs[k].map(x => x - m + mu[k]); });
+  const port = Array.from({length:n}, (_, t) => ids.reduce((a,k) => a + (w[k] || 0) * adj[k][t], 0));
+  const alt = {"Plazo fijo": adj.plazo_fijo, "Dólar MEP": adj.mep, "S&P 500": adj.sp500};
+  const mepHoy = R.mep_hoy, ini0 = R.moneda_presupuesto === "USD" ? R.presupuesto : R.presupuesto / mepHoy, ap0 = R.moneda_presupuesto === "USD" ? R.aporte_mensual : R.aporte_mensual / mepHoy;
+  const ini = usd ? ini0 : R.presupuesto_ars, ap = usd ? ap0 : (R.moneda_presupuesto === "USD" ? R.aporte_mensual * mepHoy : R.aporte_mensual);
+  const mon = usd ? "US$ " : "$ ", u = usd ? "" : " de hoy";
+  const rnd = qsAleatorio(777), fin = new Float64Array(N), finA = {}; Object.keys(alt).forEach(k => finA[k] = new Float64Array(N));
+  const marcas = Array.from({length: Math.min(H, 120)}, (_, i) => Math.round((i + 1) * H / Math.min(H, 120))).filter((x, i, a) => a.indexOf(x) === i);
+  const cam = marcas.map(() => new Float64Array(N)), camA = marcas.map(() => new Float64Array(N));
+  for(let k = 0; k < N; k++){
+    let v = ini, va = {}, i = Math.floor(rnd() * n), j = 0; Object.keys(alt).forEach(a => va[a] = ini);
+    for(let t = 1; t <= H; t++){
+      i = rnd() < 1 / B ? Math.floor(rnd() * n) : (i + 1) % n;
+      v = (v + (t > 1 ? ap : 0)) * (1 + port[i]); for(const a in alt) va[a] = (va[a] + (t > 1 ? ap : 0)) * (1 + alt[a][i]);
+      if(marcas[j] === t){ cam[j][k] = v; camA[j][k] = va["Plazo fijo"]; j++; }
+    }
+    fin[k] = v; for(const a in alt) finA[a][k] = va[a];
+  }
+  const q = (arr, p) => { const s = Float64Array.from(arr).sort(); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+  const puesto = ini + ap * (H - 1), med = q(fin, .5);
+  let perder = 0; for(let k = 0; k < N; k++) if(fin[k] < puesto) perder++;
+  const gana = {}; for(const a in alt){ let g = 0; for(let k = 0; k < N; k++) if(fin[k] > finA[a][k]) g++; gana[a] = g / N * 100; }
+  perder = perder / N * 100;
+  const mejorQue = Object.entries(gana).filter(([a,g]) => g >= 50).map(([a]) => a);
+  let ver, c;
+  if(med > puesto && perder < 25 && mejorQue.length === 3){ ver = "✅ Vale la pena: lo más probable es ganar y le gana a las alternativas simples en la mayoría de los futuros."; c = "si"; }
+  else if(med > puesto && mejorQue.length >= 1){ ver = `🟢 Probablemente rentable. Le gana a: ${mejorQue.join(", ")}${mejorQue.length < 3 ? `; no le gana a: ${Object.keys(gana).filter(a => !mejorQue.includes(a)).join(", ")}` : ""}.`; c = "algo"; }
+  else if(med > puesto){ ver = "🟡 Gana algo, pero no le gana a las alternativas simples."; c = "dudosa"; }
+  else { ver = `❌ Lo más probable es terminar con menos ${usd ? "dólares" : "poder de compra"} de lo que pusiste en este plazo.`; c = "no"; }
+  $("#mSimRes").innerHTML = `<div class="ver-sello" style="grid-template-columns:1fr"><div class="ver-${c}"><div class="k">¿Vale la pena?</div><div class="v" style="font-size:1.05rem">${ver}</div></div></div>
+    <p class="ver-frase">Poniendo <b>${mon}${nf(puesto,0)}${u}</b>${ap > 0 ? ` (incluidos los aportes)` : ""}, en ${R.meses >= 12 ? nf(R.meses / 12, R.meses % 12 ? 1 : 0) + " años" : R.meses + " meses"} lo más probable es terminar con <b>${mon}${nf(med,0)}${u}</b>. En 8 de cada 10 futuros, entre <b>${mon}${nf(q(fin,.1),0)}</b> y <b>${mon}${nf(q(fin,.9),0)}</b>.${usd ? "" : " (Pesos de hoy: ya descontada la inflación.)"}</p>
+    <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+      <div class="kpi"><div class="k">Prob. de perder</div><div class="v ${perder > 25 ? "neg" : ""}">${nf(perder,0)}%</div><div class="s">${usd ? "terminar con menos dólares" : "perder poder de compra"}</div></div>
+      ${Object.entries(gana).map(([a,g]) => `<div class="kpi"><div class="k">Le gana a todo en ${a}</div><div class="v">${nf(g,0)}%</div><div class="s">de los futuros</div></div>`).join("")}</div>`;
+  const P = (p, arrs) => arrs.map(a => q(a, p));
+  const labs = marcas.map(m => m % 12 === 0 ? `${m / 12} año${m > 12 ? "s" : ""}` : `${m} m`);
+  mk("chMsim", {type:"line", data:{labels:labs, datasets:[
+    {label:"90", data:P(.9, cam), borderColor:"transparent", backgroundColor:"rgba(34,197,94,.15)", fill:"+2", pointRadius:0},
+    {label:"Tu cartera (lo más probable)", data:P(.5, cam), borderColor:"#22c55e", borderWidth:2.5, pointRadius:0, fill:false},
+    {label:"10", data:P(.1, cam), borderColor:"transparent", pointRadius:0, fill:false},
+    {label:"Todo en plazo fijo", data:P(.5, camA), borderColor:C.gris, borderDash:[5,4], borderWidth:1.5, pointRadius:0, fill:false},
+    {label:"Lo que pusiste", data:marcas.map(m => ini + ap * (m - 1)), borderColor:C.mut, borderDash:[2,3], borderWidth:1.5, pointRadius:0, fill:false}]},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:"index", intersect:false},
+      plugins:{legend:{position:"bottom", labels:{boxWidth:10, filter:i => !["90","10"].includes(i.text)}}, tooltip:{filter:i => !["90","10"].includes(i.dataset.label), callbacks:{label:c => `${c.dataset.label}: ${mon}${nf(c.raw,0)}`}}},
+      scales:{x:{grid:{display:false}, ticks:{maxTicksLimit:12}}, y:{grid:{color:C.grid}, ticks:{callback:v => mon + nf(v,0)}}}}});
+  $("#mSimTabla").innerHTML = `<tr><th></th><th>Lo más probable</th><th>Peor 10 %</th><th>Mejor 10 %</th></tr>` +
+    [["🏆 Tu cartera", fin], ...Object.entries(finA).map(([a,f]) => ["Todo en " + a, f])].map(([nom, f]) => `<tr><td><b>${nom}</b></td><td><b>${mon}${nf(q(f,.5),0)}</b></td><td>${mon}${nf(q(f,.1),0)}</td><td>${mon}${nf(q(f,.9),0)}</td></tr>`).join("");
 }
 </script>
 </body>
