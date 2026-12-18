@@ -2215,9 +2215,9 @@ function pintarQuant(){
   let h = "";
   if(O){
     const ops = O.filas.filter(f => f.accion !== "mantener");
-    h += ops.length ? `<p class="ver-frase">${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras. Vendé primero y comprá con lo que entra.</p>` : `<p class="ver-frase">✅ Tu cartera está alineada con el analista: no hace falta operar.</p>`;
+    h += ops.length ? `<p class="ver-frase">${ops.filter(f => f.accion === "vender").length} ventas y ${ops.filter(f => f.accion === "comprar").length} compras. Vendé primero y comprá con lo que entra. Las ventas son siempre de lo que ya tenés: el analista nunca vende en corto.</p>` : `<p class="ver-frase">✅ Tu cartera está alineada con el analista: no hace falta operar.</p>`;
     h += `<div class="scroll"><table class="tbl"><tr><th>Acción</th><th>Activo</th><th>Unidades</th><th>Peso hoy → objetivo</th><th>Monto aprox.</th></tr>` +
-      O.filas.map(f => `<tr><td><b class="${f.accion === "vender" ? "neg" : f.accion === "comprar" ? "pos" : ""}">${f.accion === "vender" ? "🔴 Vender" : f.accion === "comprar" ? "🟢 Comprar" : "⚪ Mantener"}</b></td><td><b>${esc(f.ticker)}</b></td><td>${f.unidades ?? "–"}</td><td>${nf(f.peso_actual,1)}% → <b>${nf(f.peso_objetivo,1)}%</b></td><td>${f.monto_ars ? "$ " + nf(f.monto_ars,0) : ""}</td></tr>`).join("") + `</table></div>`;
+      O.filas.map(f => `<tr><td><b class="${f.accion === "vender" ? "neg" : f.accion === "comprar" ? "pos" : ""}">${f.accion === "vender" ? "🔴 Vender (de lo que tenés)" : f.accion === "comprar" ? "🟢 Comprar" : "⚪ Mantener"}</b></td><td><b>${esc(f.ticker)}</b></td><td>${f.unidades ?? "–"}</td><td>${nf(f.peso_actual,1)}% → <b>${nf(f.peso_objetivo,1)}%</b></td><td>${f.monto_ars ? "$ " + nf(f.monto_ars,0) : ""}</td></tr>`).join("") + `</table></div>`;
   } else h += `<div class="nota">Cargá tu cartera en <b>💼 Mi portafolio</b> para recibir órdenes concretas (qué vender y cuántas unidades comprar). Abajo está la cartera objetivo.</div>`;
   h += `<div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-top:12px">
     <div class="kpi"><div class="k">Invertido</div><div class="v">${nf(Q.exposicion,0)}%</div><div class="s">el resto, liquidez</div></div>
@@ -2323,12 +2323,12 @@ function pintarLab(){
   }
   if(QLAB === "oportunidades"){
     const O = L.oportunidades, F = O.filas || [];
-    const fav = F.filter(f => f.decision.startsWith("a favor")), con = F.filter(f => f.decision === "en contra"), abs = F.filter(f => f.decision === "abstenerse");
-    h += `<p class="ver-frase">${fav.length} con evidencia a favor, ${con.length} en contra y <b>${abs.length} sin evidencia suficiente</b> (el sistema se abstiene).</p>`;
+    const fav = F.filter(f => f.decision.startsWith("a favor")), con = F.filter(f => f.decision === "no comprar"), abs = F.filter(f => f.decision === "abstenerse");
+    h += `<p class="ver-frase">${fav.length} con evidencia a favor, ${con.length} para no comprar y <b>${abs.length} sin evidencia suficiente</b> (el sistema se abstiene).</p>`;
     const tabla = arr => `<div class="scroll"><table class="tbl"><tr><th>Activo</th><th>Decisión</th><th>Retorno esperado del mes vs. el promedio</th><th>± error</th><th>t</th><th>Señal principal</th><th>Volatilidad</th><th>Costo ida y vuelta</th><th style="text-align:left">Estrategias que lo tienen</th></tr>` +
-      arr.map(f => `<tr><td><b>${esc(f.ticker)}</b></td><td style="white-space:nowrap" class="${f.decision === "a favor" ? "pos" : f.decision === "en contra" ? "neg" : ""}">${esc(f.decision)}</td><td class="${cls(f.esperado_mes)}">${pc(f.esperado_mes,2)}</td><td>${nf(f.error,2)}%</td><td>${nf(f.t,1)}</td><td>${esc(f.principal || "–")}</td><td>${f.vol == null ? "–" : nf(f.vol,0) + "%"}</td><td>${nf(f.costo_ida_vuelta,2)}%</td><td class="sub" style="text-align:left">${f.estrategias.map(nom).join(" · ") || "–"}</td></tr>`).join("") + `</table></div>`;
+      arr.map(f => `<tr><td><b>${esc(f.ticker)}</b></td><td style="white-space:nowrap" class="${f.decision === "a favor" ? "pos" : f.decision === "no comprar" ? "neg" : ""}">${esc(f.decision)}</td><td class="${cls(f.esperado_mes)}">${pc(f.esperado_mes,2)}</td><td>${nf(f.error,2)}%</td><td>${nf(f.t,1)}</td><td>${esc(f.principal || "–")}</td><td>${f.vol == null ? "–" : nf(f.vol,0) + "%"}</td><td>${nf(f.costo_ida_vuelta,2)}%</td><td class="sub" style="text-align:left">${f.estrategias.map(nom).join(" · ") || "–"}</td></tr>`).join("") + `</table></div>`;
     const resto = [...fav.slice(10), ...con.slice(0, Math.max(0, con.length - 10))];
-    h += (fav.length + con.length ? `<div class="sub" style="color:var(--txt);margin:6px 0"><b>Las 10 con más evidencia a favor y las 10 con más en contra</b></div>` + tabla([...fav.slice(0,10), ...con.slice(-10).reverse()]) : "") +
+    h += (fav.length + con.length ? `<div class="sub" style="color:var(--txt);margin:6px 0"><b>Las 10 con más evidencia a favor y las 10 que conviene no comprar</b></div>` + tabla([...fav.slice(0,10), ...con.slice(-10).reverse()]) : "") +
       (resto.length ? `<details class="que"><summary>Ver los otros ${resto.length} con evidencia</summary><div>${tabla(resto)}</div></details>` : "") +
       (abs.length ? `<details class="que"><summary>Ver los ${abs.length} activos donde se abstiene</summary><div>${tabla(abs)}</div></details>` : "");
     h += `<div class="nota">${esc(O.nota || "")} Horizonte: ${esc(O.horizonte || "1 mes")}. El modelo es una regresión de Fama-MacBeth con las 6 señales (la versión lineal de Gu, Kelly y Xiu 2020), estimada solo con el período de entrenamiento. Esto es información para investigar, no una orden: lo que se opera es la cartera de arriba.</div>`;
