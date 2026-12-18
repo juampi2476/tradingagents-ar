@@ -121,6 +121,11 @@ def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = Fals
                         raise
         finally:
             _LOCK_PG.release()
+    c = _sqlite()
+    with _LOCK_PG:
+        r = _correr(c, sql, params, uno, todos)
+        c.commit()
+        return r
 
 
 def iniciar():
