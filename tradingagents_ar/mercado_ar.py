@@ -28,6 +28,7 @@ import pandas as pd
 import requests
 from scipy.optimize import minimize
 
+from . import asignacion
 from .datos import macro
 from .datos.cache import cacheado
 
@@ -364,10 +365,120 @@ def optimizar(E: dict, H: pd.DataFrame, perfil: str, meses: int, sin_cripto: boo
         if wp is not None:
             perfiles[pid] = {"vol": round(float(np.sqrt(wp @ S @ wp * 12)) * 100, 1),
                              "ret": round(float((1 + wp @ mu) ** 12 - 1) * 100, 1)}
+    metodos = comparar_metodos(mu, S, H, w, cons, bounds, vol_obj)
     return {"pesos": {k: float(w[i]) for i, k in enumerate(IDS)}, "ret": ret, "vol": vol, "vol_objetivo": vol_obj,
+            "metodos": metodos,
             "limites": {"riesgo_max": riesgo_max, "acciones_max": acc_max, "cripto_max": cripto_max, "liquidez_min": liq_min,
                         "argentina_max": P["arg_max"], "merval_max": min(P["merval_max"], acc_max)},
             "frontera": frontera, "perfiles": perfiles, "ok": True}
+
+
+METODOS_CARTERA = {
+    "markowitz": {"nombre": "Markowitz: máximo retorno con tu riesgo", "explica": "La que más rinde según los retornos esperados de hoy sin pasarse de tu volatilidad objetivo. Es la que mejor usa la información, pero depende mucho de que esos retornos esperados sean correctos."},
+    "tendencia": {"nombre": "Markowitz con filtro de tendencia", "explica": "Igual que Markowitz, pero a lo que viene cayendo en los últimos 12 meses no se le cree el premio por riesgo (se le pone el retorno de la liquidez) hasta que vuelva a subir (asignación dinámica según el régimen; Hurst, Ooi y Pedersen 2017)."},
+    "cvar": {"nombre": "Máximo retorno con tope de CVaR", "explica": "Controla la pérdida promedio en el peor 5 % de los meses (CVaR, Rockafellar y Uryasev 2000) en vez de la volatilidad, con el mismo tope de pérdida extrema que la de Markowitz: castiga las caídas fuertes y no los vaivenes normales, así que su volatilidad puede quedar algo arriba de tu objetivo."},
+    "paridad": {"nombre": "Paridad de riesgo", "explica": "Cada inversión aporta el mismo riesgo. No usa retornos esperados, así que no se equivoca si están mal estimados, pero tampoco aprovecha los que están bien."},
+    "hrp": {"nombre": "Hierarchical Risk Parity", "explica": "Agrupa las inversiones que se mueven parecido y reparte el riesgo entre grupos (López de Prado 2016). Muy estable cuando hay pocos datos."},
+    "iguales": {"nombre": "Partes iguales", "explica": "Lo mismo en cada inversión permitida. Es la vara más difícil de superar fuera de muestra (DeMiguel, Garlappi y Uppal 2009)."},
+}
+
+
+def _proyectar(w0: np.ndarray, S: np.ndarray, cons: list, bounds: list, vol_max: float) -> np.ndarray:
+    """La cartera que cumple todos los topes y el riesgo objetivo más parecida a w0 (mínima distancia)."""
+    c = cons + [{"type": "ineq", "fun": lambda w: vol_max ** 2 - w @ S @ w * 12}]
+    x0 = np.clip(w0, [b[0] for b in bounds], [b[1] for b in bounds])
+    x0 = x0 / x0.sum()
+    r = minimize(lambda w: ((w - w0) ** 2).sum(), x0, method="SLSQP", bounds=bounds, constraints=c, options={"maxiter": 500})
+    x = np.clip(r.x, 0, None)
+    return x / x.sum()
+
+
+def _max_ret_cvar(mu: np.ndarray, esc: np.ndarray, limite: float, cons_lin: dict, bounds: list) -> np.ndarray | None:
+    """Máximo retorno esperado con CVaR 95 % mensual ≤ limite (programa lineal de Rockafellar y Uryasev)."""
+    from scipy.optimize import linprog
+    T, n = esc.shape
+    c = np.concatenate([-mu, np.zeros(T), [0.0]])
+    A = [np.hstack([-esc, -np.eye(T), -np.ones((T, 1))])]
+    b = [np.zeros(T)]
+    A.append(np.concatenate([np.zeros(n), np.full(T, 1 / (0.05 * T)), [1.0]])[None, :])
+    b.append([limite])
+    for fila, lim in cons_lin["ub"]:
+        A.append(np.concatenate([fila, np.zeros(T + 1)])[None, :])
+        b.append([lim])
+    r = linprog(c, A_ub=np.vstack(A), b_ub=np.concatenate(b), A_eq=np.concatenate([np.ones(n), np.zeros(T + 1)])[None, :],
+                b_eq=[1.0], bounds=list(bounds) + [(0, None)] * T + [(None, None)], method="highs")
+    if not r.success:
+        return None
+    x = np.clip(r.x[:n], 0, None)
+    return x / x.sum()
+
+
+def comparar_metodos(mu: np.ndarray, S: np.ndarray, H: pd.DataFrame, w_mv: np.ndarray, cons: list, bounds: list,
+                     vol_obj: float) -> dict:
+    """Arma la cartera con 6 métodos y las compara con los MISMOS topes y el mismo riesgo máximo.
+    No elige 'la que más rinde': muestra retorno esperado, riesgo, CVaR y peor caída históricos."""
+    Hv = H[IDS].values
+    permitidas = np.array([b[1] > 0 for b in bounds])
+    out = {"markowitz": w_mv}
+    # tendencia: a lo que cayó en los últimos 12 meses se le saca el premio por riesgo
+    r12 = (1 + H[IDS].tail(12)).prod().values - 1
+    seguro = max(mu[IDS.index(k)] for k in LIQUIDEZ)
+    mu_t = np.where(r12 < 0, np.minimum(mu, seguro), mu)
+    wt = _resolver(mu_t, S, vol_obj, cons, bounds)
+    out["tendencia"] = wt if wt is not None else w_mv
+    # CVaR: escenarios = historia con la media corrida al retorno esperado de hoy
+    esc = Hv - Hv.mean(0) + mu
+    lin = {"ub": []}
+    # mismas restricciones lineales que cons (se reconstruyen evaluando en vértices)
+    for c in cons:
+        if c["type"] != "ineq":
+            continue
+        base = c["fun"](np.zeros(len(IDS)))
+        fila = np.array([c["fun"](np.eye(len(IDS))[i]) - base for i in range(len(IDS))])
+        lin["ub"].append((-fila, base))   # fun(w) = base + fila·w ≥ 0  ⇔  −fila·w ≤ base
+    def cvar_esc(w):
+        x = esc @ w
+        q = np.quantile(x, 0.05)
+        return float(-x[x <= q].mean())
+    # mismo riesgo de cola que la de Markowitz (o el de una normal con tu volatilidad, lo que sea menor)
+    limite = min(2.063 * vol_obj / math.sqrt(12), cvar_esc(w_mv))
+    wc = _max_ret_cvar(mu, esc, limite, lin, bounds)
+    out["cvar"] = wc if wc is not None else w_mv
+    # paridad y HRP: se reparte el riesgo entre las inversiones con riesgo (la liquidez casi no tiene
+    # volatilidad y se llevaría todo); después se mezcla con la mejor liquidez para llegar a tu riesgo
+    # objetivo, y se ajusta a los topes.
+    vol_c = np.sqrt(np.diag(S) * 12)
+    sub = np.array([i for i, k in enumerate(IDS) if permitidas[i] and k not in LIQUIDEZ and vol_c[i] > 0.02])
+    liq = max((i for i, k in enumerate(IDS) if k in LIQUIDEZ and permitidas[i]), key=lambda i: mu[i])
+    Ss = S[np.ix_(sub, sub)]
+
+    def con_liquidez(wr):
+        w0 = np.zeros(len(IDS))
+        w0[sub] = wr
+        mejor = None
+        for th in np.linspace(1, 0, 41):   # la mayor parte con riesgo que no pase el objetivo
+            w = th * w0
+            w[liq] += 1 - th
+            if np.sqrt(w @ S @ w * 12) <= vol_obj:
+                mejor = w
+                break
+        return _proyectar(mejor if mejor is not None else w0, S, cons, bounds, vol_obj)
+    out["paridad"] = con_liquidez(asignacion.paridad(Ss))
+    out["hrp"] = con_liquidez(asignacion.hrp(Ss))
+    w0 = np.where(permitidas, 1.0, 0.0)
+    out["iguales"] = _proyectar(w0 / w0.sum(), S, cons, bounds, vol_obj)
+    res = {}
+    for k, w in out.items():
+        w = np.clip(w, 0, None) / np.clip(w, 0, None).sum()
+        chico = w < 0.01                     # lo que no vale la comisión se junta en la mejor liquidez
+        w[liq] += w[chico & (np.arange(len(w)) != liq)].sum()
+        w[chico & (np.arange(len(w)) != liq)] = 0
+        hist = Hv @ w
+        res[k] = {**METODOS_CARTERA[k], "pesos": {IDS[i]: round(float(w[i]) * 100, 1) for i in range(len(IDS)) if w[i] > 0},
+                  "ret": round(float((1 + w @ mu) ** 12 - 1) * 100, 1), "vol": round(float(np.sqrt(w @ S @ w * 12)) * 100, 1),
+                  "cvar_mes": round(asignacion.cvar_hist(hist) * 100, 1), "max_caida": round(asignacion.max_caida(hist) * 100, 1),
+                  "peor_mes": round(float(hist.min()) * 100, 1), "n_efectivo": round(float(1 / (w ** 2).sum()), 1)}
+    return res
 
 
 # ------------------------------------------------------------------ de pesos a órdenes con el presupuesto
@@ -469,7 +580,7 @@ def instrumentos(pesos: dict, presupuesto_ars: float, t: dict, meses: int) -> di
 # ------------------------------------------------------------------ todo junto
 
 def armar(perfil: str, meses: int, presupuesto: float, moneda_presupuesto: str, moneda_medida: str,
-          sin_cripto: bool = False) -> dict:
+          sin_cripto: bool = False, metodo: str = "markowitz") -> dict:
     t = tasas_hoy()
     r = rem()
     us = tasas_eeuu()
@@ -482,6 +593,13 @@ def armar(perfil: str, meses: int, presupuesto: float, moneda_presupuesto: str, 
     s = info["supuestos"]
     E, H = a_moneda(E_usd, H_usd, mep_m, infl_m, moneda_medida, s["devaluacion"], s["inflacion"])
     opt = optimizar(E, H, perfil, meses, sin_cripto)
+    metodo = metodo if metodo in opt["metodos"] else "markowitz"
+    if metodo != "markowitz":   # la cartera con el método que eligió el usuario
+        m = opt["metodos"][metodo]
+        opt["pesos"] = {k: m["pesos"].get(k, 0.0) / 100 for k in IDS}
+        opt["ret"], opt["vol"] = m["ret"] / 100, m["vol"] / 100
+        opt["perfiles"][perfil] = {"vol": m["vol"], "ret": m["ret"]}
+    opt["metodo"] = metodo
     presupuesto_ars = presupuesto * mep_hoy if moneda_presupuesto == "USD" else presupuesto
     ins = instrumentos(opt["pesos"], presupuesto_ars, t, meses)
     vol_h = H.std() * math.sqrt(12)
