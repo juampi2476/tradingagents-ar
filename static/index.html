@@ -750,7 +750,7 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
     <div class="card" style="margin-bottom:14px">
       <div class="ctit"><h4>🇦🇷 La mejor cartera con todo el mercado argentino</h4><span class="sub">pesos, plazo fijo, bonos CER, dólar MEP, bonos en dólares, CEDEARs, acciones, oro y cripto</span></div>
       <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Contanos tu situación y el programa mira <b>todo lo que se puede comprar hoy en Argentina</b>, estima cuánto puede rendir y cuánto riesgo tiene cada opción con datos de hoy (tasas, TIR de los bonos, riesgo país, inflación y dólar esperados por el relevamiento del BCRA), y arma la combinación que <b>más rinde para el riesgo que aceptás</b>. Después te dice exactamente qué comprar con tu presupuesto.</p>
-      <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Cómo decide:</b> cada tipo de inversión tiene un retorno esperado y un riesgo. El programa busca la mezcla que maximiza "retorno esperado menos un castigo por riesgo", y ese castigo es más grande cuanto más conservador sos (es el método de Markowitz, premio Nobel de Economía 1990).<br><br>
+      <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Cómo decide:</b> cada tipo de inversión tiene un retorno esperado y un riesgo. Por defecto busca la mezcla que <b>más rinde sin pasarse del riesgo que acepta tu perfil</b> (método de Markowitz, premio Nobel de Economía 1990), y además te muestra otras 5 formas de armarla (paridad de riesgo, HRP, partes iguales, CVaR y filtro de tendencia) para que compares y elijas.<br><br>
 <b>De dónde salen los retornos esperados</b> (no se inventan):<br>
 • <b>Pesos (caución, plazo fijo, LECAP)</b>: la tasa que se paga hoy.<br>
 • <b>Bonos CER</b>: su TIR real de hoy más la inflación esperada.<br>
@@ -775,6 +775,8 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
         <select id="mHor"><option value="3">En 3 meses</option><option value="6">En 6 meses</option><option value="12">En 1 año</option><option value="24">En 2 años</option><option value="36" selected>En 3 años</option><option value="60">En 5 años</option><option value="120">En 10 años o más</option></select>
         <label for="mMed">¿Cómo querés medir si ganás o perdés?</label>
         <select id="mMed"><option value="usd" selected>En dólares (ganarle al dólar)</option><option value="ars_real">En pesos, descontada la inflación (ganarle a la inflación)</option></select>
+        <label for="mMetodo">¿Cómo armarla?</label>
+        <select id="mMetodo"><option value="markowitz" selected>Markowitz: la que más rinde con tu riesgo</option><option value="tendencia">Markowitz con filtro de tendencia</option><option value="cvar">Máximo retorno cuidando las caídas fuertes (CVaR)</option><option value="paridad">Paridad de riesgo</option><option value="hrp">Hierarchical Risk Parity</option><option value="iguales">Partes iguales</option></select>
         <label class="switch" style="margin-top:10px"><input type="checkbox" id="mSinCripto"> No quiero cripto</label>
         <button class="btn" id="mBtn" onclick="mercadoArmar()">Armar mi cartera</button>
         <div class="err" id="mErr"></div>
@@ -792,6 +794,16 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
 <b>Riesgo (volatilidad)</b>: cuánto suele moverse para arriba o para abajo en un año. Con 10 %, un año normal termina entre −10 % y +10 % del esperado, y uno malo, peor.<br>
 <b>Por qué no todo a lo que más rinde</b>: lo que más rinde suele ser lo más riesgoso, y si todo cae junto (por ejemplo, bonos y acciones argentinas en una crisis) perdés mucho. Mezclar cosas que no se mueven igual baja el riesgo sin bajar tanto el retorno.<br>
 <b>Topes</b>: según tu perfil y tu horizonte hay un máximo para lo riesgoso, para las acciones, para lo argentino (bonos y acciones del país) y para la cripto, y un mínimo de liquidez para imprevistos.</div></details>
+      </div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="ctit"><h4>⚖️ Seis formas de armar la cartera, comparadas</h4><span class="sub">mismos topes y mismo riesgo máximo</span></div>
+        <div class="scroll"><table class="tbl" id="mMetodos"></table></div>
+        <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>No hay una sola forma "correcta" de armar una cartera. Las que usan <b>retornos esperados</b> (Markowitz, tendencia, CVaR) rinden más en los papeles, pero si esos retornos están mal estimados, se equivocan. Las que solo miran el <b>riesgo</b> (paridad, HRP, partes iguales) rinden menos en los papeles, pero no dependen de adivinar el futuro, y fuera de muestra muchas veces les va igual o mejor.<br><br>
+• <b>Retorno esperado y riesgo</b>: con los datos de hoy, en la moneda que elegiste.<br>
+• <b>CVaR del mes</b>: cuánto perdió en promedio en el peor 5 % de los meses, con la historia real desde 2021.<br>
+• <b>Peor caída</b>: la mayor caída desde un máximo, con esa misma historia.<br>
+• <b>Diversificación</b>: a cuántas inversiones iguales equivale (más es más repartida).<br><br>
+El programa <b>no elige solo la que más rinde</b>: te muestra todas y vos decidís. Tocá "Usar esta" para rearmar tu cartera con ese método.</div></details>
       </div>
       <div class="card" style="margin-bottom:14px">
         <div class="ctit"><h4>🛒 Qué comprar</h4><span class="sub" id="mOrdInfo"></span></div>
@@ -893,8 +905,21 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
           <div><b>6. S&P 500 con filtro de tendencia (el núcleo)</b><span class="sub">Moskowitz, Ooi y Pedersen (2012); Hurst, Ooi y Pedersen (2017)</span>
           <p>La regla más simple: tener el S&P 500 mientras viene subiendo en el último año más que la tasa sin riesgo, y pasar a liquidez (letras del Tesoro de EE.UU.) cuando deja de subir. Opera muy poco (pocas comisiones) y históricamente esquiva buena parte de las caídas grandes, como la de 2008 o la de 2022.</p>
           <p class="ej">Ejemplo: si el S&P 500 subió 15 % en el año y las letras pagan 4 %, estás adentro. Si cayó 5 %, salís y cobrás la tasa.</p></div>
+          <div><b>7. Momentum residual: "el que sube por mérito propio"</b><span class="sub">Blitz, Huij y Martens (2011)</span>
+          <p>Antes de mirar cuánto subió una acción, le descuenta lo que subió <b>solo porque subió todo el mercado</b>, o porque subieron las empresas chicas o las baratas. Se queda con lo que subió "por mérito propio" y compra las mejores. En el paper, esto tuvo la mitad de sobresaltos que el momentum común y el doble de retorno por unidad de riesgo.</p>
+          <p class="ej">Ejemplo: si el mercado subió 20 % y Nvidia 60 %, lo que cuenta es el 40 % de diferencia (ajustado por cuánto suele moverse con el mercado).</p></div>
+          <div><b>8. Momentum con freno de emergencia</b><span class="sub">Daniel y Moskowitz (2016)</span>
+          <p>El momentum tiene un punto débil: después de una caída fuerte del mercado, cuando el mercado rebota, los "perdedores" suben muchísimo y los ganadores quedan atrás (pasó en 2009). Esta versión compra los ganadores pero <b>baja cuánto invierte</b> cuando el mercado viene de dos años malos y está muy volátil, que es justo cuando ocurren esos choques. La regla se estima solo con el pasado.</p>
+          <p class="ej">Ejemplo: en un mercado normal invierte 100 % en los ganadores; en pánico puede bajar a 30 % y dejar el resto en liquidez.</p></div>
+          <div><b>9. Momentum de factores: "seguir a los estilos que andan"</b><span class="sub">Ehsani y Linnainmaa (2022)</span>
+          <p>Hay "estilos" de inversión: comprar ganadores, comprar baratos, comprar lo tranquilo, el mercado entero. Este estudio mostró que <b>el estilo que anduvo bien el último año suele seguir andando</b>. Entonces compra solo los estilos que vienen ganando y deja afuera los que vienen perdiendo.</p>
+          <p class="ej">Ejemplo: si en el último año "comprar baratos" perdió contra el promedio y "comprar ganadores" le ganó, pone la plata en los ganadores.</p></div>
+          <div><b>10. Beta baja: "lo tranquilo rinde más de lo que parece"</b><span class="sub">Frazzini y Pedersen (2014)</span>
+          <p>La "beta" mide cuánto se mueve una acción cuando se mueve el mercado. La teoría dice que las más movedizas deberían rendir más, pero en la práctica rinden menos de lo que deberían, porque mucha gente las compra para apostar fuerte. Esta estrategia compra las de <b>beta baja</b>. En el paper además se pide prestado para apalancarlas y se vende en corto lo movedizo; acá no se hace ninguna de las dos cosas, así que funciona como una cartera defensiva.</p>
+          <p class="ej">Ejemplo: Coca-Cola o Walmart (se mueven poco con el mercado) en vez de Tesla o AMD.</p></div>
           <div><b>➕ Cómo junta todo y cuánto invierte</b><span class="sub">núcleo + satélite, Moreira y Muir (2017) y tu perfil</span>
-          <p>Una parte fija va al <b>núcleo</b> (el S&P 500 con filtro de tendencia): 60 % si sos conservador, 50 % moderado, 40 % agresivo y 30 % muy agresivo. El resto se reparte entre las otras 5 estrategias como si fueran asesores votando: a las más tranquilas se les da más voz y <b>las que perdieron plata en los últimos 3 años no votan</b> hasta que se recuperen. El núcleo y esa regla los agregué yo; no salen de un paper.</p>
+          <p>Una parte fija va al <b>núcleo</b> (el S&P 500 con filtro de tendencia): 60 % si sos conservador, 50 % moderado, 40 % agresivo y 30 % muy agresivo. El resto se reparte entre las otras 9 estrategias. Para decidir <b>cómo</b> repartirlo se prueban 6 métodos (partes iguales, paridad de riesgo, HRP, Markowitz, mínimo CVaR y "solo las que vienen ganando") y se elige el que mejor anduvo <b>solo en el período de entrenamiento</b>: los últimos 3 años no se miran para elegir. El núcleo y la regla de "solo las que vienen ganando" los agregué yo; no salen de un paper.</p>
+          <p>También se prueba operar <b>solo la mitad del camino</b> hacia la cartera objetivo cada vez (Gârleanu y Pedersen 2013): se compra y se vende menos, se pagan menos comisiones, y las señales que duran varios meses se aprovechan igual. Se elige con el mismo criterio.</p>
           <p>Si el mercado está muy agitado, invierte menos y deja una parte en liquidez, que rinde la tasa de las letras del Tesoro de EE.UU. (Moreira y Muir mostraron que bajar la exposición cuando sube la volatilidad mejora el resultado por unidad de riesgo). Para pagar menos comisiones, no toca un activo si está a menos de la banda que elegiste de su objetivo, y descarta posiciones de menos de 2,5 %.</p></div>
         </div>
         <div class="nota">Diferencia con los papers: en los originales, además de comprar lo bueno, <b>apuestan a la baja</b> (venden en corto) lo malo. En BYMA eso no es práctico para una persona, así que acá <b>solo se compra</b>. Por eso los resultados pueden ser distintos a los del paper, y por eso cada estrategia se vuelve a probar abajo con datos reales y comisiones.</div>
@@ -934,6 +959,13 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
 <b>S&P 500 al mismo riesgo</b>: tu cartera puede rendir menos que el S&P 500 simplemente porque toma menos riesgo. Esta fila pone una parte en el índice y el resto en letras del Tesoro para que tenga los mismos sustos que tu cartera: si tu cartera le gana a esta fila, agrega valor de verdad.<br><br>
 <b>Fiel o adaptada</b>: los papers originales también venden en corto (apuestan a la baja), que en Argentina solo se puede hacer con futuros y opciones. Acá todas solo compran, así que son <b>adaptaciones</b> y pueden rendir distinto que en el paper.</div></details>
       </div>
+      <div class="card" style="margin-bottom:14px;border-color:rgba(167,139,250,.4)" id="qLabCard">
+        <div class="ctit"><h4>🧪 Laboratorio de investigación</h4><span class="sub" id="qLabInfo"></span></div>
+        <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Acá está todo lo que hace falta para decidir si una estrategia <b>funciona de verdad</b> o solo tuvo un buen backtest: ranking con 8 criterios, costos, pruebas estadísticas, crisis, comparación con lo que publicaron los papers y las oportunidades de hoy. Las que fracasan no se esconden.</p>
+        <div class="subtabs" id="qLabTabs" style="margin:10px 0 12px"></div>
+        <div id="qLab"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="quantExportar()">⬇️ Descargar el experimento (resultados + parámetros)</button><span class="sub" style="align-self:center">Un archivo JSON con todo lo calculado y cada parámetro usado, para poder reproducirlo.</span></div>
+      </div>
       <div class="card" style="margin-bottom:14px" id="qPapelCard">
         <div class="ctit"><h4>📒 Seguimiento en papel</h4><span class="sub">cómo te habría ido siguiendo al analista desde que empezaste</span></div>
         <div id="qPapel"></div>
@@ -941,7 +973,7 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
       <div class="card" style="margin-bottom:14px">
         <div class="ctit"><h4>⚠️ Lo que tenés que saber</h4></div>
         <ul id="qSesgos" class="sub" style="line-height:1.7;margin:0;padding-left:18px"></ul>
-        <div class="nota" style="margin-top:10px"><b>Próximas etapas</b> (con los papers que pasaste): pares cointegrados (Gatev, Goetzmann y Rouwenhorst), arbitraje estadístico con componentes principales (Avellaneda y Lee), 101 Formulaic Alphas (Kakushadze), carry (Koijen et al.), quality (Asness, Frazzini y Pedersen), machine learning (Gu, Kelly y Xiu), redes de momentum profundo (Lim, Zohren y Roberts), deep stat-arb (Guijarro-Ordóñez, Pelger y Zanotti) y noticias con modelos de lenguaje (Lopez-Lira y Tang). Se suman solo si superan las mismas pruebas.</div>
+        <div class="nota" style="margin-top:10px"><b>Próximas etapas</b>: redes neuronales de momentum (Lim, Zohren y Roberts) y machine learning con árboles y redes (Gu, Kelly y Xiu) necesitan PyTorch, que no entra en el servidor gratis: se pueden correr en tu computadora. El arbitraje estadístico con atención o deep learning (Pelger y coautores) es long-short neutral al mercado y en BYMA no se puede vender en corto acciones. El estado de cada paper está en el laboratorio. Todo se suma solo si supera las mismas pruebas.</div>
       </div>
     </div>
   </div>
@@ -2192,13 +2224,13 @@ function pintarQuant(){
   $("#qHoy").innerHTML = h;
   // cartera
   const nomE = id => (Q.info_estrategias[id] || {}).nombre || id;
-  const corto = {tsmom:"Momentum", xsmom:"Ganadores", trend:"Tendencia", value:"Value", valmom:"Value+Mom.", spy_trend:"S&P+tendencia"};
+  const corto = QCORTO;
   $("#qCartInfo").textContent = `${Q.activos.filter(a => a.peso > 0).length} activos de ${Q.universo} analizados`;
   $("#qCart").innerHTML = `<tr><th>Activo</th><th>Peso</th><th style="text-align:left">Lo eligen</th><th>12 meses</th><th>Tendencia</th><th>Value 5 años</th><th>Volatilidad</th></tr>` +
     Q.activos.filter(a => a.peso > 0 || a.n_estrategias >= 3).slice(0, 25).map(a => `<tr><td><b>${esc(a.ticker)}</b>${a.cripto ? " <span class='sub'>cripto</span>" : ""}</td><td><b>${a.peso > 0 ? nf(a.peso,1) + "%" : "–"}</b></td><td class="sub" style="text-align:left;white-space:nowrap">${a.estrategias.map(k => corto[k] || k).join(" · ") || "–"}</td><td class="${cls(a.r12)}">${a.r12 == null ? "–" : pc(a.r12,0)}</td><td>${a.tendencia == null ? "–" : (a.tendencia > 0.5 ? "↗️ " : a.tendencia < -0.5 ? "↘️ " : "➡️ ") + nf(a.tendencia,2)}</td><td>${a.value_5a == null ? "–" : pc(a.value_5a,0)}</td><td>${a.vol == null ? "–" : nf(a.vol,0) + "%"}</td></tr>`).join("");
   // estrategias
   $("#qBtInfo").textContent = `backtest ${Q.desde.slice(0,7)} a ${Q.hasta.slice(0,7)} · prueba final desde ${Q.corte_prueba_final.slice(0,7)} · costo ${nf(Q.costo_lado,2)}% por operación`;
-  const colE = {tsmom:C.ind, xsmom:C.amb, trend:C.cian, value:C.rosa, valmom:C.vio, spy_trend:"#eab308", cartera:C.verde};
+  const colE = QCOL;
   mk("chQuant", {type:"line", data:{labels:Q.fechas, datasets:[...Q.estrategias.map(e => ({label:e.nombre, data:e.curva, borderColor:colE[e.id], borderWidth:e.id === "cartera" ? 3 : 1.5, pointRadius:0, tension:.1})),
     {label:"S&P 500", data:Q.bench.curva, borderColor:C.gris, borderDash:[5,4], borderWidth:1.5, pointRadius:0},
     ...(Q.bench_mismo_riesgo && Q.bench_mismo_riesgo.curva.length ? [{label:"S&P 500 al mismo riesgo", data:Q.bench_mismo_riesgo.curva, borderColor:C.mut, borderDash:[2,3], borderWidth:1.5, pointRadius:0}] : [])]},
@@ -2207,8 +2239,9 @@ function pintarQuant(){
   let t = `<tr><th>Estrategia</th><th>Anual</th><th>Sharpe [IC 90 %]</th><th>Peor caída</th><th>Últimos 3 años</th><th>Sharpe 3 años</th><th>DSR</th><th>Rotación</th><th>Veredicto</th></tr>`;
   Q.estrategias.forEach(e => {
     const info = Q.info_estrategias[e.id], pf = e.prueba_final || {};
+    const lab = ((Q.investigacion || {}).ranking || []).find(f => f.id === e.id);
     const robusta = pf.sharpe != null && pf.sharpe > 0.3 && e.dsr != null && e.dsr > 0.9;
-    const ver = robusta ? "✅ funcionó fuera de muestra" : (pf.sharpe != null && pf.sharpe > 0 ? "🟡 evidencia débil" : "⚠️ no demostró robustez");
+    const ver = lab ? (lab.clase === "prometedora" ? "✅ prometedora" : lab.clase === "descartada" ? "❌ descartada" : "🟡 inconclusa") : robusta ? "✅ funcionó fuera de muestra" : (pf.sharpe != null && pf.sharpe > 0 ? "🟡 evidencia débil" : "⚠️ no demostró robustez");
     t += `<tr><td><b style="color:${colE[e.id]}">●</b> <b>${e.nombre}</b><div class="sub">${esc(e.paper)}${info ? `<br>Fiel: ${esc(info.fiel)}<br>Adaptado: ${esc(info.adaptacion)}` : ""}</div></td>${fila(e.id, e.todo, pf, ` <span class="sub">[${nf(e.sharpe_ic90[0],2)}; ${nf(e.sharpe_ic90[1],2)}]</span>`)}<td>${e.dsr == null ? "–" : nf(e.dsr * 100,0) + "%"}</td><td>${e.todo.turnover_anual == null ? "–" : nf(e.todo.turnover_anual,0) + "%"}</td><td>${ver}</td></tr>`;
   });
   t += `<tr><td><b>S&P 500 (SPY)</b><div class="sub">comprar y mantener: la vara a superar</div></td>${fila("b", Q.bench.todo, Q.bench.prueba_final)}<td>–</td><td>0%</td><td></td></tr>`;
@@ -2216,7 +2249,7 @@ function pintarQuant(){
   t += `<tr><td><b>Partes iguales</b><div class="sub">todo el universo en partes iguales</div></td>${fila("e", Q.iguales.todo, Q.iguales.prueba_final)}<td>–</td><td>–</td><td></td></tr>`;
   $("#qEst").innerHTML = t;
   $("#qPbo").innerHTML = (Q.pbo == null ? "" : `<b>Probabilidad de sobreajuste (PBO): ${nf(Q.pbo * 100,0)}%</b>: si eligiéramos la mejor estrategia mirando solo una mitad de la historia, en ese porcentaje de los casos sería peor que la mediana en la otra mitad (Bailey, Borwein, López de Prado y Zhu). Menos de 50 % es bueno; cerca de 0 %, muy bueno. `) +
-    `Peso de cada estrategia en tu cartera hoy: ${Object.entries(Q.asignacion_estrategias).map(([k,v]) => `${nomE(k)} ${nf(v,0)}%`).join(" · ")} (las que perdieron plata en los últimos 3 años quedan afuera hasta que se recuperen).` +
+    (Q.metodo_combo ? `Cómo se juntan las estrategias (elegido sin mirar los últimos 3 años): <b>${esc(Q.metodo_combo.nombre)}</b>${Q.metodo_combo.tasa < 1 ? `, operando ${nf(Q.metodo_combo.tasa * 100,0)} % del camino hacia el objetivo cada vez` : ""}. Se probaron ${Q.n_variantes} variantes en total, y el PBO y el DSR las cuentan a todas. ` : "") + `Peso de cada estrategia en tu cartera hoy: ${Object.entries(Q.asignacion_estrategias).map(([k,v]) => `${nomE(k)} ${nf(v,0)}%`).join(" · ")} (las que perdieron plata en los últimos 3 años quedan afuera hasta que se recuperen).` +
     (Q.tasa_libre_hoy != null ? ` La liquidez rinde la tasa de las letras del Tesoro de EE.UU.: hoy ${nf(Q.tasa_libre_hoy,2)} % anual.` : "");
   // papel
   const pa = Q.papel;
@@ -2224,6 +2257,86 @@ function pintarQuant(){
     `<div class="scroll"><table class="tbl"><tr><th>Desde</th><th>Hasta</th><th>Analista</th><th>S&P 500</th></tr>${pa.tramos.map(x => `<tr><td>${x.desde}</td><td>${x.hasta}</td><td class="${cls(x.cartera)}">${pc(x.cartera,1)}</td><td class="${cls(x.sp500)}">${pc(x.sp500,1)}</td></tr>`).join("")}</table></div>`
     : `<div class="sub">Empieza a contar con la primera recomendación que te mande (o cuando toques "Mandármelo ahora"). Así vas a poder ver si el analista te hace ganar plata de verdad, no solo en el backtest.</div>`;
   $("#qSesgos").innerHTML = Q.sesgos.map(x => `<li>${esc(x)}</li>`).join("") + "<li>Es una herramienta de investigación y de práctica en papel: no ejecuta operaciones y no es asesoramiento financiero. Los resultados pasados no garantizan los futuros.</li>";
+  pintarLab();
+}
+const QCORTO = {tsmom:"Momentum", xsmom:"Ganadores", trend:"Tendencia", value:"Value", valmom:"Value+Mom.", resmom:"Mom. residual", dynmom:"Mom. dinámico", facmom:"Mom. factores", bab:"Beta baja", spy_trend:"S&P+tendencia", cartera:"Tu cartera"};
+const QCOL = {tsmom:C.ind, xsmom:C.amb, trend:C.cian, value:C.rosa, valmom:C.vio, resmom:"#f97316", dynmom:"#84cc16", facmom:"#14b8a6", bab:"#94a3b8", spy_trend:"#eab308", cartera:C.verde};
+let QLAB = "ranking";
+const sh2 = x => x == null ? "–" : nf(x, 2);
+const pp = x => x == null ? "–" : nf(x * 100, 0) + "%";
+function pintarLab(){
+  const L = (QRES || {}).investigacion; if(!L){ $("#qLabCard").classList.add("oculto"); return; }
+  $("#qLabCard").classList.remove("oculto");
+  const n = {prometedora:0, inconclusa:0, descartada:0}; L.ranking.forEach(f => n[f.clase]++);
+  $("#qLabInfo").textContent = `${L.n_pruebas} variantes probadas · ${n.prometedora} prometedoras · ${n.inconclusa} inconclusas · ${n.descartada} descartadas`;
+  const tabs = {ranking:"🏅 Ranking", costos:"💸 Costos", combinar:"🧩 Cómo combinar", senales:"📡 Señales", crisis:"🌪️ Crisis y regímenes", papers:"📚 Papers vs. nuestro", oportunidades:"🔎 Oportunidades hoy"};
+  $("#qLabTabs").innerHTML = Object.entries(tabs).map(([k,v]) => `<button class="${k === QLAB ? "on" : ""}" onclick="QLAB='${k}';pintarLab()">${v}</button>`).join("");
+  const nom = id => QCORTO[id] || id;
+  const badge = c => `<span class="pill" style="white-space:nowrap;${c === "prometedora" ? "color:#4ade80;border-color:rgba(34,197,94,.4)" : c === "descartada" ? "color:#fb7185;border-color:rgba(244,63,94,.4)" : "color:#fbbf24;border-color:rgba(245,158,11,.35)"}">${c === "prometedora" ? "✅ prometedora" : c === "descartada" ? "❌ descartada" : "🟡 inconclusa"}</span>`;
+  let h = "";
+  if(QLAB === "ranking"){
+    h += `<div class="scroll"><table class="tbl"><tr><th>#</th><th style="text-align:left">Estrategia</th><th>Clasificación</th><th>Puntaje</th><th>Sharpe neto</th><th>Sharpe bruto</th><th>Sharpe 3 años finales</th><th>Anual neto (bruto)</th><th>Aritmético</th><th>Volat.</th><th>Peor caída</th><th>CVaR mes</th><th>DSR</th><th>p ajustado (BH / Holm)</th><th>Tercios con Sharpe &gt; 0</th></tr>` +
+      L.ranking.map((f,i) => `<tr><td>${i+1}</td><td style="text-align:left;min-width:200px"><b style="color:${QCOL[f.id] || C.txt}">●</b> <b>${esc(f.nombre)}</b><div class="sub">${f.tipo}${f.post_publicacion != null ? ` · ${nf(f.post_publicacion,0)} % de los meses, después de publicado` : ""}</div></td><td>${badge(f.clase)}</td><td><b>${f.puntaje ?? "–"}</b></td><td class="${cls(f.sharpe_todo)}">${sh2(f.sharpe_todo)}</td><td>${sh2(f.sharpe_bruto)}</td><td class="${cls(f.sharpe_oos)}">${sh2(f.sharpe_oos)}</td><td>${pc(f.cagr,1)} <span class="sub">(${pc(f.cagr_bruto,1)})</span></td><td>${pc(f.arit,1)}</td><td>${nf(f.vol,0)}%</td><td class="neg">−${nf(f.max_dd,0)}%</td><td>${nf(f.cvar,1)}%</td><td>${pp(f.dsr)}</td><td>${f.p_bh == null ? "–" : nf(f.p_bh,3)} / ${f.p_holm == null ? "–" : nf(f.p_holm,3)}</td><td>${f.tercios_positivos} de 3</td></tr>`).join("") + `</table></div>`;
+    h += `<div class="nota"><b>Cómo se clasifica</b> (criterios fijos, decididos antes de ver los resultados):<br>✅ <b>Prometedora</b>: ${esc(L.criterios.prometedora)}<br>❌ <b>Descartada</b>: ${esc(L.criterios.descartada)}<br>🟡 <b>Inconclusa</b>: ${esc(L.criterios.inconclusa)}<br><br>
+      <b>Puntaje</b>: promedio de en qué percentil queda en 8 cosas: Sharpe de los 3 años finales, Sortino, peor caída, CVaR, Sharpe deflactado, el peor de sus 3 tercios de historia, el costo que soporta y su peor régimen de mercado. <b>No es "la que más ganó"</b>.<br>
+      <b>Sharpe</b> acá es sobre la tasa libre (lo que ganó por encima de las letras del Tesoro por unidad de riesgo). <b>Bruto</b> = antes de comisiones; <b>neto</b> = después. <b>p ajustado</b>: probabilidad de que el resultado sea suerte, corregida porque se probaron ${L.n_pruebas} variantes (Benjamini-Hochberg y Holm). Las estrategias son todas long-only y sin apalancamiento, así que se pueden comparar entre sí.</div>`;
+  }
+  if(QLAB === "costos"){
+    h += `<div class="scroll"><table class="tbl"><tr><th>Escenario</th><th>Costo por operación</th><th style="text-align:left">Qué incluye</th></tr>` + Object.entries(L.costos).map(([k,v]) => `<tr><td><b>${k}</b></td><td>${nf(v.valor,2)}%</td><td class="sub" style="text-align:left">${esc(v.detalle)}</td></tr>`).join("") + `</table></div>`;
+    h += `<div class="scroll" style="margin-top:12px"><table class="tbl"><tr><th style="text-align:left">Estrategia</th><th>Rotación anual</th><th>Sharpe sin costos</th><th>Sharpe costo bajo</th><th>Sharpe costo medio</th><th>Sharpe costo alto</th><th>Costo máximo que soporta (vs. liquidez)</th><th>Costo máximo para ganarle al S&P 500</th></tr>` +
+      L.ranking.map(f => { const c = f.costos; return `<tr><td style="text-align:left"><b>${esc(f.nombre)}</b></td><td>${nf(c.rotacion_anual,0)}%</td><td>${sh2(c.bruto_sharpe)}</td><td>${sh2(c.bajo.sharpe)}</td><td>${sh2(c.medio.sharpe)}</td><td class="${cls(c.alto.sharpe)}">${sh2(c.alto.sharpe)}</td><td class="${c.breakeven_liquidez != null && c.breakeven_liquidez > L.costos.alto.valor ? "pos" : "neg"}"><b>${c.breakeven_liquidez == null ? "–" : nf(c.breakeven_liquidez,2) + "%"}</b></td><td class="${cls(c.breakeven_sp500)}">${c.breakeven_sp500 == null ? "–" : c.breakeven_sp500 < 0 ? "no le gana ni gratis" : nf(c.breakeven_sp500,2) + "%"}</td></tr>`; }).join("") + `</table></div>`;
+    h += `<div class="nota"><b>Costo máximo que soporta</b>: cuánto podrías pagar por cada compra o venta y que la estrategia siga ganándole a dejar la plata en letras del Tesoro. Si es menor que lo que te cobra tu broker, no sirve aunque el backtest se vea lindo.<br><b>No se descuenta:</b><ul style="margin:6px 0 0;padding-left:18px">${L.costos_no_incluidos.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+  }
+  if(QLAB === "combinar"){
+    const V = Object.values(L.variantes);
+    h += `<p class="sub" style="color:var(--txt);line-height:1.6">Se probaron ${V.length} formas de juntar las estrategias. <b>Se eligió la de mejor Sharpe en el período de entrenamiento</b> (sin mirar los últimos 3 años). La columna de los 3 años finales se muestra para control, pero no se usó para elegir.</p>` +
+      `<div class="scroll"><table class="tbl"><tr><th style="text-align:left">Método</th><th>Operar hacia el objetivo</th><th>Sharpe entrenamiento</th><th>Sharpe 3 años finales</th><th>Rotación anual</th><th></th></tr>` +
+      V.map(v => `<tr><td style="text-align:left">${esc(v.nombre)}</td><td>${v.tasa === 1 ? "todo" : nf(v.tasa * 100,0) + " % del camino"}</td><td>${sh2(v.sharpe_entrenamiento)}</td><td class="${cls(v.sharpe_prueba_final)}">${sh2(v.sharpe_prueba_final)}</td><td>${nf(v.rotacion,0)}%</td><td>${v.elegida ? "✅ elegida" : ""}</td></tr>`).join("") + `</table></div>` +
+      `<div class="nota">Partes iguales (DeMiguel, Garlappi y Uppal), paridad de riesgo (Maillard, Roncalli y Teïletche), HRP (López de Prado), Markowitz con covarianza encogida, mínimo CVaR (Rockafellar y Uryasev) y "solo las que vienen ganando" (extensión propia). Todas usan solo los 36 meses anteriores a cada decisión. Operar una parte del camino sigue a Gârleanu y Pedersen (2013), que en su ejemplo mejoran el Sharpe neto de 0,46 a 0,58.</div>`;
+  }
+  if(QLAB === "senales"){
+    const S = L.señales.filas;
+    h += `<div class="scroll"><table class="tbl"><tr><th style="text-align:left">Señal</th><th>IC</th><th>Rank IC</th><th>t (Newey-West)</th><th>% de meses que acierta</th><th>1ª mitad → 2ª mitad</th><th>Decae a 1 / 3 / 6 / 12 meses</th><th>Fama-MacBeth t</th><th style="text-align:left">Veredicto</th></tr>` +
+      Object.entries(S).map(([k,v]) => `<tr><td style="text-align:left"><b>${esc(k)}</b></td><td>${nf(v.ic,3)}</td><td class="${cls(v.rank_ic)}"><b>${nf(v.rank_ic,3)}</b></td><td>${sh2(v.t)}</td><td>${nf(v.pct_positivo,0)}%</td><td>${nf(v.primera_mitad,3)} → ${nf(v.segunda_mitad,3)}</td><td class="sub">${["1","3","6","12"].map(x => nf(v.decaimiento[x],3)).join(" / ")}</td><td>${sh2(v.fm_t)}</td><td style="text-align:left">${esc(v.veredicto)}${v.redundante_con ? ` (con ${esc(v.redundante_con)})` : ""}</td></tr>`).join("") + `</table></div>`;
+    const Cc = L.señales.corr;
+    h += `<div class="sub" style="color:var(--txt);margin:14px 0 6px"><b>Cuánto se parecen las señales entre sí</b> (correlación promedio de rangos)</div><div class="scroll"><table class="tbl"><tr><th></th>${Cc.nombres.map(x => `<th>${esc(x)}</th>`).join("")}</tr>` +
+      Cc.nombres.map((a,i) => `<tr><td style="text-align:left"><b>${esc(a)}</b></td>${Cc.m[i].map(v => `<td style="background:${v == null ? "none" : v > 0 ? `rgba(99,102,241,${Math.min(.6,Math.abs(v))})` : `rgba(244,63,94,${Math.min(.6,Math.abs(v))})`}">${v == null ? "–" : nf(v,2)}</td>`).join("")}</tr>`).join("") + `</table></div>`;
+    h += `<div class="nota"><b>IC (coeficiente de información)</b>: correlación entre la señal de hoy y el retorno del mes que viene entre todos los activos. 0,05 ya es útil en la práctica; negativo quiere decir que funciona al revés. <b>Rank IC</b> usa el orden en vez de los valores (no lo distorsionan los extremos).<br><b>t</b>: arriba de 2 en valor absoluto, difícil que sea casualidad. <b>Decae</b>: cuánto dura la señal; si cae rápido hay que operar seguido (más comisiones).<br><b>Fama-MacBeth</b>: mete todas las señales juntas; si una deja de servir cuando están las otras, no aporta nada nuevo. Las que se parecen más de 0,7 a otra mejor se marcan como redundantes. Todo esto se mide solo con el período de entrenamiento.</div>`;
+  }
+  if(QLAB === "crisis"){
+    const ids = L.ranking.map(f => f.id);
+    h += `<div class="scroll"><table class="tbl"><tr><th style="text-align:left">Período</th><th>S&P 500</th>${ids.map(i => `<th>${esc(nom(i))}</th>`).join("")}</tr>` +
+      L.crisis.map(c => `<tr><td style="text-align:left"><b>${esc(c.nombre)}</b><div class="sub">${c.desde} a ${c.hasta}</div></td><td class="${cls(c.sp500)}">${pc(c.sp500,1)}</td>${ids.map(i => `<td class="${cls(c[i])}">${pc(c[i],1)}</td>`).join("")}</tr>`).join("") + `</table></div>`;
+    h += `<div class="scroll" style="margin-top:12px"><table class="tbl"><tr><th style="text-align:left">Estrategia</th><th>Sharpe mercado alcista</th><th>Sharpe mercado bajista</th><th>Sharpe volatilidad baja</th><th>Sharpe volatilidad alta</th><th>Sharpe por tercio de la historia</th><th>¿Cambió? (p)</th></tr>` +
+      L.ranking.map(f => `<tr><td style="text-align:left"><b>${esc(f.nombre)}</b></td><td>${sh2(f.regimenes.alcista)}</td><td class="${cls(f.regimenes.bajista)}">${sh2(f.regimenes.bajista)}</td><td>${sh2(f.regimenes.vol_baja)}</td><td class="${cls(f.regimenes.vol_alta)}">${sh2(f.regimenes.vol_alta)}</td><td>${f.tercios.map(sh2).join(" · ")}</td><td>${f.p_cambio == null ? "–" : nf(f.p_cambio,2) + (f.p_cambio < 0.05 ? " ⚠️" : "")}</td></tr>`).join("") + `</table></div>`;
+    const M = L.mercado_hoy;
+    h += `<div class="nota"><b>Hoy</b>: ${M.panico ? "⚠️ <b>estado de pánico</b> (mercado bajista de 24 meses y volatilidad alta): es cuando el momentum suele chocar." : "sin estado de pánico."} Exposición del momentum dinámico: <b>${nf(M.exposicion_momentum,0)} %</b>.<br>
+      <b>Régimen</b> se define con lo que se sabía al decidir: alcista si el S&P 500 venía subiendo en 12 meses; volatilidad alta si la del S&P 500 en los últimos 6 meses estaba arriba de su mediana. <b>¿Cambió?</b>: prueba de Welch entre la primera y la segunda mitad; menos de 0,05 sugiere que la estrategia ya no se comporta igual.</div>`;
+  }
+  if(QLAB === "papers"){
+    h += `<div class="scroll"><table class="tbl"><tr><th style="text-align:left">Estrategia</th><th style="text-align:left">Lo que publicó el paper</th><th>Sharpe publicado</th><th>Esperable hoy (−58 %)</th><th>Nuestro bruto</th><th>Nuestro neto</th><th>Nuestro 3 años finales</th></tr>` +
+      L.publicados.map(x => `<tr><td style="text-align:left"><b>${esc(x.nombre)}</b></td><td class="sub" style="text-align:left">${esc(x.muestra_paper)}. ${esc(x.otro)}</td><td>${sh2(x.sharpe_paper)}</td><td>${sh2(x.esperable_hoy)}</td><td>${sh2(x.sharpe_nuestro_bruto)}</td><td class="${cls(x.sharpe_nuestro)}">${sh2(x.sharpe_nuestro)}</td><td class="${cls(x.sharpe_oos)}">${sh2(x.sharpe_oos)}</td></tr>`).join("") + `</table></div>`;
+    h += `<div class="nota"><b>No es el mismo experimento</b>: los papers usan décadas de datos de EE.UU. (CRSP, pago), muchas más acciones, posiciones vendidas y a veces apalancamiento. Acá: ~80 CEDEARs y acciones que existen hoy, desde ~2010, solo compras, sin apalancamiento y con comisiones de BYMA. <b>Esperable hoy</b> aplica la caída promedio de 58 % que McLean y Pontiff (2016) midieron en 97 anomalías después de publicadas.</div>`;
+    h += `<div class="scroll" style="margin-top:12px"><table class="tbl"><tr><th style="text-align:left">Paper</th><th>Estado</th><th style="text-align:left">Detalle</th></tr>` + L.papers.map(x => `<tr><td style="text-align:left">${esc(x.paper)}</td><td><b>${esc(x.estado)}</b></td><td class="sub" style="text-align:left">${esc(x.detalle)}</td></tr>`).join("") + `</table></div>`;
+  }
+  if(QLAB === "oportunidades"){
+    const O = L.oportunidades, F = O.filas || [];
+    const fav = F.filter(f => f.decision.startsWith("a favor")), con = F.filter(f => f.decision === "en contra"), abs = F.filter(f => f.decision === "abstenerse");
+    h += `<p class="ver-frase">${fav.length} con evidencia a favor, ${con.length} en contra y <b>${abs.length} sin evidencia suficiente</b> (el sistema se abstiene).</p>`;
+    const tabla = arr => `<div class="scroll"><table class="tbl"><tr><th>Activo</th><th>Decisión</th><th>Retorno esperado del mes vs. el promedio</th><th>± error</th><th>t</th><th>Señal principal</th><th>Volatilidad</th><th>Costo ida y vuelta</th><th style="text-align:left">Estrategias que lo tienen</th></tr>` +
+      arr.map(f => `<tr><td><b>${esc(f.ticker)}</b></td><td style="white-space:nowrap" class="${f.decision === "a favor" ? "pos" : f.decision === "en contra" ? "neg" : ""}">${esc(f.decision)}</td><td class="${cls(f.esperado_mes)}">${pc(f.esperado_mes,2)}</td><td>${nf(f.error,2)}%</td><td>${nf(f.t,1)}</td><td>${esc(f.principal || "–")}</td><td>${f.vol == null ? "–" : nf(f.vol,0) + "%"}</td><td>${nf(f.costo_ida_vuelta,2)}%</td><td class="sub" style="text-align:left">${f.estrategias.map(nom).join(" · ") || "–"}</td></tr>`).join("") + `</table></div>`;
+    const resto = [...fav.slice(10), ...con.slice(0, Math.max(0, con.length - 10))];
+    h += (fav.length + con.length ? `<div class="sub" style="color:var(--txt);margin:6px 0"><b>Las 10 con más evidencia a favor y las 10 con más en contra</b></div>` + tabla([...fav.slice(0,10), ...con.slice(-10).reverse()]) : "") +
+      (resto.length ? `<details class="que"><summary>Ver los otros ${resto.length} con evidencia</summary><div>${tabla(resto)}</div></details>` : "") +
+      (abs.length ? `<details class="que"><summary>Ver los ${abs.length} activos donde se abstiene</summary><div>${tabla(abs)}</div></details>` : "");
+    h += `<div class="nota">${esc(O.nota || "")} Horizonte: ${esc(O.horizonte || "1 mes")}. El modelo es una regresión de Fama-MacBeth con las 6 señales (la versión lineal de Gu, Kelly y Xiu 2020), estimada solo con el período de entrenamiento. Esto es información para investigar, no una orden: lo que se opera es la cartera de arriba.</div>`;
+  }
+  $("#qLab").innerHTML = h;
+}
+function quantExportar(){
+  if(!QRES) return;
+  const b = new Blob([JSON.stringify({generado: new Date().toISOString(), parametros: QRES.parametros, resultados: QRES}, null, 2)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `experimento-quant-${QRES.fecha_señal}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 // ---------- simulador desde cero (bootstrap estacionario por bloques, en el navegador)
@@ -2300,7 +2413,7 @@ async function cargarMercado(){
   const m = MCFG.mercado;
   if(m){ $("#mMonto").value = m.presupuesto; $("#mMon").value = m.moneda_presupuesto; $("#mAporte").value = m.aporte_mensual || 0;
     const h = [3,6,12,24,36,60,120].reduce((a,b) => Math.abs(b - m.horizonte_meses) < Math.abs(a - m.horizonte_meses) ? b : a); $("#mHor").value = String(h);
-    $("#mMed").value = m.moneda_medida; $("#mSinCripto").checked = !!m.sin_cripto; }
+    $("#mMed").value = m.moneda_medida; $("#mSinCripto").checked = !!m.sin_cripto; if(m.metodo) $("#mMetodo").value = m.metodo; }
   mMostrarPerfil();
   if(m && !MRES) mercadoArmar();
 }
@@ -2310,7 +2423,7 @@ async function mercadoArmar(){
   $("#mCargando").classList.remove("oculto"); $("#mBtn").disabled = true;
   try {
     MRES = await api("mercado/armar", {method:"POST", body:{respuestas:r, horizonte_meses:+$("#mHor").value, presupuesto:+$("#mMonto").value,
-      moneda_presupuesto:$("#mMon").value, moneda_medida:$("#mMed").value, aporte_mensual:+$("#mAporte").value || 0, sin_cripto:$("#mSinCripto").checked}});
+      moneda_presupuesto:$("#mMon").value, moneda_medida:$("#mMed").value, aporte_mensual:+$("#mAporte").value || 0, sin_cripto:$("#mSinCripto").checked, metodo:$("#mMetodo").value}});
     $("#mRes").classList.remove("oculto"); pintarMercado();
   } catch(e){ $("#mErr").textContent = e.message; }
   $("#mCargando").classList.add("oculto"); $("#mBtn").disabled = false;
@@ -2322,7 +2435,8 @@ function pintarMercado(){
   $("#mResInfo").textContent = `perfil ${R.perfil_info.nombre} · horizonte ${hor} · datos al ${R.fecha.split("-").reverse().join("/")}`;
   const L = C0.limites;
   pintarFrontera();
-  $("#mResumen").innerHTML = `<p class="ver-frase">Con tu perfil <b>${R.perfil_info.nombre}</b> y la plata para dentro de <b>${hor}</b>, la mejor combinación que encontramos rinde en promedio <b class="${cls(C0.ret * 100)}">${pc(C0.ret * 100,1)} por año ${enQue}</b>, con un riesgo (volatilidad) de <b>${nf(C0.vol * 100,1)} %</b> por año.</p>
+  pintarMetodos();
+  $("#mResumen").innerHTML = `<p class="ver-frase">Con tu perfil <b>${R.perfil_info.nombre}</b> y la plata para dentro de <b>${hor}</b>, la mejor combinación que encontramos${C0.metodo && C0.metodo !== "markowitz" && C0.metodos ? ` con el método <b>${esc(C0.metodos[C0.metodo].nombre)}</b>` : ""} rinde en promedio <b class="${cls(C0.ret * 100)}">${pc(C0.ret * 100,1)} por año ${enQue}</b>, con un riesgo (volatilidad) de <b>${nf(C0.vol * 100,1)} %</b> por año.</p>
     <div class="sub">Topes que se aplicaron: hasta ${nf(L.riesgo_max * 100,0)} % en inversiones riesgosas, hasta ${nf(L.acciones_max * 100,0)} % en acciones, hasta ${nf(L.argentina_max * 100,0)} % en riesgo argentino (bonos y acciones del país), hasta ${nf(L.cripto_max * 100,0)} % en cripto, y al menos ${nf(L.liquidez_min * 100,0)} % de liquidez.</div>`;
   const cl = R.clases.filter(c => c.peso > 0).sort((a,b) => b.peso - a.peso);
   mk("chMercado", {type:"doughnut", data:{labels:cl.map(c => c.nombre), datasets:[{data:cl.map(c => c.peso), backgroundColor:cl.map(c => MCOL[c.id]), borderWidth:0}]},
@@ -2395,6 +2509,12 @@ function mercadoSimular(){
     [["🏆 Tu cartera", fin], ...Object.entries(finA).map(([a,f]) => ["Todo en " + a, f])].map(([nom, f]) => `<tr><td><b>${nom}</b></td><td><b>${mon}${nf(q(f,.5),0)}</b></td><td>${mon}${nf(q(f,.1),0)}</td><td>${mon}${nf(q(f,.9),0)}</td></tr>`).join("");
 }
 
+function pintarMetodos(){
+  const R = MRES, Mt = (R.cartera || {}).metodos; if(!Mt) return;
+  const act = R.cartera.metodo || "markowitz";
+  $("#mMetodos").innerHTML = `<tr><th style="text-align:left">Método</th><th>Retorno esperado</th><th>Riesgo</th><th>CVaR del mes</th><th>Peor caída (hist.)</th><th>Peor mes</th><th>Diversificación</th><th style="text-align:left">Cómo queda</th><th></th></tr>` +
+    Object.entries(Mt).map(([k,m]) => `<tr${k === act ? ' style="background:rgba(34,197,94,.08)"' : ""}><td style="text-align:left;min-width:220px"><b>${esc(m.nombre)}</b><div class="sub">${esc(m.explica)}</div></td><td class="${cls(m.ret)}"><b>${pc(m.ret,1)}</b></td><td>${nf(m.vol,1)}%</td><td>${nf(m.cvar_mes,1)}%</td><td class="neg">−${nf(m.max_caida,0)}%</td><td class="${cls(m.peor_mes)}">${pc(m.peor_mes,1)}</td><td>${nf(m.n_efectivo,1)}</td><td class="sub" style="text-align:left;min-width:200px">${Object.entries(m.pesos).sort((a,b) => b[1] - a[1]).map(([c,w]) => `${esc((R.clases.find(x => x.id === c) || {}).nombre || c)} ${nf(w,0)}%`).join(" · ")}</td><td>${k === act ? "✅ la tuya" : `<button class="btn" style="margin:0;width:auto;padding:6px 10px;font-size:12px" onclick="$('#mMetodo').value='${k}';mercadoArmar()">Usar esta</button>`}</td></tr>`).join("");
+}
 function pintarFrontera(){
   const R = MRES, C0 = R.cartera, F = C0.frontera || [], PF = C0.perfiles || {}, usd = R.moneda === "usd";
   const nomP = {conservador:"Conservador", moderado:"Moderado", agresivo:"Agresivo", muy_agresivo:"Muy agresivo"};
