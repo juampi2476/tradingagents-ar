@@ -1129,7 +1129,7 @@ _QUANT_CACHE: dict = {}
 def _quant_resultado(e: str, cfg: dict) -> dict:
     """Resultado del analista para este usuario, guardado en memoria y en la base (sobrevive a reinicios)."""
     hist = db.quant_historial(e, 12)
-    clave = json.dumps(["res_quant2", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
+    clave = json.dumps(["res_quant3", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
                         cfg.get("capital"), cfg.get("modelo_reinicio"),
                         hist[0]["fecha"] if hist else None, hist[0].get("creado") if hist else None])
     if clave in _QUANT_CACHE:
