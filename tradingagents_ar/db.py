@@ -14,6 +14,7 @@ import os
 import secrets
 import sqlite3
 import threading
+import time
 import zlib
 
 URL = os.getenv("DATABASE_URL", "")
@@ -58,17 +59,42 @@ def _sqlite():
 
 
 _conn_pg = None
+_ultimo_uso = 0.0
 _LOCK_PG = threading.Lock()
+_INACTIVA_SEG = 120   # Neon cierra las conexiones quietas: pasado esto, se abre una nueva
+
+
+def _conectar():
+    import psycopg
+    from psycopg.rows import dict_row
+    return psycopg.connect(URL, row_factory=dict_row, autocommit=True, connect_timeout=15,
+                           keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
+                           options="-c statement_timeout=30000")   # ninguna consulta puede colgarse más de 30 s
 
 
 def _pg():
-    """Una sola conexión reutilizada: abrir una nueva (TLS con Neon) en cada consulta tarda ~0,3-1 s."""
-    global _conn_pg
-    import psycopg
-    from psycopg.rows import dict_row
-    if _conn_pg is None or _conn_pg.closed:
-        _conn_pg = psycopg.connect(URL, row_factory=dict_row, autocommit=True, connect_timeout=20)
+    """Conexión reutilizada (abrir una con TLS cuesta ~0,3-1 s), pero se renueva si estuvo quieta."""
+    global _conn_pg, _ultimo_uso
+    if _conn_pg is not None and (_conn_pg.closed or time.time() - _ultimo_uso > _INACTIVA_SEG):
+        try:
+            _conn_pg.close()
+        except Exception:  # noqa: BLE001
+            pass
+        _conn_pg = None
+    if _conn_pg is None:
+        _conn_pg = _conectar()
+    _ultimo_uso = time.time()
     return _conn_pg
+
+
+def _correr(c, sql, params, uno, todos):
+    cur = c.execute(sql, params)
+    if uno:
+        r = cur.fetchone()
+        return dict(r) if r else None
+    if todos:
+        return [dict(r) for r in cur.fetchall()]
+    return None
 
 
 def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = False):
@@ -76,16 +102,14 @@ def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = Fals
     global _conn_pg
     if ES_PG:
         sql = sql.replace("?", "%s")
-        with _LOCK_PG:
-            for intento in range(2):   # si Neon cerró la conexión por inactividad, se reconecta una vez
+        if not _LOCK_PG.acquire(timeout=20):
+            # la conexión compartida está ocupada hace mucho: esta consulta usa una propia y la cierra
+            with _conectar() as c:
+                return _correr(c, sql, params, uno, todos)
+        try:
+            for intento in range(2):   # si la conexión se cortó, se reconecta una vez
                 try:
-                    cur = _pg().execute(sql, params)
-                    if uno:
-                        r = cur.fetchone()
-                        return dict(r) if r else None
-                    if todos:
-                        return [dict(r) for r in cur.fetchall()]
-                    return None
+                    return _correr(_pg(), sql, params, uno, todos)
                 except Exception:  # noqa: BLE001
                     try:
                         if _conn_pg is not None:
@@ -95,16 +119,8 @@ def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = Fals
                     _conn_pg = None
                     if intento:
                         raise
-    with _LOCK:
-        c = _sqlite()
-        cur = c.execute(sql, params)
-        c.commit()
-        if uno:
-            r = cur.fetchone()
-            return dict(r) if r else None
-        if todos:
-            return [dict(r) for r in cur.fetchall()]
-        return None
+        finally:
+            _LOCK_PG.release()
 
 
 def iniciar():
