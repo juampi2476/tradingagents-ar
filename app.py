@@ -40,6 +40,7 @@ from tradingagents_ar import quant as quant_mod, quant_envio, mercado_ar
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
 from tradingagents_ar import db, seguimiento
+from tradingagents_ar.datos.cache import cacheado
 from tradingagents_ar import portafolio as cartera
 from tradingagents_ar import expectativas as expect
 
@@ -1002,6 +1003,27 @@ class PedidoMercado(BaseModel):
 _MERCADO_CACHE: dict = {}
 
 
+def _mercado_resultado(perfil: str, m: dict) -> dict:
+    """Mejor cartera para estos datos, guardada en memoria y en la base (sobrevive a reinicios)."""
+    clave = json.dumps(["res_mercado", _hoy(), perfil, m["horizonte_meses"], round(m["presupuesto"]), m["moneda_presupuesto"],
+                        m["moneda_medida"], bool(m.get("sin_cripto")), m.get("metodo", "markowitz")])
+    if clave in _MERCADO_CACHE:
+        return _MERCADO_CACHE[clave]
+
+    def calcular():
+        try:
+            res = mercado_ar.armar(perfil, m["horizonte_meses"], m["presupuesto"], m["moneda_presupuesto"], m["moneda_medida"],
+                                   bool(m.get("sin_cripto")), m.get("metodo", "markowitz"))
+        except Exception as err:  # noqa: BLE001
+            raise HTTPException(502, f"No se pudieron bajar los datos del mercado: {err}")
+        return json.loads(json.dumps(res, default=float))
+    res = cacheado(clave, calcular, ttl_horas=6)
+    if len(_MERCADO_CACHE) > 30:
+        _MERCADO_CACHE.clear()
+    _MERCADO_CACHE[clave] = res
+    return res
+
+
 @app.get("/api/mercado/config")
 def mercado_config(request: Request):
     e = _requiere_sesion(request)
@@ -1036,16 +1058,7 @@ def mercado_armar(p: PedidoMercado, request: Request):
     cfg.setdefault("canal", "mail")
     cfg.setdefault("activo", False)  # guardar acá no activa los envíos del analista quant
     db.guardar_quant_config(e, cfg)
-    clave = (_hoy(), cfg["perfil"], meses, round(presupuesto), mon_p, mon_m, bool(p.sin_cripto), cfg["mercado"]["metodo"])
-    if clave not in _MERCADO_CACHE:
-        try:
-            res = mercado_ar.armar(cfg["perfil"], meses, presupuesto, mon_p, mon_m, bool(p.sin_cripto), cfg["mercado"]["metodo"])
-        except Exception as err:  # noqa: BLE001
-            raise HTTPException(502, f"No se pudieron bajar los datos del mercado: {err}")
-        if len(_MERCADO_CACHE) > 20:
-            _MERCADO_CACHE.clear()
-        _MERCADO_CACHE[clave] = json.loads(json.dumps(res, default=float))
-    out = dict(_MERCADO_CACHE[clave])
+    out = dict(_mercado_resultado(cfg["perfil"], cfg["mercado"]))
     out["perfil_info"] = quant_mod.PERFILES[cfg["perfil"]]
     out["aporte_mensual"] = cfg["mercado"]["aporte_mensual"]
     return JSONResponse(out)
@@ -1108,23 +1121,35 @@ def quant_config_guardar(p: PedidoQuantConfig, request: Request):
 _QUANT_CACHE: dict = {}
 
 
+def _quant_resultado(e: str, cfg: dict) -> dict:
+    """Resultado del analista para este usuario, guardado en memoria y en la base (sobrevive a reinicios)."""
+    pf = db.leer_portafolio(e)
+    hist = db.quant_historial(e, 12)
+    clave = json.dumps(["res_quant", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
+                        (pf or {}).get("actualizado"), hist[0]["fecha"] if hist else None])
+    if clave in _QUANT_CACHE:
+        return _QUANT_CACHE[clave]
+
+    def calcular():
+        res = quant_envio.generar(e, cfg, _hoy(), guardar=False)
+        if res.get("error"):
+            raise HTTPException(400, res["error"])
+        return json.loads(json.dumps(res, default=float))
+    res = cacheado(clave, calcular, ttl_horas=20)
+    res = {**res, "historial": [{"fecha": h["fecha"], "exposicion": h.get("exposicion"), "perfil": h.get("perfil")} for h in hist]}
+    if len(_QUANT_CACHE) > 30:
+        _QUANT_CACHE.clear()
+    _QUANT_CACHE[clave] = res
+    return res
+
+
 @app.post("/api/quant/analizar")
 def quant_analizar(request: Request):
     e = _requiere_sesion(request)
     cfg = db.leer_quant_config(e)
     if not cfg:
         raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
-    pf = db.leer_portafolio(e)
-    clave = (e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"), (pf or {}).get("actualizado"))
-    if clave not in _QUANT_CACHE:
-        res = quant_envio.generar(e, cfg, _hoy(), guardar=False)
-        if res.get("error"):
-            raise HTTPException(400, res["error"])
-        res["historial"] = [{"fecha": h["fecha"], "exposicion": h.get("exposicion"), "perfil": h.get("perfil")}
-                            for h in db.quant_historial(e, 12)]
-        _QUANT_CACHE.clear()
-        _QUANT_CACHE[clave] = json.loads(json.dumps(res, default=float))
-    return JSONResponse(_QUANT_CACHE[clave])
+    return JSONResponse(_quant_resultado(e, cfg))
 
 
 @app.post("/api/quant/enviar")
@@ -1151,8 +1176,40 @@ def tarea_semanal(request: Request, token: str = ""):
     if seguimiento.ESTADO["corriendo"]:
         return {"iniciada": False, "corriendo": True}
     url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
-    threading.Thread(target=seguimiento.correr_semanal, args=(url,), daemon=True).start()
+
+    def correr():
+        seguimiento.correr_semanal(url)
+        precalentar()
+    threading.Thread(target=correr, daemon=True).start()
     return {"iniciada": True}
+
+
+def precalentar():
+    """Deja calculados los resultados del día de cada usuario (analista quant y mejor cartera), para que
+    al entrar a la página aparezcan al instante. Corre después del envío diario de las 10:00."""
+    for u in db.quant_usuarios():
+        e = u["email"]
+        try:
+            cfg = db.leer_quant_config(e) or {}
+            if cfg.get("perfil") and cfg.get("respuestas") is not None and cfg.get("universo"):
+                _quant_resultado(e, cfg)
+            if cfg.get("perfil") and cfg.get("mercado"):
+                _mercado_resultado(cfg["perfil"], {**cfg["mercado"], "metodo": cfg["mercado"].get("metodo", "markowitz")})
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+
+def _calentar_al_arrancar():
+    """Cuando el servidor arranca, trae de la base los precios del día (o los baja) y arma la parte pesada
+    del analista quant, que comparten todos los usuarios."""
+    time.sleep(5)
+    try:
+        quant_mod.nucleo(_hoy(), "con_cripto", [], 0.03)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+
+
+threading.Thread(target=_calentar_al_arrancar, daemon=True).start()
 
 
 @app.get("/api/tareas/semanal")
