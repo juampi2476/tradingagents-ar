@@ -68,8 +68,8 @@ def _conectar():
     import psycopg
     from psycopg.rows import dict_row
     return psycopg.connect(URL, row_factory=dict_row, autocommit=True, connect_timeout=15,
-                           keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3,
-                           options="-c statement_timeout=30000")   # ninguna consulta puede colgarse más de 30 s
+                           keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+    # (el conector agrupado de Neon no acepta "options=-c statement_timeout"; por eso no se usa)
 
 
 def _pg():
