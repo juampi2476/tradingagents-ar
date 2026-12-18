@@ -44,7 +44,8 @@ def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True)
         faltan = [t for t in res["pesos"] if t not in pos or not pos[t].get("precio")]
         pa = {t: float(p["precio"]) for t, p in pos.items() if p.get("precio")}
         pa.update(precios_ars(faltan, hoy))
-        res["ordenes"] = quant.ordenes(v, res["pesos"], pa, banda=float(cfg.get("banda", 3)) / 100)
+        res["ordenes"] = quant.ordenes(v, res["pesos"], pa, banda=float(cfg.get("banda", 3)) / 100,
+                                       tasa=float((res.get("metodo_combo") or {}).get("tasa", 1.0)))
         res["total_ars"] = v.get("total_ars")
     hist = db.quant_historial(email)
     try:
