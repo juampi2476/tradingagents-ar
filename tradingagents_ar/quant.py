@@ -405,12 +405,42 @@ PESO_MINIMO = 0.025  # posiciones más chicas no valen la comisión: se descarta
 DESDE_MESES = 61     # 5 años de historia (value) + 1
 
 
-def _limitar(w: pd.Series, maximo: float, cripto_max: float) -> pd.Series:
-    """Peso mínimo por posición, tope por activo y tope total de cripto; lo que sobra queda en liquidez."""
+def _concentrar(w: np.ndarray, i_b: int | None, minimo: float = PESO_MINIMO) -> np.ndarray:
+    """Las posiciones muy chicas no valen la comisión. El peso de los satélites se concentra en sus mejores
+    ideas (las de más peso) hasta que cada una llegue al mínimo. Antes se descartaban y su peso iba a parar
+    al S&P 500, que terminaba quedándose con casi toda la cartera."""
     tot = float(w.sum())
-    if tot > 0:
-        w = w.where(w >= PESO_MINIMO * tot, 0.0)
-        w = w / w.sum() * tot if w.sum() > 0 else w
+    if tot <= 0:
+        return w
+    w = np.array(w, dtype=float)
+    b = w[i_b] if i_b is not None else 0.0
+    if i_b is not None:
+        w[i_b] = 0.0
+    sat = float(w.sum())
+    if sat > 0:
+        lim = minimo * tot
+        orden = np.argsort(-w)
+        k = int(max(1, min(int((w > 0).sum()), int(sat // lim) if lim > 0 else len(w))))
+        while k > 1:
+            sel = orden[:k]
+            if (w[sel] * sat / w[sel].sum()).min() >= lim:
+                break
+            k -= 1
+        sel = orden[:k]
+        nw = np.zeros_like(w)
+        nw[sel] = w[sel] * sat / w[sel].sum()
+        w = nw
+    if i_b is not None:
+        w[i_b] = b
+    return w
+
+
+def _limitar(w: pd.Series, maximo: float, cripto_max: float) -> pd.Series:
+    """Peso mínimo por posición (concentrando los satélites), tope por activo y tope total de cripto;
+    lo que sobra queda en liquidez."""
+    if float(w.sum()) > 0:
+        i_b = list(w.index).index(BENCH) if BENCH in w.index else None
+        w = pd.Series(_concentrar(w.values, i_b), index=w.index)
     indice = w.get(BENCH) if BENCH in w.index else None
     w = w.clip(upper=maximo)
     if indice is not None:  # el S&P 500 es un índice ya diversificado: no se le aplica el tope por activo
@@ -526,10 +556,7 @@ def cartera_bt(diario: pd.DataFrame, S: dict, W: dict, est: dict, perfil: dict, 
         sat = sum(Wn[n][k] * a[j] for j, n in enumerate(sats))
         wc = wc + sat * ((1 - nucleo) if NUCLEO in Wn else 1)
         # _limitar
-        tot = wc.sum()
-        if tot > 0:
-            wc = np.where(wc >= PESO_MINIMO * tot, wc, 0.0)
-            wc = wc / wc.sum() * tot if wc.sum() > 0 else wc
+        wc = _concentrar(wc, i_b)
         ind = wc[i_b] if i_b is not None else None
         wc = np.minimum(wc, maximo)
         if i_b is not None:
