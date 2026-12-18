@@ -7,8 +7,8 @@ from urllib.parse import quote
 
 import requests
 
+from . import cartera_modelo as cm
 from . import db, notificar, quant
-from . import portafolio as cartera
 from .datos import mercado
 
 FRECUENCIAS = {"diaria": 1, "semanal": 7, "quincenal": 14, "mensual": 28}
@@ -30,33 +30,75 @@ def precios_ars(tickers: list[str], hoy: str) -> dict:
     return out
 
 
+def _registros_modelo(email: str, cfg: dict) -> list:
+    """Revisiones guardadas de la cartera modelo (de la más nueva a la más vieja), desde el último reinicio."""
+    desde = cfg.get("modelo_reinicio") or ""
+    return [h for h in db.quant_historial(email, 400) if h.get("modelo") and (h.get("creado") or "") >= desde]
+
+
 def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True) -> dict:
+    """Arma la cartera del analista desde cero con todo el mercado (sin mirar la cartera del usuario),
+    la valoriza desde la última revisión y dice qué comprar y qué vender para seguir a los papers."""
     hoy = hoy or _hoy()
-    pf = db.leer_portafolio(email)
-    propios = [p["ticker"] for p in (pf or {}).get("posiciones", []) if p.get("tipo") != "futuro"]
-    res = quant.analizar(hoy, cfg.get("perfil", "moderado"), cfg.get("universo", "con_cripto"), propios,
-                         banda=float(cfg.get("banda", 3)) / 100)
+    uni = cfg.get("universo", "con_cripto")
+    uni = uni if uni in ("con_cripto", "sin_cripto") else "con_cripto"
+    banda = float(cfg.get("banda", 3)) / 100
+    res = quant.analizar(hoy, cfg.get("perfil", "moderado"), uni, None, banda=banda)
     if res.get("error"):
         return res
-    if pf:
-        v = cartera.valuar(pf["posiciones"], pf["efectivo"], hoy)
-        pos = {p["ticker"]: p for p in v["posiciones"]}
-        faltan = [t for t in res["pesos"] if t not in pos or not pos[t].get("precio")]
-        pa = {t: float(p["precio"]) for t, p in pos.items() if p.get("precio")}
-        pa.update(precios_ars(faltan, hoy))
-        res["ordenes"] = quant.ordenes(v, res["pesos"], pa, banda=float(cfg.get("banda", 3)) / 100,
-                                       tasa=float((res.get("metodo_combo") or {}).get("tasa", 1.0)))
-        res["total_ars"] = v.get("total_ars")
-    hist = db.quant_historial(email)
+    nuc = quant.nucleo(hoy, uni, None, banda)
+    diario, rf = (nuc[0], nuc[1]) if nuc else (quant.diario_universo(hoy, uni), None)
+    rf_hoy = float(rf.iloc[-1]) if rf is not None and len(rf) else 0.0
+    fecha_px = diario.index[-1].strftime("%Y-%m-%d")
+    capital = float(cfg.get("capital") or cm.CAPITAL_INICIAL)
+
+    recs = _registros_modelo(email, cfg)
+    previos = [r for r in recs if r["fecha"] != hoy]
+    ya_hoy = bool(recs) and recs[0]["fecha"] == hoy
+    if ya_hoy:                                  # ya hubo revisión hoy: se rehace desde lo de antes (idempotente)
+        antes = recs[0].get("antes")
+        inicio = recs[0]["modelo"]["inicio"]
+        capital = recs[0]["modelo"]["capital"]
+    elif previos:
+        antes, inicio = previos[0]["modelo"], previos[0]["modelo"]["inicio"]
+    else:
+        antes, inicio = None, None
+    if antes:
+        actual = cm.valuar(antes, diario, rf_hoy, quant.BENCH)
+        tasa = float((res.get("metodo_combo") or {}).get("tasa", 1.0))
+        b = banda
+    else:                                       # cartera nueva: se compra todo de una
+        actual = cm.nueva(capital, fecha_px, inicio)
+        actual["fecha_precios"] = fecha_px
+        tasa, b = 1.0, 0.0
+    valor_antes = cm.total(actual)
+    nuevo, ops = cm.rebalancear(actual, res["pesos"], b, tasa, quant.COSTO, fecha_px)
+    nuevo["fecha_precios"] = fecha_px
     try:
-        nuc = quant.nucleo(hoy, cfg.get("universo", "con_cripto"), propios, float(cfg.get("banda", 3)) / 100)
-        diario = nuc[0] if nuc else quant.diario_universo(hoy, cfg.get("universo", "con_cripto"), propios)
-        res["papel"] = quant.seguimiento_papel(hist, diario)
+        ccl = float(mercado.serie_ccl(hoy).dropna().iloc[-1])
     except Exception:  # noqa: BLE001
-        res["papel"] = None
-    if guardar:
-        db.guardar_quant_historial(email, hoy, {"pesos": res["pesos"], "perfil": cfg.get("perfil"),
-                                                "exposicion": res["exposicion"]})
+        ccl = None
+    cm.unidades(ops, precios_ars([o["ticker"] for o in ops], hoy) if ops else {}, ccl)
+
+    evol = [{"fecha": r["fecha"], "valor": round(cm.total(r["modelo"]), 2), "sp500": round(float(r["modelo"]["spy"]), 2)}
+            for r in reversed(previos)]
+    evol.append({"fecha": hoy, "valor": round(cm.total(nuevo), 2), "sp500": round(float(nuevo["spy"]), 2)})
+    ult = previos[0] if previos else None
+    desde_ult = None
+    if ult:
+        v0, s0 = cm.total(ult["modelo"]), float(ult["modelo"]["spy"])
+        desde_ult = {"fecha": ult["fecha"], "cartera": round((valor_antes / v0 - 1) * 100, 2) if v0 else None,
+                     "sp500": round((float(actual["spy"]) / s0 - 1) * 100, 2) if s0 else None}
+    res["modelo"] = {"resumen": cm.resumen(nuevo), "ordenes": ops, "composicion": cm.composicion(nuevo),
+                     "evolucion": evol[-60:], "nueva": antes is None, "desde_ultima": desde_ult, "ccl": ccl,
+                     "revisiones": len(previos) + 1}
+    res["ordenes"] = None
+    res["papel"] = None
+    if guardar or (antes is None and not ya_hoy):
+        db.guardar_quant_historial(email, hoy, {
+            "pesos": res["pesos"], "perfil": cfg.get("perfil"), "exposicion": res["exposicion"],
+            "modelo": nuevo, "antes": antes, "ordenes": ops,
+            "creado": dt.datetime.now(dt.timezone.utc).isoformat()})
     return res
 
 
@@ -64,70 +106,85 @@ def _n(x, d=1):
     return "–" if x is None else f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def _fecha(f: str) -> str:
+    return "/".join(reversed(f.split("-")))
+
+
+def _linea_orden(o: dict) -> str:
+    u = f"{o['unidades']} u. · " if o.get("unidades") else ""
+    if o["accion"] == "vender":
+        que = "VENDER TODO" if o.get("salir") else "VENDER"
+        return f"🔴 {que} {o['ticker']}: {u}US$ {_n(o['monto_usd'], 0)} ({_n(o['peso_antes'])}% → {_n(o['peso_despues'])}%)"
+    return f"🟢 COMPRAR {o['ticker']}{' (nuevo)' if o.get('nuevo') else ''}: {u}US$ {_n(o['monto_usd'], 0)} ({_n(o['peso_antes'])}% → {_n(o['peso_despues'])}%)"
+
+
 def texto_whatsapp(res: dict, url: str) -> str:
     p = res["perfil"]["nombre"]
-    lineas = [f"📊 *Analista quant* ({p}) — señales al {res['fecha_señal']}"]
-    o = res.get("ordenes")
-    if o:
-        ops = [f for f in o["filas"] if f["accion"] != "mantener"]
-        if not ops:
-            lineas.append("✅ Tu cartera está alineada: no hace falta operar.")
-        for f in ops[:12]:
-            ic = "🔴 VENDER" if f["accion"] == "vender" else "🟢 COMPRAR"
-            u = f" {f['unidades']} u." if f["unidades"] else ""
-            lineas.append(f"{ic} {f['ticker']}{u} ({_n(f['peso_actual'])}% → {_n(f['peso_objetivo'])}%)")
+    m = res["modelo"]
+    r = m["resumen"]
+    lineas = [f"📊 *Cartera del analista quant* ({p}) — {_fecha(res['fecha_señal'])}"]
+    if m["nueva"]:
+        lineas.append(f"🆕 Cartera armada desde cero con US$ {_n(r['capital'], 0)} ficticios:")
     else:
-        top = sorted(res["pesos"].items(), key=lambda x: -x[1])[:10]
-        lineas.append("Cartera objetivo: " + ", ".join(f"{t} {_n(w * 100, 0)}%" for t, w in top))
-    lineas.append(f"💵 Liquidez: {_n(res['liquidez'], 0)}% · vol. estimada {_n(res['vol_estimada'])}%")
-    c = next(e for e in res["estrategias"] if e["id"] == "cartera")
-    pf = c["prueba_final"]
-    if pf:
-        lineas.append(f"Prueba final (últimos 3 años): {_n(pf['cagr'])}% anual, peor caída −{_n(pf['max_dd'], 0)}%.")
-    lineas.append("Sugerencia automática basada en papers, no asesoramiento. Detalle: " + url)
+        lineas.append(f"Desde el {_fecha(r['inicio'])}: *{_n(r['retorno'])}%* (US$ {_n(r['valor'], 0)}) contra "
+                      f"{_n(r['sp500'])}% del S&P 500.")
+        du = m.get("desde_ultima")
+        if du:
+            lineas.append(f"Desde la revisión anterior ({_fecha(du['fecha'])}): {_n(du['cartera'])}% vs S&P {_n(du['sp500'])}%.")
+    ops = m["ordenes"]
+    if not ops:
+        lineas.append("✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias.")
+    for o in sorted(ops, key=lambda o: o["accion"] != "vender")[:15]:
+        lineas.append(_linea_orden(o))
+    comp = [c for c in m["composicion"] if c["ticker"] != "LIQUIDEZ"][:10]
+    if comp:
+        lineas.append("Queda: " + ", ".join(f"{c['ticker']} {_n(c['peso'], 0)}%" for c in comp))
+    liq = next((c for c in m["composicion"] if c["ticker"] == "LIQUIDEZ"), None)
+    if liq:
+        lineas.append(f"💵 Liquidez: {_n(liq['peso'], 0)}% · vol. estimada {_n(res['vol_estimada'])}%")
+    lineas.append("Solo compras (nunca en corto). Sugerencia automática basada en papers, no asesoramiento. " + url)
     return "\n".join(lineas)
 
 
 def html_mail(res: dict, url: str) -> tuple[str, str]:
     p = res["perfil"]
-    asunto = f"Analista quant ({p['nombre']}): qué comprar y qué vender — {res['fecha_señal']}"
+    m = res["modelo"]
+    r = m["resumen"]
+    ops = sorted(m["ordenes"], key=lambda o: o["accion"] != "vender")
+    asunto = (f"Analista quant ({p['nombre']}): " + (f"{len(ops)} operaciones" if ops else "sin cambios")
+              + f" — cartera {'+' if r['retorno'] >= 0 else ''}{_n(r['retorno'])}% — {_fecha(res['fecha_señal'])}")
     filas = ""
-    o = res.get("ordenes")
-    if o:
-        for f in o["filas"]:
-            col = {"vender": "#dc2626", "comprar": "#16a34a", "mantener": "#6b7280"}[f["accion"]]
-            filas += (f"<tr><td style='padding:6px 10px;color:{col};font-weight:700'>{f['accion'].upper()}</td>"
-                      f"<td style='padding:6px 10px'><b>{f['ticker']}</b></td>"
-                      f"<td style='padding:6px 10px;text-align:right'>{f['unidades'] or ''}</td>"
-                      f"<td style='padding:6px 10px;text-align:right'>{_n(f['peso_actual'])}% → <b>{_n(f['peso_objetivo'])}%</b></td>"
-                      f"<td style='padding:6px 10px;text-align:right'>{'$ ' + _n(f['monto_ars'], 0) if f['monto_ars'] else ''}</td></tr>")
-        tabla = ("<table style='border-collapse:collapse;font-size:14px'><tr style='background:#f3f4f6'><th>Acción</th>"
-                 "<th>Activo</th><th>Unidades</th><th>Peso hoy → objetivo</th><th>Monto</th></tr>" + filas + "</table>")
-    else:
-        tabla = "<p>Cargá tu cartera en la página para recibir órdenes concretas. Cartera objetivo:</p><ul>" + "".join(
-            f"<li>{t}: {_n(w * 100)}%</li>" for t, w in sorted(res["pesos"].items(), key=lambda x: -x[1])) + "</ul>"
-    est = ""
-    for e in res["estrategias"]:
-        t, pf = e["todo"], e["prueba_final"]
-        est += (f"<tr><td style='padding:5px 8px'>{e['nombre']}<br><span style='color:#6b7280;font-size:12px'>{e['paper']}</span></td>"
-                f"<td style='padding:5px 8px;text-align:right'>{_n(t.get('cagr'))}%</td><td style='padding:5px 8px;text-align:right'>{_n(t.get('sharpe'), 2)}</td>"
-                f"<td style='padding:5px 8px;text-align:right'>{_n(pf.get('cagr')) if pf else '–'}%</td>"
-                f"<td style='padding:5px 8px;text-align:right'>−{_n(t.get('max_dd'), 0)}%</td></tr>")
-    papel = res.get("papel")
-    txt_papel = (f"<p>📒 <b>Seguimiento en papel</b> desde {papel['desde']}: siguiendo las recomendaciones, "
-                 f"<b>{_n(papel['cartera'])}%</b> contra {_n(papel['sp500'])}% del S&amp;P 500 (en dólares, sin costos).</p>"
-                 if papel else "")
+    for o in ops:
+        col = "#dc2626" if o["accion"] == "vender" else "#16a34a"
+        acc = ("VENDER TODO" if o.get("salir") else "VENDER") if o["accion"] == "vender" else ("COMPRAR (nuevo)" if o.get("nuevo") else "COMPRAR")
+        filas += (f"<tr><td style='padding:6px 10px;color:{col};font-weight:700'>{acc}</td>"
+                  f"<td style='padding:6px 10px'><b>{o['ticker']}</b></td>"
+                  f"<td style='padding:6px 10px;text-align:right'>{o.get('unidades') or '–'}</td>"
+                  f"<td style='padding:6px 10px;text-align:right'>US$ {_n(o['monto_usd'], 0)}</td>"
+                  f"<td style='padding:6px 10px;text-align:right'>{_n(o['peso_antes'])}% → <b>{_n(o['peso_despues'])}%</b></td></tr>")
+    tabla = ("<table style='border-collapse:collapse;font-size:14px'><tr style='background:#f3f4f6'><th>Acción</th>"
+             "<th>Activo</th><th>Unidades aprox.</th><th>Monto</th><th>Peso antes → después</th></tr>" + filas + "</table>"
+             if ops else "<p>✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias.</p>")
+    comp = "".join(f"<tr><td style='padding:4px 10px'><b>{c['ticker']}</b></td><td style='padding:4px 10px;text-align:right'>{_n(c['peso'])}%</td>"
+                   f"<td style='padding:4px 10px;text-align:right'>US$ {_n(c['valor_usd'], 0)}</td></tr>" for c in m["composicion"])
+    du = m.get("desde_ultima")
+    evo = (f"<p>🆕 <b>Cartera nueva</b>: el analista la armó desde cero con <b>US$ {_n(r['capital'], 0)} ficticios</b>, "
+           f"eligiendo entre todo el mercado. A partir de ahora la sigue y te avisa cada vez que haya que cambiarla.</p>" if m["nueva"] else
+           f"<p>📈 <b>Desde el {_fecha(r['inicio'])}</b>: US$ {_n(r['capital'], 0)} → <b>US$ {_n(r['valor'], 0)}</b> "
+           f"(<b>{_n(r['retorno'])}%</b>) contra <b>{_n(r['sp500'])}%</b> del S&amp;P 500, ya descontadas las comisiones "
+           f"(US$ {_n(r['costos_usd'], 0)}).</p>"
+           + (f"<p>Desde la revisión anterior ({_fecha(du['fecha'])}): {_n(du['cartera'])}% contra {_n(du['sp500'])}% del S&amp;P 500.</p>" if du else ""))
     html = f"""<div style="font-family:Arial,sans-serif;max-width:720px;color:#111">
-<h2 style="margin:0 0 6px">📊 Analista quant — perfil {p['nombre']}</h2>
-<p style="color:#555;margin:0 0 14px">Señales con datos hasta {res['fecha_señal']}. {p['desc']}</p>
+<h2 style="margin:0 0 6px">📊 Cartera del analista quant — perfil {p['nombre']}</h2>
+<p style="color:#555;margin:0 0 14px">Datos hasta el {_fecha(res['fecha_señal'])}. Cartera armada con los papers sobre todo el mercado, sin mirar tu portafolio.</p>
+{evo}
 <h3>Qué hacer</h3>{tabla}
-<p>💵 Liquidez objetivo: <b>{_n(res['liquidez'], 0)}%</b> (el control de volatilidad deja parte en efectivo cuando el mercado está nervioso).
-Volatilidad estimada de la cartera: {_n(res['vol_estimada'])}% anual.</p>
-{txt_papel}
-<h3>Cómo les fue a las estrategias (backtest {res['desde'][:7]} a {res['hasta'][:7]}, con costos BYMA)</h3>
-<table style="border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th>Estrategia</th><th>Anual</th><th>Sharpe</th><th>Últimos 3 años</th><th>Peor caída</th></tr>{est}</table>
-<p style="color:#6b7280;font-size:12px">Los "últimos 3 años" son una prueba final que no se usó para armar nada. Sesgo de supervivencia: el universo son los CEDEARs de hoy.
-Es una sugerencia automática basada en papers académicos, no asesoramiento financiero. No se ejecuta ninguna operación por vos.</p>
+<p style="color:#555;font-size:13px">Vendé primero y comprá con lo que entra. Las ventas son siempre de lo que la cartera ya tiene: nunca en corto.
+Las unidades salen del último precio en pesos y del dólar CCL{f" (${_n(m['ccl'], 0)})" if m.get('ccl') else ""}; si invertís otro monto, usá los porcentajes.</p>
+<h3>Cómo queda la cartera</h3>
+<table style="border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th>Activo</th><th>Peso</th><th>Valor</th></tr>{comp}</table>
+<p>Volatilidad estimada: {_n(res['vol_estimada'])}% anual (objetivo de tu perfil: {_n(p['vol_obj'] * 100, 0)}%).</p>
+<p style="color:#6b7280;font-size:12px">Es una sugerencia automática basada en papers académicos, no asesoramiento financiero. No se ejecuta ninguna operación por vos.</p>
 <p><a href="{url}">Ver todo en la página</a></p></div>"""
     return asunto, html
 
