@@ -87,6 +87,7 @@ class Pedido(BaseModel):
     tipo: Optional[str] = None
     clave: Optional[str] = ""
     ia: Optional[str] = "auto"
+    modo: Optional[str] = "rapido"   # "rapido" o "completo" (como el paper)
 
 
 def _guardar(id_: str, resultado: dict):
@@ -105,7 +106,8 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
 
     try:
         res = seguimiento.analizar_para(email_usuario, ped.ticker, ped.tipo or None, _hoy(), progreso=progreso,
-                                        proveedor=ped.ia or None)
+                                        proveedor=ped.ia or None,
+                                        modo="completo" if ped.modo == "completo" else "rapido")
         res["duracion_seg"] = round(time.time() - t["inicio"], 1)
         id_ = res["id"]
         t["id_reporte"] = id_
