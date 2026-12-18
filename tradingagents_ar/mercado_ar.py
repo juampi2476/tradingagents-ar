@@ -198,25 +198,34 @@ def tasas_eeuu() -> dict:
 
 
 def historia_usd(desde: str = "2021-10-01") -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+    """Retornos mensuales en USD de cada clase (se calcula una vez por día y queda guardado)."""
+    return cacheado(f"mercado|historia|{dt.date.today().isoformat()}|{desde}", lambda: _historia_usd(desde), ttl_horas=24)
+
+
+def _historia_usd(desde: str) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
     """Retornos mensuales en USD de cada clase, más la variación mensual del MEP y la inflación."""
-    mep = macro.dolar_historico("bolsa")
-    infl = macro.inflacion_mensual()
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=6) as ex:   # todas las descargas a la vez
+        f_mep, f_inf = ex.submit(macro.dolar_historico, "bolsa"), ex.submit(macro.inflacion_mensual)
+        f_yf = ex.submit(_yf_mensual, ["SPY", "QQQ", "GLD", "BTC-USD", "GGAL", "YPF", "PAM", "BMA"], desde)
+        f_b = {tk: ex.submit(_hist912, "bonds", tk) for tk in ("GD30D", "GD35D", "TX26")}
+        mep, infl, yfd = f_mep.result(), f_inf.result(), f_yf.result()
+        bonos = {tk: f.result() for tk, f in f_b.items()}
     if mep is None or infl is None:
         raise RuntimeError("No se pudieron bajar el dólar MEP o la inflación.")
     mep_m = mep.resample("ME").last().pct_change()
     infl_m = (infl / 100).resample("ME").last()
-    yfd = _yf_mensual(["SPY", "QQQ", "GLD", "BTC-USD", "GGAL", "YPF", "PAM", "BMA"], desde)
     yfm = yfd.resample("ME").last().pct_change()
     cols = {}
     cols["sp500"], cols["nasdaq"], cols["oro"], cols["cripto"] = yfm["SPY"], yfm["QQQ"], yfm["GLD"], yfm["BTC-USD"]
     cols["merval"] = yfm[["GGAL", "YPF", "PAM", "BMA"]].mean(axis=1)
     for clase, tk in (("sob_corto", "GD30D"), ("sob_largo", "GD35D")):
-        s = _hist912("bonds", tk)
+        s = bonos[tk]
         cols[clase] = s.resample("ME").last().pct_change() if s is not None and len(s) > 200 else None
     pesos = (1 + infl_m.reindex(mep_m.index).ffill()) / (1 + mep_m) - 1
     cols["tasa_pesos"] = pesos
     cols["plazo_fijo"] = pesos
-    tx = _hist912("bonds", "TX26")
+    tx = bonos["TX26"]
     cols["cer"] = (tx.resample("ME").last().pct_change() + 1) / (1 + mep_m) - 1 if tx is not None and len(tx) > 200 else pesos
     cols["mep"] = pd.Series(0.0, index=mep_m.index)
     H = pd.DataFrame({k: v for k, v in cols.items() if v is not None})
@@ -581,12 +590,14 @@ def instrumentos(pesos: dict, presupuesto_ars: float, t: dict, meses: int) -> di
 
 def armar(perfil: str, meses: int, presupuesto: float, moneda_presupuesto: str, moneda_medida: str,
           sin_cripto: bool = False, metodo: str = "markowitz") -> dict:
-    t = tasas_hoy()
-    r = rem()
-    us = tasas_eeuu()
-    H_usd, mep_m, infl_m = historia_usd()
-    mep = macro.dolar_historico("bolsa")
-    may = macro.dolar_historico("mayorista")
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=6) as ex:   # todas las fuentes a la vez, no una detrás de otra
+        f_t, f_r, f_us = ex.submit(tasas_hoy), ex.submit(rem), ex.submit(tasas_eeuu)
+        f_h = ex.submit(historia_usd)
+        f_mep, f_may = ex.submit(macro.dolar_historico, "bolsa"), ex.submit(macro.dolar_historico, "mayorista")
+        t, r, us = f_t.result(), f_r.result(), f_us.result()
+        H_usd, mep_m, infl_m = f_h.result()
+        mep, may = f_mep.result(), f_may.result()
     mep_hoy = float(mep.iloc[-1])
     may_hoy = float(may.iloc[-1]) if may is not None and len(may) else None
     E_usd, info = esperados(t, r, us, mep_hoy, may_hoy, meses)
