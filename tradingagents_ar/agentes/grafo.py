@@ -32,20 +32,16 @@ class TradingAgentsAR:
 
     # ------------------------------------------------------------------ datos
     def _datos(self, inst: Instrumento, fecha: str) -> dict:
-        d = {}
-        if inst.es_futuro:
-            df = rofex.historico(inst.ticker, fecha, 400)
-            d["df"] = df
-            d["tecnico"] = mercado.reporte_tecnico(df, f"Futuro {inst.ticker}") if not df.empty else \
-                "Sin serie del futuro."
-            d["tecnico"] += "\n" + rofex.reporte_futuro(inst, fecha)
-            sub = inst.ticker.split("/")[0]
-            ref = resolver(sub) if sub not in ("DLR",) and "." not in sub else None
-            d["fundamentos"] = fundamentales.reporte_fundamental(ref, fecha) if ref else \
-                "Derivado de tipo de cambio/commodity: ver macro."
-        else:
+        """Baja todo a la vez (precios, balances, noticias y macro no dependen entre sí)."""
+        from concurrent.futures import ThreadPoolExecutor
+        n = CONFIG["max_noticias"]
+
+        def tecnico_y_precios():
+            if inst.es_futuro:
+                df = rofex.historico(inst.ticker, fecha, 400)
+                tec = mercado.reporte_tecnico(df, f"Futuro {inst.ticker}") if not df.empty else "Sin serie del futuro."
+                return df, tec + "\n" + rofex.reporte_futuro(inst, fecha)
             df = mercado.precios(inst.yahoo_local, fecha, 400)
-            d["df"] = df
             tec = mercado.reporte_tecnico(df, f"{inst.ticker} en BYMA (ARS)")
             if CONFIG["medir_en_ccl"] and not df.empty:
                 usd = mercado.serie_en_usd(df, fecha)
@@ -56,20 +52,41 @@ class TradingAgentsAR:
                 ext = mercado.precios(inst.yahoo_externo, fecha, 400)
                 tec += "\n" + mercado.reporte_tecnico(ext, f"Subyacente {inst.yahoo_externo} en EE.UU. (USD)", 5)
             tec += "\n" + mercado.analisis_arbitraje(inst, fecha)
-            d["tecnico"] = tec
-            d["fundamentos"] = fundamentales.reporte_fundamental(inst, fecha)
-        n = CONFIG["max_noticias"]
-        d["noticias"] = noticias.noticias_activo(inst.nombre_busqueda, fecha, 14, n) + "\n" + \
-            noticias.noticias_global(fecha, 7, 8)
-        d["macro"] = macro.reporte_macro(fecha) + "\n" + noticias.noticias_mercado_local(fecha, 7, n)
+            return df, tec
+
+        def fundamentos():
+            if inst.es_futuro:
+                sub = inst.ticker.split("/")[0]
+                ref = resolver(sub) if sub not in ("DLR",) and "." not in sub else None
+                return fundamentales.reporte_fundamental(ref, fecha) if ref else \
+                    "Derivado de tipo de cambio/commodity: ver macro."
+            return fundamentales.reporte_fundamental(inst, fecha)
+
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            f_tec = ex.submit(tecnico_y_precios)
+            f_fun = ex.submit(fundamentos)
+            f_n1 = ex.submit(noticias.noticias_activo, inst.nombre_busqueda, fecha, 14, n)
+            f_n2 = ex.submit(noticias.noticias_global, fecha, 7, 8)
+            f_mac = ex.submit(macro.reporte_macro, fecha)
+            f_n3 = ex.submit(noticias.noticias_mercado_local, fecha, 7, n)
+            df, tec = f_tec.result()
+            d = {"df": df, "tecnico": tec, "fundamentos": f_fun.result(),
+                 "noticias": f_n1.result() + "\n" + f_n2.result(),
+                 "macro": f_mac.result() + "\n" + f_n3.result()}
         d["puntaje"] = _puntaje_tecnico(d["df"])
         return d
 
     # ------------------------------------------------------------------ flujo
     def decidir(self, ticker: str, fecha: str | None = None, tipo: str | None = None,
                 posicion_actual: float = 0.0, progreso=None, incluir_paquete: bool = False,
-                contexto_usuario: str = "") -> dict:
-        """progreso: función opcional progreso(etapa, texto) para mostrar avance (página web)."""
+                contexto_usuario: str = "", modo: str = "rapido") -> dict:
+        """progreso: función opcional progreso(etapa, texto) para mostrar avance (página web).
+        modo "completo": como el paper (2 rondas de debate, el equipo de riesgo habla por turnos).
+        modo "rapido": 1 ronda de debate y los 3 de riesgo opinan a la vez sobre la propuesta.
+        En los dos, lo que no depende entre sí corre en paralelo (datos, 4 analistas, gráficos)."""
+        from concurrent.futures import ThreadPoolExecutor
+        rapido = modo != "completo"
+        pool = ThreadPoolExecutor(max_workers=4)
         fecha = fecha or dt.date.today().isoformat()
         inst = resolver(ticker, tipo)
         avisar = progreso or (lambda etapa, texto: None)
@@ -80,6 +97,10 @@ class TradingAgentsAR:
         if d["df"] is None or d["df"].empty:
             raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
         sc = d["puntaje"]
+        f_paquete = None
+        if incluir_paquete:   # los gráficos se arman mientras la IA trabaja
+            from ..datos import paquete
+            f_paquete = pool.submit(paquete.armar, inst, fecha, d["df"])
         cab = f"Activo: {inst.ticker} ({inst.tipo}). Fecha de decisión: {fecha}. " \
               f"Posición actual: {posicion_actual:.0%} del capital.\n\n"
         if contexto_usuario:
@@ -91,19 +112,21 @@ class TradingAgentsAR:
         inf = {}
         nombres_an = {"tecnico": "técnico", "fundamentos": "de fundamentos", "noticias": "de noticias",
                       "macro": "macro argentino"}
-        for clave, sist, datos in [("tecnico", P.ANALISTA_TECNICO, d["tecnico"]),
-                                   ("fundamentos", P.ANALISTA_FUNDAMENTOS, d["fundamentos"]),
-                                   ("noticias", P.ANALISTA_NOTICIAS, d["noticias"]),
-                                   ("macro", P.ANALISTA_MACRO, d["macro"])]:
-            avisar("analistas", f"Analista {nombres_an[clave]} trabajando")
-            inf[clave] = self.llm.chat(sist, cab + datos, mock=f"[mock {clave}] puntaje técnico {sc:+.2f}")
+        avisar("analistas", "Los 4 analistas (técnico, fundamentos, noticias y macro) trabajando a la vez")
+        tareas = {clave: pool.submit(self.llm.chat, sist, cab + datos, False, f"[mock {clave}] puntaje técnico {sc:+.2f}")
+                  for clave, sist, datos in [("tecnico", P.ANALISTA_TECNICO, d["tecnico"]),
+                                             ("fundamentos", P.ANALISTA_FUNDAMENTOS, d["fundamentos"]),
+                                             ("noticias", P.ANALISTA_NOTICIAS, d["noticias"]),
+                                             ("macro", P.ANALISTA_MACRO, d["macro"])]}
+        for clave, t in tareas.items():
+            inf[clave] = t.result()
             self._log(f"[analista {clave}] listo")
         informes = "\n\n".join(f"## Informe {k}\n{v}" for k, v in inf.items())
 
         # 2) Debate de inversión
         historia = ""
         debate = []
-        for r in range(CONFIG["rondas_debate_inversion"]):
+        for r in range(1 if rapido else CONFIG["rondas_debate_inversion"]):
             for nombre, sist in [("ALCISTA", P.INVESTIGADOR_ALCISTA), ("BAJISTA", P.INVESTIGADOR_BAJISTA)]:
                 avisar("debate", f"Investigador {nombre.lower()} argumentando (ronda {r + 1})")
                 msg = self.llm.chat(sist, f"{cab}{informes}\n\n## Debate hasta ahora\n{historia or '(empezás vos)'}",
@@ -125,15 +148,25 @@ class TradingAgentsAR:
         # 4) Debate de riesgo
         hist_r = ""
         debate_r = []
-        for r in range(CONFIG["rondas_debate_riesgo"]):
-            for perfil, sist in P.RIESGO.items():
-                avisar("riesgo", f"Analista de riesgo {perfil} opinando")
-                msg = self.llm.chat(sist + " " + P.CONTEXTO_AR,
-                                    f"{cab}## Propuesta del trader\n{propuesta}\n\n## Informes\n{informes}\n\n"
-                                    f"## Debate de riesgo hasta ahora\n{hist_r or '(empezás vos)'}",
-                                    profundo=True, mock=f"[mock riesgo {perfil}]")
+        if rapido:
+            avisar("riesgo", "Los analistas de riesgo (agresivo, neutral y conservador) opinando a la vez")
+            base_r = f"{cab}## Propuesta del trader\n{propuesta}\n\n## Informes\n{informes}\n\n## Debate de riesgo hasta ahora\n(opinan los tres a la vez)"
+            tr = {perfil: pool.submit(self.llm.chat, sist + " " + P.CONTEXTO_AR, base_r, True, f"[mock riesgo {perfil}]")
+                  for perfil, sist in P.RIESGO.items()}
+            for perfil, t in tr.items():
+                msg = t.result()
                 hist_r += f"\n**{perfil.upper()}:** {msg}\n"
-                debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
+                debate_r.append({"quien": perfil, "ronda": 1, "texto": msg})
+        else:
+            for r in range(CONFIG["rondas_debate_riesgo"]):
+                for perfil, sist in P.RIESGO.items():
+                    avisar("riesgo", f"Analista de riesgo {perfil} opinando")
+                    msg = self.llm.chat(sist + " " + P.CONTEXTO_AR,
+                                        f"{cab}## Propuesta del trader\n{propuesta}\n\n## Informes\n{informes}\n\n"
+                                        f"## Debate de riesgo hasta ahora\n{hist_r or '(empezás vos)'}",
+                                        profundo=True, mock=f"[mock riesgo {perfil}]")
+                    hist_r += f"\n**{perfil.upper()}:** {msg}\n"
+                    debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
         self._log("[riesgo] debate listo")
 
         # 5) Gestor
@@ -148,11 +181,11 @@ class TradingAgentsAR:
                "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
                "debate_riesgo": hist_r, "debate": debate, "debate_riesgo_lista": debate_r,
                "llamadas_llm": self.llm.llamadas, "tokens": self.llm.tokens,
-               "ia": self.llm.descripcion(), "modelos": self.llm.modelos_usados()}
-        if incluir_paquete:
-            from ..datos import paquete
+               "ia": self.llm.descripcion(), "modelos": self.llm.modelos_usados(), "modo": "rapido" if rapido else "completo"}
+        if f_paquete is not None:
             avisar("final", "Armando gráficos e informe")
-            res["paquete"] = paquete.armar(inst, fecha, d["df"])
+            res["paquete"] = f_paquete.result()
+        pool.shutdown(wait=False)
         return res
 
     def _log(self, s):
