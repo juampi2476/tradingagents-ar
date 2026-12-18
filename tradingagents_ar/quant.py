@@ -334,7 +334,7 @@ def pesos_estrategia(nombre: str, S: dict, fecha) -> pd.Series:
     memo = S.setdefault("_memo", {})
     if (nombre, fecha) in memo:
         return memo[(nombre, fecha)]
-    w = _pesos_estrategia(nombre, S, fecha)
+    w = _pesos_estrategia(nombre, S, fecha).clip(lower=0)   # solo compras: en BYMA no se vende en corto
     memo[(nombre, fecha)] = w
     return w
 
@@ -931,9 +931,16 @@ def ordenes(valuacion: dict, pesos: dict, precios_ars: dict, banda: float = 0.03
         else:
             acc = "comprar" if dif > 0 else "vender"
         unidades = int(abs(dif) * total / precio) if precio and acc != "mantener" else None
-        if acc == "vender" and float(pesos.get(t, 0.0)) == 0 and tasa >= 1 and precio:
-            pos = next((p for p in valuacion["posiciones"] if p["ticker"] == t), None)
-            unidades = int(pos.get("cantidad") or unidades or 0) if pos else unidades
+        pos = next((p for p in valuacion["posiciones"] if p["ticker"] == t), None)
+        tengo = int(float(pos.get("cantidad") or 0)) if pos else 0
+        if acc == "vender":
+            # Solo se puede vender lo que se tiene: en BYMA no se puede vender en corto.
+            if tengo <= 0:
+                acc, unidades = "mantener", None
+            elif float(pesos.get(t, 0.0)) == 0 and tasa >= 1:
+                unidades = tengo                               # salir del todo = vender todo lo que tenés
+            else:
+                unidades = min(unidades or 0, tengo)           # nunca más de lo que tenés
         if acc != "mantener" and unidades == 0:
             acc = "mantener"
         filas.append({"ticker": t, "accion": acc, "peso_actual": round(w_act * 100, 1), "peso_objetivo": round(w_obj * 100, 1),
