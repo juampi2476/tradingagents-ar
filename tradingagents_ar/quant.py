@@ -765,20 +765,41 @@ def seguimiento_papel(historial: list, diario: pd.DataFrame) -> dict | None:
             "tramos": tramos[-12:]}
 
 
+_NUCLEO: dict = {}
+_LOCK_NUCLEO = __import__("threading").Lock()
+
+
+def nucleo(hasta: str, opcion_universo: str = "con_cripto", propios: list[str] | None = None, banda: float = 0.03):
+    """La parte pesada y que NO depende del perfil (precios, señales, pesos y backtest de cada estrategia).
+    Se calcula una vez por día, universo y banda, y la comparten todos los perfiles y usuarios."""
+    clave = (hasta, opcion_universo, tuple(sorted(propios or [])), round(banda, 4))
+    with _LOCK_NUCLEO:
+        if clave in _NUCLEO:
+            return _NUCLEO[clave]
+        diario = diario_universo(hasta, opcion_universo, propios)
+        if diario.empty:
+            return None
+        rf = tasa_libre(hasta)
+        fac = factores(hasta)
+        S = señales(diario, rf, fac)
+        W = objetivos(S, list(ESTRATEGIAS), diario.columns, DESDE_MESES)
+        est = estrategias_bt(S, W, diario.columns, banda, DESDE_MESES)
+        if len(_NUCLEO) >= 4:          # memoria del servidor gratis: 512 MB
+            _NUCLEO.pop(next(iter(_NUCLEO)))
+        _NUCLEO[clave] = (diario, rf, fac, S, W, est)
+        return _NUCLEO[clave]
+
+
 def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", propios: list[str] | None = None,
              banda: float = 0.03) -> dict:
     from . import investigacion
-    diario = diario_universo(hasta, opcion_universo, propios)
-    if diario.empty:
-        return {"error": "No se pudieron bajar los precios."}
     perfil = PERFILES[perfil_id]
-    rf = tasa_libre(hasta)
-    fac = factores(hasta)
-    S = señales(diario, rf, fac)
     nombres = list(ESTRATEGIAS)
     desde_i = DESDE_MESES
-    W = objetivos(S, nombres, diario.columns, desde_i)
-    est = estrategias_bt(S, W, diario.columns, banda, desde_i)
+    nuc = nucleo(hasta, opcion_universo, propios, banda)
+    if nuc is None:
+        return {"error": "No se pudieron bajar los precios."}
+    diario, rf, fac, S, W, est = nuc
     if len(est[NUCLEO]) < 48:
         return {"error": "Hace falta más historia para un backtest confiable."}
     corte = est[NUCLEO].index[-PRUEBA_FINAL_MESES]
