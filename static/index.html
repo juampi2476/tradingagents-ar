@@ -1472,7 +1472,7 @@ function vista(v){
   if(v === "portafolio") cargarPortafolio();
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
-  if(v === "mercado") cargarMercado();
+  if(v === "mercado") cargarMejorCartera();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "analizar") q.delete("v"); else q.set("v", v);
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
@@ -2406,7 +2406,7 @@ function mMostrarPerfil(){
   const id = quantPerfilLocal(r), info = MCFG && MCFG.perfiles ? MCFG.perfiles[id] : null;
   $("#mPerfilRes").innerHTML = `Tu perfil: <b>${QPERF[id]}</b>.`; $("#mPerfilTxt").textContent = QPERF[id];
 }
-async function cargarMercado(){
+async function cargarMejorCartera(){
   try { MCFG = await api("mercado/config"); } catch(e){ return; }
   document.querySelectorAll("#v-mercado input[type=radio]").forEach(x => x.onchange = mMostrarPerfil);
   if(MCFG.respuestas) Object.entries(MCFG.respuestas).forEach(([k,v]) => { const x = document.querySelector(`input[name=m_${k}][value="${v}"]`); if(x) x.checked = true; });
