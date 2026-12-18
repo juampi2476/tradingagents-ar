@@ -42,6 +42,7 @@ ESQUEMA = [
     """CREATE TABLE IF NOT EXISTS tareas (nombre TEXT PRIMARY KEY, ultimo TEXT, estado TEXT)""",
     """CREATE TABLE IF NOT EXISTS quant_config (email TEXT PRIMARY KEY, config TEXT, actualizado TEXT, ultimo_envio TEXT)""",
     """CREATE TABLE IF NOT EXISTS quant_historial (email TEXT, fecha TEXT, datos TEXT, PRIMARY KEY (email, fecha))""",
+    """CREATE TABLE IF NOT EXISTS cache_kv (clave TEXT PRIMARY KEY, creado REAL, datos TEXT)""",
 ]
 
 
@@ -56,24 +57,44 @@ def _sqlite():
     return _conn_sqlite
 
 
+_conn_pg = None
+_LOCK_PG = threading.Lock()
+
+
 def _pg():
+    """Una sola conexión reutilizada: abrir una nueva (TLS con Neon) en cada consulta tarda ~0,3-1 s."""
+    global _conn_pg
     import psycopg
     from psycopg.rows import dict_row
-    return psycopg.connect(URL, row_factory=dict_row, autocommit=True, connect_timeout=20)
+    if _conn_pg is None or _conn_pg.closed:
+        _conn_pg = psycopg.connect(URL, row_factory=dict_row, autocommit=True, connect_timeout=20)
+    return _conn_pg
 
 
 def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = False):
     """SQL con '?' como marcador (se traduce a %s en Postgres)."""
+    global _conn_pg
     if ES_PG:
         sql = sql.replace("?", "%s")
-        with _pg() as c:
-            cur = c.execute(sql, params)
-            if uno:
-                r = cur.fetchone()
-                return dict(r) if r else None
-            if todos:
-                return [dict(r) for r in cur.fetchall()]
-            return None
+        with _LOCK_PG:
+            for intento in range(2):   # si Neon cerró la conexión por inactividad, se reconecta una vez
+                try:
+                    cur = _pg().execute(sql, params)
+                    if uno:
+                        r = cur.fetchone()
+                        return dict(r) if r else None
+                    if todos:
+                        return [dict(r) for r in cur.fetchall()]
+                    return None
+                except Exception:  # noqa: BLE001
+                    try:
+                        if _conn_pg is not None:
+                            _conn_pg.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    _conn_pg = None
+                    if intento:
+                        raise
     with _LOCK:
         c = _sqlite()
         cur = c.execute(sql, params)
@@ -312,3 +333,36 @@ def quant_historial(email: str, limite: int = 24) -> list:
     rows = ejecutar("SELECT fecha, datos FROM quant_historial WHERE email=? ORDER BY fecha DESC LIMIT ?",
                     (email, limite), todos=True) or []
     return [{"fecha": r["fecha"], **(_descomprimir(r["datos"]) or {})} for r in rows]
+
+
+# ------------------------------------------------------------------ caché persistente (sobrevive a reinicios)
+
+def cache_leer(clave: str, ttl_horas: float):
+    """(objeto, cuándo se guardó) si tiene menos de ttl_horas; si no, None."""
+    import pickle
+    import time
+    try:
+        r = ejecutar("SELECT creado, datos FROM cache_kv WHERE clave=?", (clave,), uno=True)
+    except Exception:  # noqa: BLE001
+        return None
+    if not r or time.time() - float(r["creado"] or 0) > ttl_horas * 3600:
+        return None
+    try:
+        return pickle.loads(zlib.decompress(base64.b64decode(r["datos"]))), float(r["creado"])
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cache_guardar(clave: str, obj) -> None:
+    import pickle
+    import random
+    import time
+    try:
+        datos = base64.b64encode(zlib.compress(pickle.dumps(obj, protocol=4), 6)).decode()
+        if len(datos) > 20_000_000:
+            return
+        _upsert("cache_kv", {"clave": clave}, {"creado": time.time(), "datos": datos})
+        if random.random() < 0.05:   # limpieza de vez en cuando: lo de más de 3 días no sirve
+            ejecutar("DELETE FROM cache_kv WHERE creado < ?", (time.time() - 3 * 86400,))
+    except Exception:  # noqa: BLE001
+        pass
