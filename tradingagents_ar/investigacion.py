@@ -226,7 +226,7 @@ def oportunidades(S: dict, fm: dict | None, f, costo: float, votos: dict, vol: p
         elif mu > 0:
             dec = "a favor" if mu * 12 > 2 * costo else "a favor, pero no cubre costos"
         else:
-            dec = "en contra"
+            dec = "no comprar"   # long-only: una señal negativa significa no comprar (o vender lo que tengas), nunca vender en corto
         aporte = sorted(((n, float(zv[i] * lam[i])) for i, n in enumerate(nombres)), key=lambda x: -abs(x[1]))
         filas.append({"ticker": t, "esperado_mes": round(mu * 100, 2), "error": round(se * 100, 2), "t": round(tt, 2),
                       "decision": dec, "vol": None if pd.isna(vol.get(t)) else round(float(vol[t]) * 100, 1),
@@ -235,7 +235,8 @@ def oportunidades(S: dict, fm: dict | None, f, costo: float, votos: dict, vol: p
     filas.sort(key=lambda x: -x["t"])
     return {"filas": filas, "horizonte": "1 mes",
             "nota": "Retorno esperado del mes que viene POR ENCIMA del promedio del universo (no incluye lo que haga el mercado). "
-                    "Si la estimación no es al menos 1,65 veces su error (≈ 90 % de confianza de una cola), el sistema se abstiene."}
+                    "Si la estimación no es al menos 1,65 veces su error (≈ 90 % de confianza de una cola), el sistema se abstiene. "
+                    "Todo es solo de compra: \"no comprar\" quiere decir no comprarlo (o vender lo que tengas de ese activo), nunca venderlo en corto."}
 
 
 # ------------------------------------------------------------------ robustez
