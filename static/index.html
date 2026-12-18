@@ -311,9 +311,11 @@ textarea:focus{border-color:var(--ind)}
       <input id="email" type="email" placeholder="vos@gmail.com" required autocomplete="email">
       <div id="iaBox"><label for="ia" style="display:flex;justify-content:space-between">Motor de IA <a href="#" onclick="abrirPanel();return false" style="font-size:12px">⚙️ configurar IA</a></label><select id="ia"></select><div class="nota" id="iaNota" style="margin-top:6px"></div></div>
       <div id="claveBox" class="oculto"><label for="clave">Código de acceso</label><input id="clave" type="password" placeholder="••••••"></div>
+      <label for="modo">Velocidad</label>
+      <select id="modo"><option value="rapido" selected>⚡ Rápido (1 ronda de debate; el equipo de riesgo opina a la vez)</option><option value="completo">🧠 Completo, como el paper (2 rondas; riesgo por turnos; más lento)</option></select>
       <button class="btn" id="btn" type="submit">Analizar</button>
       <div class="err" id="err"></div>
-      <div class="nota">Un análisis tarda 1 a 3 minutos. No es asesoramiento financiero: es un sistema experimental.</div>
+      <div class="nota">En modo rápido tarda alrededor de la mitad que el completo. El tiempo depende sobre todo de la IA elegida. No es asesoramiento financiero: es un sistema experimental.</div>
     </form>
   </section>
 
@@ -1183,7 +1185,7 @@ async function cargarReporte(id){
 // ---------- enviar
 async function enviar(ev){
   ev.preventDefault();
-  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: USR.email || $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto"};
+  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: USR.email || $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto", modo: $("#modo").value || "rapido"};
   store.set("ta_ia", body.ia);
   $("#err").textContent = ""; $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…';
   store.set("ta_email", body.email); if(body.clave) store.set("ta_clave", body.clave);
