@@ -786,6 +786,8 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
         <div class="ctit"><h4>🏆 Tu cartera</h4><span class="sub" id="mResInfo"></span></div>
         <div id="mResumen"></div>
         <div class="g2" style="align-items:center;margin-top:8px"><div style="height:280px"><canvas id="chMercado"></canvas></div><div id="mPorClase"></div></div>
+        <div class="sub" style="color:var(--txt);margin:16px 0 6px"><b>¿Por qué no rinde más? Cuánto rendiría si aceptás más riesgo</b></div>
+        <div class="g2" style="align-items:center"><div style="height:260px"><canvas id="chFrontera"></canvas></div><div id="mFronteraTxt" class="sub" style="line-height:1.7;color:var(--txt)"></div></div>
         <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Retorno esperado</b>: cuánto se espera que rinda por año en la moneda que elegiste, con los datos de hoy. No es una promesa: es el promedio de lo que podría pasar.<br>
 <b>Riesgo (volatilidad)</b>: cuánto suele moverse para arriba o para abajo en un año. Con 10 %, un año normal termina entre −10 % y +10 % del esperado, y uno malo, peor.<br>
 <b>Por qué no todo a lo que más rinde</b>: lo que más rinde suele ser lo más riesgoso, y si todo cae junto (por ejemplo, bonos y acciones argentinas en una crisis) perdés mucho. Mezclar cosas que no se mueven igual baja el riesgo sin bajar tanto el retorno.<br>
@@ -2319,6 +2321,7 @@ function pintarMercado(){
   const hor = R.meses >= 12 ? `${nf(R.meses / 12, R.meses % 12 ? 1 : 0)} año${R.meses >= 24 ? "s" : ""}` : `${R.meses} meses`;
   $("#mResInfo").textContent = `perfil ${R.perfil_info.nombre} · horizonte ${hor} · datos al ${R.fecha.split("-").reverse().join("/")}`;
   const L = C0.limites;
+  pintarFrontera();
   $("#mResumen").innerHTML = `<p class="ver-frase">Con tu perfil <b>${R.perfil_info.nombre}</b> y la plata para dentro de <b>${hor}</b>, la mejor combinación que encontramos rinde en promedio <b class="${cls(C0.ret * 100)}">${pc(C0.ret * 100,1)} por año ${enQue}</b>, con un riesgo (volatilidad) de <b>${nf(C0.vol * 100,1)} %</b> por año.</p>
     <div class="sub">Topes que se aplicaron: hasta ${nf(L.riesgo_max * 100,0)} % en inversiones riesgosas, hasta ${nf(L.acciones_max * 100,0)} % en acciones, hasta ${nf(L.argentina_max * 100,0)} % en riesgo argentino (bonos y acciones del país), hasta ${nf(L.cripto_max * 100,0)} % en cripto, y al menos ${nf(L.liquidez_min * 100,0)} % de liquidez.</div>`;
   const cl = R.clases.filter(c => c.peso > 0).sort((a,b) => b.peso - a.peso);
@@ -2390,6 +2393,23 @@ function mercadoSimular(){
       scales:{x:{grid:{display:false}, ticks:{maxTicksLimit:12}}, y:{grid:{color:C.grid}, ticks:{callback:v => mon + nf(v,0)}}}}});
   $("#mSimTabla").innerHTML = `<tr><th></th><th>Lo más probable</th><th>Peor 10 %</th><th>Mejor 10 %</th></tr>` +
     [["🏆 Tu cartera", fin], ...Object.entries(finA).map(([a,f]) => ["Todo en " + a, f])].map(([nom, f]) => `<tr><td><b>${nom}</b></td><td><b>${mon}${nf(q(f,.5),0)}</b></td><td>${mon}${nf(q(f,.1),0)}</td><td>${mon}${nf(q(f,.9),0)}</td></tr>`).join("");
+}
+
+function pintarFrontera(){
+  const R = MRES, C0 = R.cartera, F = C0.frontera || [], PF = C0.perfiles || {}, usd = R.moneda === "usd";
+  const nomP = {conservador:"Conservador", moderado:"Moderado", agresivo:"Agresivo", muy_agresivo:"Muy agresivo"};
+  const colP = {conservador:"#38bdf8", moderado:"#22c55e", agresivo:"#f59e0b", muy_agresivo:"#ec4899"};
+  const sp = R.clases.find(c => c.id === "sp500"), pf = R.clases.find(c => c.id === "plazo_fijo"), mer = R.clases.find(c => c.id === "merval");
+  mk("chFrontera", {type:"scatter", data:{datasets:[
+    {label:"Lo máximo posible con cada riesgo", data:F.map(p => ({x:p.vol, y:p.ret})), showLine:true, borderColor:C.mut, backgroundColor:C.mut, pointRadius:2, borderWidth:2},
+    ...Object.entries(PF).map(([k,p]) => ({label:nomP[k] + (k === R.perfil ? " (vos)" : ""), data:[{x:p.vol, y:p.ret}], backgroundColor:colP[k], borderColor:k === R.perfil ? "#fff" : colP[k], borderWidth:k === R.perfil ? 2 : 1, pointRadius:k === R.perfil ? 10 : 6, pointStyle:k === R.perfil ? "rectRot" : "circle"}))]},
+    options:{responsive:true, maintainAspectRatio:false, plugins:{legend:{position:"bottom", labels:{boxWidth:10}}, tooltip:{callbacks:{label:c => `${c.dataset.label}: rinde ${nf(c.raw.y,1)} % con riesgo ${nf(c.raw.x,1)} %`}}},
+      scales:{x:{title:{display:true, text:"Riesgo (volatilidad anual, %)"}, grid:{color:C.grid}}, y:{title:{display:true, text:`Retorno esperado anual (%${usd ? ", en US$" : ", sobre la inflación"})`}, grid:{color:C.grid}}}}});
+  const tope = F.length ? F[F.length - 1] : null, yo = PF[R.perfil] || {};
+  $("#mFronteraTxt").innerHTML = `La línea gris es <b>lo máximo que se puede esperar con cada nivel de riesgo</b>, usando todo el mercado. Tu cartera es el rombo con borde blanco. Si un perfil queda por debajo de la línea es por sus topes de seguridad (menos acciones argentinas, menos cripto, más liquidez): rinde un poco menos a cambio de no concentrarse.<br>
+    • Para ganar más, hay que aceptar más sustos. Los otros perfiles con tu mismo horizonte esperarían: ${Object.entries(PF).filter(([k]) => k !== R.perfil).map(([k,p]) => `${nomP[k]} ${pc(p.ret,1)}`).join(" · ")}.<br>
+    ${tope ? `• Aun aceptando mucho riesgo, el máximo razonable ronda <b>${pc(tope.ret,1)} por año</b>: con datos de hoy, ${usd ? `el S&P 500 se espera que rinda ${pc(sp.esperado,1)} por año y las acciones argentinas ${pc(mer.esperado,1)}` : `el plazo fijo rinde ${pc(pf.esperado,1)} por encima de la inflación y el S&P 500 ${pc(sp.esperado,1)}`}. Para esperar mucho más habría que poner casi todo en uno o dos activos muy riesgosos, y eso no es una cartera: es una apuesta.<br>` : ""}
+    • Cuidado con comparar con lo que rindió algo en el pasado: el S&P 500 rindió alrededor de 13 % anual en los últimos 15 años, pero eso no es lo que se espera para adelante: aquella racha arrancó con precios bajos después de la crisis de 2008, y hoy los precios están altos.`;
 }
 </script>
 </body>
