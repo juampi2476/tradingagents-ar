@@ -1078,6 +1078,7 @@ class PedidoQuantConfig(BaseModel):
     clave_wa: Optional[str] = None
     banda: Optional[float] = 3.0
     activo: Optional[bool] = True
+    capital: Optional[float] = None     # US$ ficticios con los que arranca la cartera modelo
 
 
 def _quant_publico(cfg: dict | None) -> dict | None:
@@ -1111,10 +1112,12 @@ def quant_config_guardar(p: PedidoQuantConfig, request: Request):
     tel = re.sub(r"[^0-9+]", "", p.tel or previo.get("tel") or "")
     cfg = {"perfil": perfil, "puntos": puntos, "respuestas": p.respuestas or previo.get("respuestas"),
            "frecuencia": p.frecuencia if p.frecuencia in quant_envio.FRECUENCIAS else "mensual",
-           "universo": p.universo if p.universo in ("con_cripto", "sin_cripto", "propios") else "con_cripto",
+           "universo": p.universo if p.universo in ("con_cripto", "sin_cripto") else "con_cripto",
            "canal": p.canal if p.canal in ("mail", "whatsapp", "ambos") else "mail",
            "tel": tel, "clave_wa": (p.clave_wa or "").strip() or previo.get("clave_wa", ""),
-           "banda": max(1.0, min(10.0, p.banda or 3.0)), "activo": bool(p.activo)}
+           "banda": max(1.0, min(10.0, p.banda or 3.0)), "activo": bool(p.activo),
+           "capital": max(100.0, min(10_000_000.0, float(p.capital or previo.get("capital") or 10_000))),
+           "modelo_reinicio": previo.get("modelo_reinicio")}
     db.guardar_quant_config(e, cfg)
     _QUANT_CACHE.clear()
     return {"ok": True, "config": _quant_publico(db.leer_quant_config(e))}
@@ -1125,10 +1128,10 @@ _QUANT_CACHE: dict = {}
 
 def _quant_resultado(e: str, cfg: dict) -> dict:
     """Resultado del analista para este usuario, guardado en memoria y en la base (sobrevive a reinicios)."""
-    pf = db.leer_portafolio(e)
     hist = db.quant_historial(e, 12)
-    clave = json.dumps(["res_quant", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
-                        (pf or {}).get("actualizado"), hist[0]["fecha"] if hist else None])
+    clave = json.dumps(["res_quant2", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
+                        cfg.get("capital"), cfg.get("modelo_reinicio"),
+                        hist[0]["fecha"] if hist else None, hist[0].get("creado") if hist else None])
     if clave in _QUANT_CACHE:
         return _QUANT_CACHE[clave]
 
@@ -1151,6 +1154,19 @@ def quant_analizar(request: Request):
     cfg = db.leer_quant_config(e)
     if not cfg:
         raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
+    return JSONResponse(_quant_resultado(e, cfg))
+
+
+@app.post("/api/quant/reiniciar")
+def quant_reiniciar(request: Request):
+    """Empieza la cartera modelo de nuevo desde cero (con el capital ficticio elegido)."""
+    e = _requiere_sesion(request)
+    cfg = db.leer_quant_config(e)
+    if not cfg:
+        raise HTTPException(400, "Primero configurá el analista.")
+    cfg["modelo_reinicio"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    db.guardar_quant_config(e, cfg)
+    _QUANT_CACHE.clear()
     return JSONResponse(_quant_resultado(e, cfg))
 
 
