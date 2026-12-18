@@ -410,7 +410,10 @@ def investigar(S: dict, bt: dict, corte, perfil: dict, costo_medio: float, srs_p
         f["clase"] = clasificar(f, esc)
     puntaje(filas)
     filas.sort(key=lambda f: -(f["puntaje"] or 0))
-    señ = analisis_señales(S, desde_i, corte)
+    clave_señ = ("_lab_señales", corte)      # no depende del perfil: se calcula una vez
+    if clave_señ not in S:
+        S[clave_señ] = analisis_señales(S, desde_i, corte)
+    señ = S[clave_señ]
     ser_crisis = {n: det[n]["r"] for n in nombres}
     if bt["bench"] is not None:
         ser_crisis["sp500"] = bt["bench"]
