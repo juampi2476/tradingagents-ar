@@ -1,0 +1,19 @@
+# Mantiene la página despierta: el servidor gratis de Render se duerme a los 15 minutos sin visitas y
+# tarda ~1 minuto en despertar (y pierde lo que tenía en memoria). Esto lo toca cada 10 minutos.
+# Gratis: GitHub Actions en un repositorio público no cobra minutos. Render da 750 horas por mes de
+# servidor gratis, y un mes tiene como mucho 744: alcanza si es tu única página gratis en Render.
+name: Mantener despierta
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tocar la página
+        env:
+          URL: ${{ vars.PAGINA_URL || 'https://tradingagents-ar.onrender.com' }}
+        run: |
+          for i in 1 2 3; do curl -fsS -m 90 "$URL/salud" && exit 0; sleep 20; done; exit 0
