@@ -49,7 +49,8 @@ def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True)
         res["total_ars"] = v.get("total_ars")
     hist = db.quant_historial(email)
     try:
-        diario = quant.diario_universo(hoy, cfg.get("universo", "con_cripto"), propios)
+        nuc = quant.nucleo(hoy, cfg.get("universo", "con_cripto"), propios, float(cfg.get("banda", 3)) / 100)
+        diario = nuc[0] if nuc else quant.diario_universo(hoy, cfg.get("universo", "con_cripto"), propios)
         res["papel"] = quant.seguimiento_papel(hist, diario)
     except Exception:  # noqa: BLE001
         res["papel"] = None
