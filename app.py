@@ -15,6 +15,7 @@ Variables de entorno (en Hugging Face: Settings -> Variables and secrets):
 from __future__ import annotations
 
 import datetime as dt
+import math
 import json
 
 import numpy as np
@@ -1126,10 +1127,21 @@ def quant_config_guardar(p: PedidoQuantConfig, request: Request):
 _QUANT_CACHE: dict = {}
 
 
+def _finito(o):
+    """NaN o infinito no se pueden mandar en JSON: se reemplazan por vacío."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _finito(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_finito(v) for v in o]
+    return o
+
+
 def _quant_resultado(e: str, cfg: dict) -> dict:
     """Resultado del analista para este usuario, guardado en memoria y en la base (sobrevive a reinicios)."""
     hist = db.quant_historial(e, 12)
-    clave = json.dumps(["res_quant3", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
+    clave = json.dumps(["res_quant4", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
                         cfg.get("capital"), cfg.get("modelo_reinicio"),
                         hist[0]["fecha"] if hist else None, hist[0].get("creado") if hist else None])
     if clave in _QUANT_CACHE:
@@ -1139,7 +1151,7 @@ def _quant_resultado(e: str, cfg: dict) -> dict:
         res = quant_envio.generar(e, cfg, _hoy(), guardar=False)
         if res.get("error"):
             raise HTTPException(400, res["error"])
-        return json.loads(json.dumps(res, default=float))
+        return _finito(json.loads(json.dumps(res, default=float)))
     res = cacheado(clave, calcular, ttl_horas=20)
     res = {**res, "historial": [{"fecha": h["fecha"], "exposicion": h.get("exposicion"), "perfil": h.get("perfil")} for h in hist]}
     if len(_QUANT_CACHE) > 30:
