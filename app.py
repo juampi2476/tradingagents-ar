@@ -36,7 +36,7 @@ from pydantic import BaseModel
 from tradingagents_ar import CONFIG
 from tradingagents_ar.agentes.grafo import TradingAgentsAR
 from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver
-from tradingagents_ar import quant as quant_mod, quant_envio
+from tradingagents_ar import quant as quant_mod, quant_envio, mercado_ar
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
 from tradingagents_ar import db, seguimiento
@@ -985,6 +985,69 @@ def mercado_hoy():
 
 
 # ================================================================== TAREA SEMANAL (la llama GitHub Actions)
+
+# ================================================================== mejor cartera de Argentina
+
+class PedidoMercado(BaseModel):
+    respuestas: Optional[dict] = None
+    horizonte_meses: Optional[int] = 36
+    presupuesto: Optional[float] = 1000000
+    moneda_presupuesto: Optional[str] = "ARS"
+    moneda_medida: Optional[str] = "usd"
+    aporte_mensual: Optional[float] = 0
+    sin_cripto: Optional[bool] = False
+
+
+_MERCADO_CACHE: dict = {}
+
+
+@app.get("/api/mercado/config")
+def mercado_config(request: Request):
+    e = _requiere_sesion(request)
+    cfg = db.leer_quant_config(e) or {}
+    return {"perfil": cfg.get("perfil"), "respuestas": cfg.get("respuestas"), "mercado": cfg.get("mercado"),
+            "perfiles": quant_mod.PERFILES, "clases": mercado_ar.CLASES}
+
+
+@app.post("/api/mercado/armar")
+def mercado_armar(p: PedidoMercado, request: Request):
+    e = _requiere_sesion(request)
+    cfg = db.leer_quant_config(e) or {}
+    cfg.pop("actualizado", None)
+    cfg.pop("ultimo_envio", None)
+    if p.respuestas:
+        cfg["perfil"], cfg["puntos"] = quant_mod.perfil_de_respuestas(p.respuestas)
+        cfg["respuestas"] = p.respuestas
+    if not cfg.get("perfil"):
+        raise HTTPException(400, "Respondé las 5 preguntas del perfil de riesgo.")
+    meses = max(1, min(360, int(p.horizonte_meses or 36)))
+    presupuesto = max(0.0, float(p.presupuesto or 0))
+    if presupuesto <= 0:
+        raise HTTPException(400, "Poné cuánto querés invertir.")
+    mon_p = "USD" if (p.moneda_presupuesto or "").upper() == "USD" else "ARS"
+    mon_m = "ars_real" if p.moneda_medida == "ars_real" else "usd"
+    cfg["mercado"] = {"horizonte_meses": meses, "presupuesto": presupuesto, "moneda_presupuesto": mon_p,
+                      "moneda_medida": mon_m, "aporte_mensual": max(0.0, float(p.aporte_mensual or 0)),
+                      "sin_cripto": bool(p.sin_cripto)}
+    cfg.setdefault("frecuencia", "mensual")
+    cfg.setdefault("universo", "con_cripto")
+    cfg.setdefault("canal", "mail")
+    cfg.setdefault("activo", False)  # guardar acá no activa los envíos del analista quant
+    db.guardar_quant_config(e, cfg)
+    clave = (_hoy(), cfg["perfil"], meses, round(presupuesto), mon_p, mon_m, bool(p.sin_cripto))
+    if clave not in _MERCADO_CACHE:
+        try:
+            res = mercado_ar.armar(cfg["perfil"], meses, presupuesto, mon_p, mon_m, bool(p.sin_cripto))
+        except Exception as err:  # noqa: BLE001
+            raise HTTPException(502, f"No se pudieron bajar los datos del mercado: {err}")
+        if len(_MERCADO_CACHE) > 20:
+            _MERCADO_CACHE.clear()
+        _MERCADO_CACHE[clave] = json.loads(json.dumps(res, default=float))
+    out = dict(_MERCADO_CACHE[clave])
+    out["perfil_info"] = quant_mod.PERFILES[cfg["perfil"]]
+    out["aporte_mensual"] = cfg["mercado"]["aporte_mensual"]
+    return JSONResponse(out)
+
 
 # ================================================================== analista quant
 
