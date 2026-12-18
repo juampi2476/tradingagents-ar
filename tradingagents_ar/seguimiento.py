@@ -88,12 +88,12 @@ def avance(previo: dict | None, res: dict) -> dict | None:
 
 
 def analizar_para(email: str | None, ticker: str, tipo: str | None, hoy: str, progreso=None,
-                  proveedor: str | None = None, semanal: bool = False) -> dict:
+                  proveedor: str | None = None, semanal: bool = False, modo: str = "rapido") -> dict:
     """Corre los agentes con el contexto del usuario y guarda el resultado en su memoria."""
     previo = db.ultimo_analisis(email, ticker) if email else None
     ta = TradingAgentsAR(proveedor=proveedor, verbose=False)
     res = ta.decidir(ticker, hoy, tipo, progreso=progreso, incluir_paquete=True,
-                     contexto_usuario=contexto_usuario(email, ticker))
+                     contexto_usuario=contexto_usuario(email, ticker), modo=modo)
     res["proveedor"] = ta.llm.proveedor
     res["avance"] = avance(previo, res)
     res["id"] = uuid.uuid4().hex[:14]
@@ -194,7 +194,7 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
             for s in segs:
                 _log(f"{email}: analizando {s['ticker']}")
                 try:
-                    r = analizar_para(email, s["ticker"], s["tipo"], hoy.date().isoformat(), semanal=True)
+                    r = analizar_para(email, s["ticker"], s["tipo"], hoy.date().isoformat(), semanal=True, modo="completo")
                     r["estrategia"] = s.get("estrategia")
                     resultados.append(r)
                     db.marcar_envio(email, s["ticker"])
