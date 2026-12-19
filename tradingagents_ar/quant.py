@@ -147,7 +147,7 @@ def precios_diarios(series: list[str], hasta: str, años: int = 16) -> pd.DataFr
 def _habiles(diario: pd.DataFrame) -> pd.DataFrame:
     """Solo días hábiles (la cripto cotiza el fin de semana: su movimiento se junta en el lunes) y sin
     huecos de feriados distintos entre mercados (se arrastra el último precio hasta 3 días)."""
-    d = diario[diario.index.dayofweek < 5]
+    d = diario[diario.index.day_of_week < 5]
     return d.ffill(limit=3)
 
 
@@ -303,7 +303,7 @@ def señales(diario: pd.DataFrame, rf_anual: pd.Series | None = None, fac: pd.Da
          "r12": m.pct_change(12, fill_method=None),
          "mom": m.shift(1).pct_change(11, fill_method=None),          # meses -12 a -1
          "value": -(m.shift(12).pct_change(48, fill_method=None)),    # menos el retorno de los meses -60 a -12
-         "rf_anual": rf, "rf_m": (1 + rf) ** (1 / 12) - 1, "_memo": {}}
+         "rf_anual": rf, "rf_m": (1 + rf) ** (1 / 12) - 1, "_memo": {}, "ultimo_dato": diario.index[-1]}
     S["trend"] = (np.sign(S["r1"]) + np.sign(S["r3"]) + np.sign(S["r12"])) / 3
     S["beta"] = _betas(dh, fechas)
     S["resmom"] = _momentum_residual(S["R"], S["rf_m"], fac)
@@ -401,87 +401,182 @@ def _pesos_estrategia(nombre: str, S: dict, fecha) -> pd.Series:
 
 # ------------------------------------------------------------------ backtest
 
-PESO_MINIMO = 0.025  # posiciones más chicas no valen la comisión: se descartan y se reparte entre el resto
+PESO_MINIMO = 0.025  # posición mínima (fracción del PATRIMONIO): más chica no vale la comisión
 DESDE_MESES = 61     # 5 años de historia (value) + 1
+TOL_PESO = 1e-9
+# Reglas numéricas (no parámetros de rentabilidad): empates económicos a 1e-8 y
+# comparaciones de umbrales a 1e-10 del patrimonio. La contabilidad y los pesos
+# ejecutados conservan su precisión.
+TOL_EMPATE_PESO = 1e-8
+TOL_DECISION = 1e-10
+TOL_POLVO_ASIGNACION = 1e-8
 
 
-def _concentrar(w: np.ndarray, i_b: int | None, minimo: float = PESO_MINIMO) -> np.ndarray:
-    """Las posiciones muy chicas no valen la comisión. El peso de los satélites se concentra en sus mejores
-    ideas (las de más peso) hasta que cada una llegue al mínimo. Antes se descartaban y su peso iba a parar
-    al S&P 500, que terminaba quedándose con casi toda la cartera."""
-    w = np.nan_to_num(np.array(w, dtype=float), nan=0.0, posinf=0.0, neginf=0.0).clip(min=0)
-    tot = float(w.sum())
-    if tot <= 0:
-        return w
-    b = w[i_b] if i_b is not None else 0.0
+# ------------------------------------------------------------------ motor único de ejecución
+# Lo usan, con las mismas reglas, el backtest de cada estrategia, el de la cartera combinada y la cartera
+# modelo (seguimiento en papel). Convención: `prev` y el resultado son fracciones del patrimonio ANTES de
+# operar; la liquidez es 1 − Σw − costo.
+
+def ejecutar(prev: np.ndarray, objetivo: np.ndarray, banda: float = 0.0, tasa: float = 1.0, costo: float = 0.0,
+             maximo: float = 1.0, max_indice: float = 1.0, i_b: int | None = None,
+             es_cripto: np.ndarray | None = None, cripto_max: float = 1.0, minimo: float = 0.0,
+             vol_fn=None, vol_max: float | None = None):
+    """Lleva la cartera `prev` hacia `objetivo` y devuelve (w, rotación, costo_total).
+
+    `prev`, `objetivo` y `w` son fracciones del patrimonio ANTES de operar; el patrimonio después de pagar
+    las comisiones es E = 1 − costo_total. TODAS las restricciones se cumplen sobre el patrimonio NETO
+    (w / E), que es la cartera que realmente queda:
+
+    1. Operación parcial (Gârleanu y Pedersen 2013): meta = prev + tasa·(objetivo − prev).
+    2. Banda de no operar: solo frena ajustes de posiciones abiertas que siguen abiertas. Abrir desde cero
+       y cerrar del todo siempre se ejecutan.
+    3. Mínimo operativo (política explícita): una posición que quedaría entre 0 y el mínimo se lleva a su
+       objetivo si el objetivo es ≥ mínimo, y si no se vende del todo. Incluye las que bajaron del mínimo
+       por deriva entre rebalanceos.
+    4. Repetir hasta que no cambie nada (cada paso solo BAJA pesos, así que converge):
+       a. topes por activo, del índice y de cripto, sobre el patrimonio neto;
+       b. posiciones debajo del mínimo neto → se venden;
+       c. volatilidad ex ante neta ≤ vol_max (límite duro del perfil, con `vol_fn` = el estimador del
+          motor): si se pasa, se achica toda la cartera en la misma proporción (va a liquidez);
+       d. presupuesto: sin apalancamiento y con las comisiones pagadas con liquidez; si no alcanza, se
+          achican las compras (nunca las ventas).
+    `vol_fn(w_neto)` devuelve la volatilidad anual ex ante de una cartera."""
+    prev = np.nan_to_num(np.asarray(prev, float), nan=0.0).clip(min=0)
+    obj = np.nan_to_num(np.asarray(objetivo, float), nan=0.0).clip(min=0)
+    if prev.ndim != 1 or obj.ndim != 1 or prev.shape != obj.shape:
+        raise ValueError("prev y objetivo deben ser vectores de igual dimensión")
+    n = len(prev)
+    if n == 0:  # cartera completamente líquida sin activos objetivo
+        return np.zeros(0, dtype=float), 0.0, 0.0
+    meta = prev + tasa * (obj - prev) if tasa < 1 else obj.copy()
+    salir = (obj <= TOL_PESO) & (prev > TOL_PESO)
+    entrar = (prev <= TOL_PESO) & (obj > TOL_PESO)
+    ajuste_chico = (~entrar) & (~salir) & (np.abs(meta - prev) < banda - TOL_DECISION)
+    w = np.where(ajuste_chico, prev, meta)
+    tope = np.full(n, maximo)
     if i_b is not None:
-        w[i_b] = 0.0
-    sat = float(w.sum())
-    if sat > 0:
-        lim = minimo * tot
-        orden = np.argsort(-w)
-        k = int(max(1, min(int((w > 0).sum()), int(sat // lim) if lim > 0 else len(w))))
-        while k > 1:
-            sel = orden[:k]
-            if (w[sel] * sat / w[sel].sum()).min() >= lim:
-                break
-            k -= 1
-        sel = orden[:k]
-        nw = np.zeros_like(w)
-        nw[sel] = w[sel] * sat / w[sel].sum()
-        w = nw
-    if i_b is not None:
-        w[i_b] = b
-    return w
+        tope[i_b] = max_indice
+    cr = np.zeros(n, bool) if es_cripto is None else np.asarray(es_cripto, bool)
+    if minimo > 0:                                   # 3. mínimo operativo (única vez que se puede SUBIR)
+        chico = (w > TOL_PESO) & (w < minimo - TOL_DECISION)
+        # Un objetivo de 0.024999999999999994 representa 2.5%, no una
+        # orden de liquidación. Canonicalizar aquel umbral, sin redondear
+        # los pesos internos del resto de los activos.
+        alcanza = obj >= minimo - TOL_DECISION
+        completar = np.minimum(np.maximum(obj, minimo), tope)
+        w = np.where(chico & alcanza, completar, np.where(chico, 0.0, w))
+    w = np.where(w < TOL_PESO, 0.0, w)
+
+    def costo_de(x):
+        return costo * float(np.abs(x - prev).sum())
+    for _ in range(500):
+        w0 = w.copy()
+        E = 1.0 - costo_de(w)
+        w = np.minimum(w, tope * E)                                          # a. topes netos
+        sc = float(w[cr].sum())
+        if sc > cripto_max * E + 1e-15:
+            w[cr] *= cripto_max * E / sc
+        if minimo > 0:                                                      # b. mínimo neto
+            E = 1.0 - costo_de(w)
+            w = np.where((w > 0) & (w < minimo * E - 1e-13), 0.0, w)
+        if vol_fn is not None and vol_max is not None and w.sum() > 0:     # c. volatilidad neta
+            E = 1.0 - costo_de(w)
+            v = float(vol_fn(w / E))
+            if v > vol_max:
+                w = w * (vol_max / v) * (1 - 1e-9)
+        compra = np.clip(w - prev, 0, None)                                 # d. presupuesto
+        venta = np.clip(prev - w, 0, None)
+        B, V = float(compra.sum()), float(venta.sum())
+        queda = 1.0 - float((prev - venta).sum()) - costo * V
+        if B * (1 + costo) > queda + 1e-15:
+            k = max(0.0, queda / (B * (1 + costo))) if B > 0 else 0.0
+            w = prev - venta + k * compra * (1 - 1e-12)
+        w = np.where(w < TOL_PESO, 0.0, w)
+        if np.max(np.abs(w - w0)) <= 1e-15:
+            break
+    turn = float(np.abs(w - prev).sum())
+    return w, turn, costo * turn
 
 
-def _limitar(w: pd.Series, maximo: float, cripto_max: float) -> pd.Series:
-    """Peso mínimo por posición (concentrando los satélites), tope por activo y tope total de cripto;
-    lo que sobra queda en liquidez."""
-    if float(w.sum()) > 0:
-        i_b = list(w.index).index(BENCH) if BENCH in w.index else None
-        w = pd.Series(_concentrar(w.values, i_b), index=w.index)
-    indice = w.get(BENCH) if BENCH in w.index else None
-    w = w.clip(upper=maximo)
-    if indice is not None:  # el S&P 500 es un índice ya diversificado: no se le aplica el tope por activo
-        w[BENCH] = indice
-    c = [t for t in w.index if t in CRIPTO]
-    if c and w[c].sum() > cripto_max:
-        w[c] = w[c] * (cripto_max / w[c].sum()) if w[c].sum() > 0 else 0
-    return w
+def paso_mes(w: np.ndarray, costo_total: float, r: np.ndarray, rf: float):
+    """Contabilidad de un mes: valor final del patrimonio (que valía 1 antes de operar) y pesos al cierre.
+    El costo sale de la liquidez, que rinde rf. Si una posición no tiene precio al cierre del mes (dato
+    faltante o activo deslistado) se valúa al último precio (retorno 0): se cuenta aparte en
+    `peso_sin_dato` para que quede a la vista, no se esconde."""
+    r = np.nan_to_num(r, nan=0.0)
+    liq = 1.0 - float(w.sum()) - costo_total
+    fin = float(w @ (1 + r)) + liq * (1 + rf)
+    bruto = float(w @ r) + (1.0 - float(w.sum())) * rf
+    prev = w * (1 + r) / fin if fin > 0 else np.zeros_like(w)
+    return fin - 1.0, bruto, prev
 
 
-METODOS_COMBO = {"momentum": "Momentum de estrategias + paridad de riesgo (extensión propia)", **asignacion.METODOS}
+def _pascua(y: int) -> pd.Timestamp:
+    """Domingo de Pascua (algoritmo anónimo gregoriano, Meeus/Jones/Butcher)."""
+    a, b, c = y % 19, y // 100, y % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mes = (h + l - 7 * m + 114) // 31
+    dia = (h + l - 7 * m + 114) % 31 + 1
+    return pd.Timestamp(y, mes, dia)
 
 
-def asignar(hist: pd.DataFrame, nombres: list[str], metodo: str = "momentum", rf_m: float = 0.0) -> pd.Series:
-    """Cuánto va a cada estrategia, solo con su historia PASADA (36 meses).
-    'momentum' (por defecto, extensión propia): paridad de riesgo (inversa a la volatilidad) solo entre las
-    estrategias con retorno promedio positivo; si ninguna cumple, todo en liquidez.
-    Los demás métodos son los de asignacion.py. Con menos de 24 meses de historia: partes iguales."""
-    if len(hist) < 24:
-        return pd.Series(1 / len(nombres), index=nombres)
-    h = hist[nombres].tail(36).fillna(0)
-    if metodo == "momentum":
-        sd = h.std().replace(0, np.nan)
-        a = ((1 / sd) * (h.mean() > 0)).fillna(0)
-        return a / a.sum() if a.sum() > 0 else a
-    return pd.Series(asignacion.pesos(metodo, h.values, rf_m), index=nombres)
+def feriados_nyse(y: int) -> set:
+    """Feriados regulares de la Bolsa de Nueva York (reglas vigentes; los cierres extraordinarios, como
+    los duelos nacionales, no están: si un mes termina en uno, se resuelve con el primer dato del mes
+    siguiente)."""
+    def obs(dia):   # sábado → viernes, domingo → lunes
+        return dia - pd.Timedelta(days=1) if dia.weekday() == 5 else dia + pd.Timedelta(days=1) if dia.weekday() == 6 else dia
+
+    def n_lunes(mes, n):
+        d0 = pd.Timestamp(y, mes, 1)
+        return d0 + pd.Timedelta(days=(0 - d0.weekday()) % 7 + 7 * (n - 1))
+    ultimo_lunes_mayo = pd.Timestamp(y, 5, 31) - pd.Timedelta(days=pd.Timestamp(y, 5, 31).weekday())
+    nov1 = pd.Timestamp(y, 11, 1)
+    f = {pd.Timestamp(y, 1, 1) + pd.Timedelta(days=1) if pd.Timestamp(y, 1, 1).weekday() == 6 else pd.Timestamp(y, 1, 1),
+         n_lunes(1, 3), n_lunes(2, 3), _pascua(y) - pd.Timedelta(days=2), ultimo_lunes_mayo,
+         obs(pd.Timestamp(y, 7, 4)), n_lunes(9, 1),
+         nov1 + pd.Timedelta(days=(3 - nov1.weekday()) % 7 + 21), obs(pd.Timestamp(y, 12, 25))}
+    if y >= 2022:
+        f.add(obs(pd.Timestamp(y, 6, 19)))
+    return {x for x in f if x.weekday() < 5}
 
 
-def combinar(pesos_hoy: dict, a: pd.Series, nucleo: float) -> pd.Series:
-    """Núcleo + satélite (extensión propia): una parte fija en el S&P 500 con filtro de tendencia y el
-    resto repartido entre las demás estrategias según `asignar`. Si ninguna satélite califica, esa parte
-    queda en liquidez."""
-    base = pesos_hoy[NUCLEO] * nucleo if NUCLEO in pesos_hoy else 0
-    sat = sum(pesos_hoy[n] * a.get(n, 0) for n in SATELITES if n in pesos_hoy)
-    return base + sat * ((1 - nucleo) if NUCLEO in pesos_hoy else 1)
+def ultima_rueda_nyse(fin_de_mes) -> pd.Timestamp:
+    """Última rueda de NYSE del mes de `fin_de_mes` (día hábil que no es feriado)."""
+    d = pd.Timestamp(fin_de_mes) + pd.offsets.MonthEnd(0)
+    fer = feriados_nyse(d.year)
+    while d.weekday() >= 5 or d in fer:
+        d -= pd.Timedelta(days=1)
+    return d
 
 
-def _banda(w: pd.Series, prev: pd.Series, banda: float) -> pd.Series:
-    """No tocar un activo si está a menos de `banda` de su objetivo (ahorra comisiones)."""
-    w = w.where((w - prev).abs() >= banda, prev)
-    return w / w.sum() if w.sum() > 1 else w
+def ultimo_mes_cerrado_en(fechas_datos, hoy=None) -> pd.Timestamp | None:
+    """Fin del último mes CERRADO con los datos disponibles hasta `hoy`: el mes del último dato está
+    cerrado si ese dato es de su última rueda de NYSE o posterior; si no, el cerrado es el anterior."""
+    idx = pd.DatetimeIndex(fechas_datos)
+    if hoy is not None:
+        idx = idx[idx <= pd.Timestamp(hoy)]
+    if len(idx) == 0:
+        return None
+    ult = idx[-1]
+    fin = ult + pd.offsets.MonthEnd(0)
+    return fin if ult >= ultima_rueda_nyse(fin) else (fin - pd.offsets.MonthEnd(1))
+
+
+def ultimo_mes_cerrado(S: dict) -> int:
+    """Índice del último fin de mes COMPLETO (calendario de NYSE). El remuestreo mensual etiqueta el mes en
+    curso con su fin de mes aunque los datos terminen antes: ese mes no se usa ni como señal ni como retorno."""
+    fechas = S["precio"].index
+    cerrado = ultimo_mes_cerrado_en([S.get("ultimo_dato", fechas[-1])])
+    i = len(fechas) - 1
+    while i > 0 and fechas[i] > cerrado:
+        i -= 1
+    return i
 
 
 def objetivos(S: dict, nombres: list[str], columnas, desde_i: int) -> dict:
@@ -491,108 +586,258 @@ def objetivos(S: dict, nombres: list[str], columnas, desde_i: int) -> dict:
                 for i in range(desde_i, len(fechas))} for n in nombres}
 
 
-def estrategias_bt(S: dict, W: dict, columnas, banda: float, desde_i: int) -> dict:
-    """Backtest de cada estrategia sola. Devuelve, por estrategia, retornos netos (costo medio), brutos y
-    rotación de cada mes. La liquidez rinde la tasa de las letras del Tesoro conocida al decidir."""
+def estrategias_bt(S: dict, W: dict, columnas, banda: float, desde_i: int, costo: float | None = None) -> dict:
+    """Backtest de cada estrategia sola con el motor único (sin topes de perfil). Retornos netos,
+    brutos, rotación, costo y tasa libre de cada mes COMPLETO."""
+    costo = COSTO if costo is None else costo
     fechas, R, rf_m = S["precio"].index, S["R"], S["rf_m"]
+    fin_i = ultimo_mes_cerrado(S)
+    Rv = R.reindex(columns=columnas).values
     out = {}
     for n in W:
-        prev = pd.Series(0.0, index=columnas)
+        prev = np.zeros(len(columnas))
         filas = []
-        for i in range(desde_i, len(fechas) - 1):
-            f, sig = fechas[i], fechas[i + 1]
-            r_sig = R.loc[sig].reindex(columnas).fillna(0)
+        for i in range(desde_i, fin_i):
+            f = fechas[i]
             rfm = float(rf_m.loc[f])
-            w = _banda(W[n][f], prev, banda)
-            turn = float((w - prev).abs().sum())
-            bruto = float((w * r_sig).sum()) + (1 - float(w.sum())) * rfm
-            filas.append((sig, bruto - turn * COSTO, bruto, turn, rfm))
-            drift = w * (1 + r_sig)
-            tot = float(drift.sum() + (1 - w.sum()) * (1 + rfm))
-            prev = drift / tot if tot > 0 else drift
-        out[n] = pd.DataFrame(filas, columns=["fecha", "r", "bruto", "turn", "rf"]).set_index("fecha")
+            w, turn, c = ejecutar(prev, W[n][f].values, banda=banda, costo=costo)
+            sin = float(w[np.isnan(Rv[i + 1])].sum())
+            neto, bruto, prev = paso_mes(w, c, Rv[i + 1], rfm)
+            filas.append((fechas[i + 1], neto, bruto, turn, c, rfm, float(w.sum()), sin))
+        out[n] = pd.DataFrame(filas, columns=["fecha", "r", "bruto", "turn", "costo", "rf", "exp", "peso_sin_dato"]).set_index("fecha")
     return out
 
 
+def _cov_ventana(dh_ret: pd.DataFrame, f, cols: list[int], dias: int = 126) -> np.ndarray:
+    """Covarianza anualizada de los últimos `dias` hábiles hasta f (inclusive), con datos faltantes tratados
+    por pares (no como retorno cero, que subestima la varianza). Si un par no tiene datos suficientes, se
+    usa correlación 0 pero se conserva la varianza propia de cada activo."""
+    pos = dh_ret.index.searchsorted(f, side="right")
+    ven = dh_ret.iloc[max(0, pos - dias):pos, cols]
+    C = ven.cov(min_periods=40).values * 252
+    var = ven.var().values * 252
+    var = np.where(np.isnan(var), np.nanmean(var) if np.isfinite(np.nanmean(var)) else 0.0, var)
+    C = np.where(np.isnan(C), 0.0, C)
+    C[np.diag_indices_from(C)] = var
+    return C
+
+
+def volatilidad_ex_ante(dh_ret: pd.DataFrame, f, cols) -> callable:
+    """Estimador ÚNICO de volatilidad ex ante del motor: covarianza anualizada de los 126 días hábiles hasta
+    la fecha de decisión f, sobre las columnas `cols`. Devuelve una función w_full → volatilidad anual."""
+    cols = list(int(c) for c in cols)
+    if not cols:
+        return lambda w: 0.0
+    C = _cov_ventana(dh_ret, f, cols)
+    idx = np.array(cols)
+
+    def vol(w):
+        x = np.asarray(w, float)
+        x = x[idx] if len(x) != len(idx) else x
+        return math.sqrt(max(0.0, float(x @ C @ x)))
+    return vol
+
+
+def objetivo_cartera(w_raw: np.ndarray, perfil: dict, dh_ret: pd.DataFrame, f, i_b: int | None,
+                     es_cripto: np.ndarray, tickers=None) -> tuple[np.ndarray, float, float]:
+    """Cartera objetivo del perfil a partir de la combinación núcleo + satélites (misma función para el
+    backtest y para la cartera de hoy). Orden: topes → control de volatilidad (Moreira y Muir 2017) →
+    mínimo operativo sobre el PATRIMONIO (concentrando satélites) → topes otra vez. Devuelve
+    (pesos, exposición elegida, volatilidad ex ante de la cartera final)."""
+    maximo, cripto_max = perfil.get("max_activo", 1.0), perfil.get("cripto_max", 1.0)
+    max_ind, vol_obj = perfil.get("max_indice", 1.0), perfil.get("vol_obj")
+    tope = np.full(len(w_raw), maximo)
+    if i_b is not None:
+        tope[i_b] = max_ind
+
+    def topes(w):
+        w = np.minimum(np.nan_to_num(w, nan=0.0).clip(min=0), tope)
+        sc = w[es_cripto].sum()
+        if sc > cripto_max + TOL_PESO and sc > 0:
+            w[es_cripto] *= cripto_max / sc
+        return w
+    w = topes(np.asarray(w_raw, float).copy())
+    exp, v = 1.0, 0.0
+    c = np.where(w > 0)[0]
+    if vol_obj and len(c):
+        C = _cov_ventana(dh_ret, f, list(c))
+        v = float(np.sqrt(max(w[c] @ C @ w[c], 1e-12)))
+        exp = min(1.0, vol_obj / v) if v > 0 else 1.0
+    w = w * exp
+    w = topes(_concentrar(w, i_b, minimo=PESO_MINIMO, base=1.0, tickers=tickers))
+    c = np.where(w > 0)[0]
+    vf = float(np.sqrt(max(w[c] @ _cov_ventana(dh_ret, f, list(c)) @ w[c], 0.0))) if len(c) else 0.0
+    return w, exp, vf
+
+
+def _orden_pesos(w: np.ndarray, tickers=None) -> list[int]:
+    """Ranking por peso; cerca del empate, ticker ascendente (o índice).
+    Grupos anclados al mayor peso del grupo: evita cadenas no transitivas."""
+    claves = list(tickers) if tickers is not None else list(range(len(w)))
+    if len(claves) != len(w) or len(set(claves)) != len(claves):
+        raise ValueError("Los identificadores de activos deben ser únicos")
+    orden = sorted(range(len(w)), key=lambda i: (-float(w[i]), claves[i]))
+    salida, k = [], 0
+    while k < len(orden):
+        j = k + 1
+        while j < len(orden) and w[orden[k]] - w[orden[j]] <= TOL_EMPATE_PESO:
+            j += 1
+        salida.extend(sorted(orden[k:j], key=lambda i: claves[i]))
+        k = j
+    return salida
+
+
+def _concentrar(w: np.ndarray, i_b: int | None, minimo: float = PESO_MINIMO,
+                base: float | None = None, tickers=None) -> np.ndarray:
+    """Concentra satélites hasta el mínimo. Empates numéricos por ticker,
+    no por orden de columnas/implementación de argsort. No redondea los pesos
+    resultantes. El índice no se toca; el motor verifica los límites netos."""
+    w = np.nan_to_num(np.array(w, dtype=float), nan=0.0, posinf=0.0, neginf=0.0).clip(min=0)
+    tot = math.fsum(w)
+    if tot <= 0:
+        return w
+    b = w[i_b] if i_b is not None else 0.0
+    if i_b is not None:
+        w[i_b] = 0.0
+    # El ruido de solver no constituye una idea de inversión. No se elimina
+    # del ledger, solo del objetivo de concentración previo a operar.
+    w[w <= TOL_POLVO_ASIGNACION] = 0.0
+    sat = math.fsum(w)
+    if sat > 0:
+        lim = minimo * (tot if base is None else base)
+        orden = [i for i in _orden_pesos(w, tickers) if w[i] > 0]
+        # Un cociente casi entero por error de representación cuenta como entero.
+        k = min(len(orden), int(math.floor((sat + TOL_DECISION) / lim)) if lim > 0 else len(orden))
+        nw = np.zeros_like(w)
+        while k > 0:
+            sel = orden[:k]
+            candidato = w[sel] * (sat / math.fsum(w[sel]))
+            if float(candidato.min()) >= lim - TOL_DECISION:
+                nw[sel] = candidato
+                break
+            k -= 1
+        w = nw
+    if i_b is not None:
+        w[i_b] = b
+    return w
+
+
+METODO_PRINCIPAL = "iguales"   # combinación de satélites fijada de antemano (METODOLOGIA.md); el resto, investigación
+METODOS_COMBO = {"momentum": "Momentum de estrategias + paridad de riesgo (extensión propia)", **asignacion.METODOS}
+
+
+def asignar_np(h: np.ndarray, metodo: str, rf_m: float) -> np.ndarray:
+    """Cuánto va a cada estrategia satélite con su historia PASADA de retornos netos (hasta 36 meses).
+    'momentum': paridad de riesgo entre las de retorno medio positivo; si ninguna, todo a liquidez.
+    Con menos de 24 meses: partes iguales. Estrategias sin historia (NaN) no se cuentan como retorno 0."""
+    n = h.shape[1]
+    if h.shape[0] < 24:
+        return np.full(n, 1 / n)
+    h = h[-36:]
+    ok = ~np.isnan(h).any(0)
+    a = np.zeros(n)
+    if ok.sum() == 0:
+        return a
+    x = h[:, ok]
+    if metodo == "momentum":
+        sd = x.std(0, ddof=1)
+        b = np.where((sd > TOL_VAR) & (x.mean(0) > 0), 1 / np.where(sd > TOL_VAR, sd, 1), 0.0)
+        b = b / b.sum() if b.sum() > 0 else b
+    else:
+        b = asignacion.pesos(metodo, x, rf_m)
+    b = np.asarray(b, dtype=float)
+    suma = math.fsum(b)
+    b = np.where(b > TOL_POLVO_ASIGNACION, b, 0.0)
+    restante = math.fsum(b)
+    if restante > 0:
+        b *= suma / restante
+    a[ok] = b
+    return a
+
+
+def asignar(hist: pd.DataFrame, nombres: list[str], metodo: str = "momentum", rf_m: float = 0.0) -> pd.Series:
+    return pd.Series(asignar_np(hist[nombres].values, metodo, rf_m), index=nombres)
+
+
+def combinar_np(Wk: dict, a: np.ndarray, sats: list[str], nucleo: float) -> np.ndarray:
+    """Núcleo + satélite: una parte fija en el S&P 500 con filtro de tendencia y el resto repartido entre
+    las satélites según `a`. Si ninguna satélite califica, esa parte queda en liquidez."""
+    base = Wk[NUCLEO] * nucleo if NUCLEO in Wk else 0
+    sat = sum(Wk[n] * a[j] for j, n in enumerate(sats))
+    return base + sat * ((1 - nucleo) if NUCLEO in Wk else 1)
+
+
 def cartera_bt(diario: pd.DataFrame, S: dict, W: dict, est: dict, perfil: dict, banda: float, desde_i: int,
-               metodo: str = "momentum", tasa: float = 1.0) -> pd.DataFrame:
-    """Backtest de la cartera combinada: núcleo + satélites (repartidos con `metodo`), topes, control de
-    volatilidad (Moreira y Muir 2017) y, si tasa < 1, operación parcial hacia el objetivo (Gârleanu y
-    Pedersen 2013: x_t = x_{t-1} + tasa · (objetivo − x_{t-1})), antes de la banda de no operar.
-    Misma lógica que _limitar/combinar/_banda, en NumPy para que sea rápido."""
+               metodo: str = "momentum", tasa: float = 1.0, costo: float | None = None,
+               guardar_pesos: bool = False) -> pd.DataFrame:
+    """Backtest de la cartera combinada con el motor único: objetivo_cartera (topes, control de
+    volatilidad, mínimo) y ejecutar (operación parcial, banda, topes sobre lo ejecutado, presupuesto)."""
+    costo = COSTO if costo is None else costo
     fechas = S["precio"].index
+    fin_i = ultimo_mes_cerrado(S)
     cols = list(diario.columns)
-    N = len(cols)
-    Rm = S["R"].reindex(columns=cols).values
+    Rv = S["R"].reindex(columns=cols).values
     rf_m = S["rf_m"].values
     sats = [n for n in SATELITES if n in W]
-    maximo, cripto_max, vol_obj = perfil.get("max_activo", 1.0), perfil.get("cripto_max", 1.0), perfil.get("vol_obj")
-    nucleo = perfil.get("nucleo", 0.5)
-    hist_all = pd.DataFrame({n: est[n]["r"] for n in sats})
-    hv, hidx = hist_all.values, hist_all.index
-    dhr = _habiles(diario).pct_change(fill_method=None)
-    dv, didx = np.nan_to_num(dhr.values), dhr.index
+    hist = pd.DataFrame({n: est[n]["r"] for n in sats})
+    hv, hidx = hist.values, hist.index
+    dh_ret = _habiles(diario).pct_change(fill_method=None)
     es_cripto = np.array([c in CRIPTO for c in cols])
     i_b = cols.index(BENCH) if BENCH in cols else None
-    Wn = {n: np.vstack([W[n][fechas[i]].values for i in range(desde_i, len(fechas))]) for n in W}
-    prev = np.zeros(N)
-    filas = []
-    for k, i in enumerate(range(desde_i, len(fechas) - 1)):
+    nucleo = perfil.get("nucleo", 0.5)
+    prev = np.zeros(len(cols))
+    filas, pesos = [], {}
+    for i in range(desde_i, fin_i):
         f = fechas[i]
-        r_sig = np.nan_to_num(Rm[i + 1])
         rfm = float(rf_m[i])
-        nh = hidx.searchsorted(f, side="right")
-        if nh < 24:
-            a = np.full(len(sats), 1 / len(sats))
-        else:
-            h = np.nan_to_num(hv[max(0, nh - 36):nh])
-            if metodo == "momentum":
-                sd = h.std(0, ddof=1)
-                a = np.where((sd > 0) & (h.mean(0) > 0), 1 / np.where(sd > 0, sd, 1), 0.0)
-                a = a / a.sum() if a.sum() > 0 else a
-            else:
-                a = asignacion.pesos(metodo, h, rfm)
-        wc = Wn[NUCLEO][k] * nucleo if NUCLEO in Wn else np.zeros(N)
-        sat = sum(Wn[n][k] * a[j] for j, n in enumerate(sats))
-        wc = wc + sat * ((1 - nucleo) if NUCLEO in Wn else 1)
-        # _limitar
-        wc = _concentrar(wc, i_b)
-        ind = wc[i_b] if i_b is not None else None
-        wc = np.minimum(wc, maximo)
-        if i_b is not None:
-            wc[i_b] = ind
-        sc = wc[es_cripto].sum()
-        if sc > cripto_max and sc > 0:
-            wc[es_cripto] *= cripto_max / sc
-        exp = 1.0
-        if vol_obj:
-            pos = didx.searchsorted(f, side="right")
-            c = np.where(wc > 0)[0]
-            if len(c):
-                ven = dv[max(0, pos - 126):pos][:, c]
-                cov = np.atleast_2d(np.cov(ven, rowvar=False)) * 252
-                v = float(np.sqrt(max(wc[c] @ cov @ wc[c], 1e-12)))
-                exp = min(1.0, vol_obj / v) if v > 0 else 1.0
-        wc = wc * exp
-        if tasa < 1:
-            wc = prev + tasa * (wc - prev)
-        wc = np.where(np.abs(wc - prev) >= banda, wc, prev)
-        if wc.sum() > 1:
-            wc = wc / wc.sum()
-        turn = float(np.abs(wc - prev).sum())
-        bruto = float(wc @ r_sig) + (1 - float(wc.sum())) * rfm
-        filas.append((fechas[i + 1], bruto - turn * COSTO, bruto, turn, rfm, float(wc.sum())))
-        drift = wc * (1 + r_sig)
-        tt = float(drift.sum() + (1 - wc.sum()) * (1 + rfm))
-        prev = drift / tt if tt > 0 else drift
-    return pd.DataFrame(filas, columns=["fecha", "r", "bruto", "turn", "rf", "exp"]).set_index("fecha")
+        nh = hidx.searchsorted(f, side="right")           # solo meses ya realizados al decidir
+        a = asignar_np(hv[:nh], metodo, rfm)
+        Wk = {n: W[n][f].values for n in W}
+        obj, exp, _ = objetivo_cartera(combinar_np(Wk, a, sats, nucleo), perfil, dh_ret, f, i_b, es_cripto, tickers=cols)
+        vol_fn = volatilidad_ex_ante(dh_ret, f, np.nonzero((obj > 0) | (prev > 0))[0])
+        w, turn, c = ejecutar(prev, obj, banda=banda, tasa=tasa, costo=costo,
+                              maximo=perfil.get("max_activo", 1.0), max_indice=perfil.get("max_indice", 1.0),
+                              i_b=i_b, es_cripto=es_cripto, cripto_max=perfil.get("cripto_max", 1.0),
+                              minimo=PESO_MINIMO, vol_fn=vol_fn, vol_max=perfil.get("vol_obj"))
+        if guardar_pesos:
+            pesos[f] = {"antes": prev.copy(), "objetivo": obj, "ejecutado": w.copy()}
+        v_ej = float(vol_fn(w / (1 - c))) if w.sum() > 0 else 0.0
+        v_ind = float(volatilidad_ex_ante(dh_ret, f, [i_b])(np.ones(1))) if i_b is not None else np.nan
+        sin = float(w[np.isnan(Rv[i + 1])].sum())
+        neto, bruto, prev = paso_mes(w, c, Rv[i + 1], rfm)
+        filas.append((fechas[i + 1], neto, bruto, turn, c, rfm, float(w.sum()), sin, v_ej, v_ind))
+    out = pd.DataFrame(filas, columns=["fecha", "r", "bruto", "turn", "costo", "rf", "exp", "peso_sin_dato",
+                                       "vol_ex_ante", "vol_indice"]).set_index("fecha")
+    if guardar_pesos:
+        out.attrs["pesos"] = pesos
+        out.attrs["columnas"] = cols
+    return out
+
+
+def objetivo_en(diario: pd.DataFrame, S: dict, W: dict, est: dict, perfil: dict, f, metodo: str = METODO_PRINCIPAL) -> dict:
+    """Pesos objetivo de la cartera para la señal del mes cerrado `f`, con el MISMO cálculo que cartera_bt
+    (asignación de satélites con la historia realizada hasta f, combinación con el núcleo y objetivo_cartera).
+    Lo usa la validación prospectiva para registrar decisiones antes de conocer el resultado."""
+    f = pd.Timestamp(f)
+    cols = list(diario.columns)
+    sats = [n for n in SATELITES if n in W]
+    hist = pd.DataFrame({n: est[n]["r"] for n in sats})
+    nh = hist.index.searchsorted(f, side="right")
+    i = S["precio"].index.get_loc(f)
+    a = asignar_np(hist.values[:nh], metodo, float(S["rf_m"].values[i]))
+    Wk = {n: W[n][f].values for n in W}
+    dh_ret = _habiles(diario).pct_change(fill_method=None)
+    es_cripto = np.array([c in CRIPTO for c in cols])
+    i_b = cols.index(BENCH) if BENCH in cols else None
+    obj, _, _ = objetivo_cartera(combinar_np(Wk, a, sats, perfil.get("nucleo", 0.5)), perfil, dh_ret, f, i_b,
+                                 es_cripto, tickers=cols)
+    return {cols[j]: float(x) for j, x in enumerate(obj) if x > 0.0}
 
 
 def backtest(diario: pd.DataFrame, nombres: list[str] | None = None, perfil: dict | None = None,
              desde_meses: int = 13, banda: float = 0.03, rf_anual: pd.Series | None = None,
              fac: pd.DataFrame | None = None, metodo: str = "momentum", tasa: float = 1.0, S: dict | None = None) -> dict:
-    """Backtest mensual. La señal de fin del mes t se aplica al retorno del mes t+1 (sin mirar el futuro).
-    Costos: COSTO por cada peso que se compra o se vende."""
+    """Backtest mensual. La señal de fin del mes t se aplica al retorno del mes t+1 (sin mirar el futuro)."""
     nombres = nombres or list(ESTRATEGIAS)
     S = S or señales(diario, rf_anual, fac)
     desde_i = desde_meses + 48
@@ -617,35 +862,66 @@ def _armar_bt(S: dict, est: dict, cb: pd.DataFrame) -> dict:
 
 # ------------------------------------------------------------------ métricas
 
-def metricas(r: pd.Series, bench: pd.Series | None = None, turnover: float | None = None) -> dict:
+TOL_VAR = 1e-12   # por debajo de este desvío mensual la serie se considera constante (ej. liquidez): Sharpe N/A
+
+
+def exceso(r: pd.Series, rf: pd.Series | float | None) -> pd.Series:
+    """Retorno en exceso de la tasa libre del mismo mes (la que se conocía al decidir)."""
+    if rf is None:
+        return r
+    if isinstance(rf, (int, float)):
+        return r - rf
+    return r - rf.reindex(r.index).fillna(0)
+
+
+def sharpe_anual(ex: pd.Series) -> float | None:
+    """Única definición de Sharpe del sistema: media / desvío (ddof=1) del EXCESO mensual × √12.
+    Serie constante o con menos de 12 meses: None (no calculable), nunca un número enorme."""
+    ex = pd.Series(ex).dropna()
+    if len(ex) < 12:
+        return None
+    sd = float(ex.std(ddof=1))
+    return float(ex.mean() / sd * math.sqrt(12)) if sd > TOL_VAR else None
+
+
+def metricas(r: pd.Series, bench: pd.Series | None = None, turnover: float | None = None,
+             rf: pd.Series | float | None = None) -> dict:
+    """Métricas de una serie de retornos mensuales NETOS. Sharpe, Sortino, alfa e information ratio se
+    calculan sobre el exceso de la tasa libre `rf` (mensual, del mismo mes). La caída máxima cuenta el
+    capital inicial como primer pico."""
     r = r.dropna()
     if len(r) < 12:
         return {}
+    ex = exceso(r, rf)
     eq = (1 + r).cumprod()
     años = len(r) / 12
     cagr = eq.iloc[-1] ** (1 / años) - 1
-    vol = r.std() * math.sqrt(12)
-    baja = r[r < 0].std() * math.sqrt(12) if (r < 0).sum() > 1 else np.nan
-    dd = 1 - eq / eq.cummax()
+    vol = r.std(ddof=1) * math.sqrt(12)
+    eq0 = np.concatenate([[1.0], eq.values])
+    dd = 1 - eq0 / np.maximum.accumulate(eq0)
     mdd = float(dd.max())
+    # Sortino (Sortino y Price 1994): semidesvío por debajo del objetivo (la tasa libre) sobre TODOS los meses
+    abajo = float(np.sqrt(np.mean(np.minimum(ex.values, 0.0) ** 2)))
     var95 = -float(np.quantile(r, 0.05))
     cvar95 = -float(r[r <= np.quantile(r, 0.05)].mean())
     ganan, pierden = r[r > 0].sum(), -r[r < 0].sum()
     out = {"total": float(eq.iloc[-1] - 1) * 100, "cagr": cagr * 100, "vol": vol * 100,
-           "sharpe": float(r.mean() / r.std() * math.sqrt(12)) if r.std() > 0 else None,
-           "sortino": float(r.mean() * 12 / baja) if baja and baja > 0 else None,
+           "sharpe": sharpe_anual(ex),
+           "sortino": float(ex.mean() / abajo * math.sqrt(12)) if abajo > TOL_VAR else None,
            "calmar": float(cagr / mdd) if mdd > 0 else None, "max_dd": mdd * 100,
            "var95_mes": var95 * 100, "cvar95_mes": cvar95 * 100,
            "win_rate": float((r > 0).mean() * 100), "profit_factor": float(ganan / pierden) if pierden > 0 else None,
-           "meses": len(r), "turnover_anual": turnover * 100 if turnover is not None else None}
+           "meses": len(r), "turnover_anual": turnover * 100 if turnover is not None else None,
+           "activa": bool(r.std(ddof=1) > TOL_VAR)}
     if bench is not None:
         b = bench.reindex(r.index).fillna(0)
-        if b.std() > 0:
-            beta = float(np.cov(r, b)[0, 1] / b.var())
-            alpha = float((r.mean() - beta * b.mean()) * 12)
+        bx = exceso(b, rf)
+        if bx.std() > TOL_VAR:
+            beta = float(np.cov(ex, bx)[0, 1] / bx.var())
+            alpha = float((ex.mean() - beta * bx.mean()) * 12)      # alfa de Jensen (CAPM) sobre excesos
             act = r - b
             out.update(beta=beta, alpha=alpha * 100,
-                       info_ratio=float(act.mean() / act.std() * math.sqrt(12)) if act.std() > 0 else None)
+                       info_ratio=float(act.mean() / act.std() * math.sqrt(12)) if act.std() > TOL_VAR else None)
     return out
 
 
@@ -661,12 +937,12 @@ def sharpe_bootstrap(r: pd.Series, n: int = 2000, bloque: int = 6, semilla: int 
     return float(np.percentile(sh, 5)), float(np.percentile(sh, 95))
 
 
-def sharpe_probabilistico(r: pd.Series, sr_ref: float = 0.0) -> float:
-    """PSR (Bailey y López de Prado 2012): probabilidad de que el Sharpe verdadero supere sr_ref,
-    corrigiendo por asimetría y curtosis. Sharpe en unidades MENSUALES."""
-    x = r.dropna().values
+def sharpe_probabilistico(ex: pd.Series, sr_ref: float = 0.0) -> float:
+    """PSR (Bailey y López de Prado 2012): probabilidad de que el Sharpe verdadero del EXCESO supere
+    sr_ref, corrigiendo por asimetría y curtosis. Sharpe en unidades MENSUALES. Serie constante: NaN."""
+    x = pd.Series(ex).dropna().values
     n = len(x)
-    if n < 12 or x.std() == 0:
+    if n < 12 or x.std(ddof=1) <= TOL_VAR:
         return np.nan
     sr = x.mean() / x.std(ddof=1)
     g3, g4 = stats.skew(x), stats.kurtosis(x, fisher=False)
@@ -674,35 +950,76 @@ def sharpe_probabilistico(r: pd.Series, sr_ref: float = 0.0) -> float:
     return float(stats.norm.cdf((sr - sr_ref) * math.sqrt(n - 1) / den))
 
 
-def sharpe_deflactado(r: pd.Series, srs_probados: list[float]) -> float:
+def pruebas_efectivas(M: pd.DataFrame) -> tuple[int, float]:
+    """Número de pruebas independientes equivalente (López de Prado 2018, cap. 8): con correlación
+    media ρ̄ entre las N variantes, N_ef = ρ̄ + (1 − ρ̄)·N. Excluye series constantes y duplicadas."""
+    M = depurar_variantes(M)
+    N = M.shape[1]
+    if N < 2:
+        return N, float("nan")
+    C = M.corr().values
+    rho = float(C[np.triu_indices(N, 1)].mean())
+    rho = min(max(rho, 0.0), 1.0)
+    return max(1, int(round(rho + (1 - rho) * N))), rho
+
+
+def depurar_variantes(M: pd.DataFrame) -> pd.DataFrame:
+    """Saca las columnas constantes (no operan) y las idénticas a otra (no son pruebas distintas)."""
+    M = M.dropna(how="all")
+    keep, vistas = [], []
+    for c in M.columns:
+        x = M[c].fillna(0).values
+        if x.std() <= TOL_VAR:
+            continue
+        if any(np.allclose(x, v, atol=1e-12) for v in vistas):
+            continue
+        keep.append(c)
+        vistas.append(x)
+    return M[keep]
+
+
+def sharpe_deflactado(ex: pd.Series, srs_probados: list[float], n_efectivo: int | None = None) -> float:
     """DSR (Bailey y López de Prado 2014): PSR contra el Sharpe máximo esperado por azar después de
-    probar N estrategias (varianza de los Sharpe probados). Sharpes en unidades mensuales."""
-    N = max(2, len(srs_probados))
-    v = float(np.var(srs_probados, ddof=1)) if len(srs_probados) > 1 else 0.0
+    probar N variantes. srs_probados: Sharpes MENSUALES del EXCESO de cada variante, medidos en el MISMO
+    período que `ex` (el de entrenamiento: así la prueba final no contamina la deflación).
+    n_efectivo: número de pruebas independientes (pruebas_efectivas); por defecto len(srs_probados)."""
+    srs = [x for x in srs_probados if x is not None and np.isfinite(x)]
+    if len(srs) < 2:
+        return np.nan
+    N = max(2, int(n_efectivo or len(srs)))
+    v = float(np.var(srs, ddof=1))
     e = 0.5772156649
     sr0 = math.sqrt(v) * ((1 - e) * stats.norm.ppf(1 - 1 / N) + e * stats.norm.ppf(1 - 1 / (N * math.e)))
-    return sharpe_probabilistico(r, sr0)
+    return sharpe_probabilistico(ex, sr0)
 
 
 def pbo_cscv(M: pd.DataFrame, S: int = 8) -> float | None:
     """Probability of Backtest Overfitting por validación cruzada simétrica combinatoria
-    (Bailey, Borwein, López de Prado y Zhu 2017). M: retornos (meses x estrategias)."""
+    (Bailey, Borwein, López de Prado y Zhu 2017). M: EXCESOS mensuales (meses x variantes), solo del
+    período usado para elegir. Se excluyen variantes constantes y duplicadas; si quedan menos de 2, o
+    ninguna partición es evaluable, devuelve None (no calculable) en lugar de un 0 % engañoso."""
     from itertools import combinations
-    M = M.dropna()
+    M = depurar_variantes(M.dropna())
     T = len(M) // S * S
     if T < S * 6 or M.shape[1] < 2:
         return None
     bloques = np.array_split(M.tail(T).values, S)
+
+    def sharpes(X):
+        sd = X.std(0, ddof=1)
+        return np.where(sd > TOL_VAR, X.mean(0) / np.where(sd > TOL_VAR, sd, 1), np.nan)
     logits = []
     for tr in combinations(range(S), S // 2):
         te = [i for i in range(S) if i not in tr]
-        A = np.vstack([bloques[i] for i in tr])
-        B = np.vstack([bloques[i] for i in te])
-        sa = A.mean(0) / A.std(0, ddof=1)
-        sb = B.mean(0) / B.std(0, ddof=1)
+        sa = sharpes(np.vstack([bloques[i] for i in tr]))
+        sb = sharpes(np.vstack([bloques[i] for i in te]))
+        if np.all(np.isnan(sa)) or np.isnan(sb).sum() > 0:
+            continue
         mejor = int(np.nanargmax(sa))
         rango = stats.rankdata(sb)[mejor] / (len(sb) + 1)
         logits.append(math.log(rango / (1 - rango)))
+    if not logits:
+        return None
     return float(np.mean(np.array(logits) <= 0))
 
 
@@ -710,27 +1027,54 @@ def pbo_cscv(M: pd.DataFrame, S: int = 8) -> float | None:
 
 PERFILES = {
     "conservador": {"nucleo": 0.6, "nombre": "Conservador", "vol_obj": 0.08, "max_activo": 0.10, "cripto_max": 0.0,
-                    "desc": "Prioriza no perder: volatilidad objetivo 8 % anual, máximo 10 % por activo, sin cripto."},
+                    "max_indice": 0.8, "desc": "Prioriza no perder: volatilidad objetivo 8 % anual, máximo 10 % por activo (S&P 500 hasta 80 %), sin cripto."},
     "moderado": {"nucleo": 0.5, "nombre": "Moderado", "vol_obj": 0.12, "max_activo": 0.12, "cripto_max": 0.05,
-                 "desc": "Equilibrio: volatilidad objetivo 12 % anual, máximo 12 % por activo, hasta 5 % en cripto."},
+                 "max_indice": 0.7, "desc": "Equilibrio: volatilidad objetivo 12 % anual, máximo 12 % por activo (S&P 500 hasta 70 %), hasta 5 % en cripto."},
     "agresivo": {"nucleo": 0.4, "nombre": "Agresivo", "vol_obj": 0.18, "max_activo": 0.15, "cripto_max": 0.10,
-                 "desc": "Busca más retorno: volatilidad objetivo 18 % anual, máximo 15 % por activo, hasta 10 % en cripto."},
+                 "max_indice": 0.6, "desc": "Busca más retorno: volatilidad objetivo 18 % anual, máximo 15 % por activo (S&P 500 hasta 60 %), hasta 10 % en cripto."},
     "muy_agresivo": {"nucleo": 0.3, "nombre": "Muy agresivo", "vol_obj": 0.25, "max_activo": 0.20, "cripto_max": 0.20,
-                     "desc": "Acepta caídas grandes: volatilidad objetivo 25 % anual, máximo 20 % por activo, hasta 20 % en cripto."},
+                     "max_indice": 0.5, "desc": "Acepta caídas grandes: volatilidad objetivo 25 % anual, máximo 20 % por activo (S&P 500 hasta 50 %), hasta 20 % en cripto."},
 }
 
 
+ORDEN_PERFILES = ["conservador", "moderado", "agresivo", "muy_agresivo"]
+
+
+CLAVES_CUESTIONARIO = ("horizonte", "caida", "objetivo", "experiencia", "proporcion")
+
+
+def respuestas_validas(resp) -> dict:
+    """Las 5 respuestas como enteros de 1 a 4 (las que faltan valen 2). Cualquier otro valor da ValueError:
+    un valor fuera de escala cambiaría el puntaje y podría saltear el veto de capacidad. Claves extra se ignoran."""
+    if not isinstance(resp, dict):
+        raise ValueError("El cuestionario debe ser un objeto con las 5 respuestas.")
+    vals = {}
+    for k in CLAVES_CUESTIONARIO:
+        v = resp.get(k, 2)
+        if isinstance(v, bool) or not isinstance(v, (int, str)) or not str(v).strip().isdigit() or not 1 <= int(v) <= 4:
+            raise ValueError(f"Respuesta inválida en '{k}': debe ser un número del 1 al 4.")
+        vals[k] = int(v)
+    return vals
+
+
 def perfil_de_respuestas(resp: dict) -> tuple[str, int]:
-    """Cuestionario de 5 preguntas, cada una de 1 a 4 puntos."""
-    claves = ("horizonte", "caida", "objetivo", "experiencia", "proporcion")
-    p = sum(int(resp.get(k, 2)) for k in claves)
-    if p <= 8:
-        return "conservador", p
-    if p <= 12:
-        return "moderado", p
-    if p <= 16:
-        return "agresivo", p
-    return "muy_agresivo", p
+    """Cuestionario de 5 preguntas (1 a 4 puntos). El puntaje total da el perfil por TOLERANCIA, pero la
+    CAPACIDAD de asumir riesgo tiene veto (no se compensa sumando): horizonte de menos de 1 año → como
+    máximo conservador; de 1 a 3 años → como máximo moderado; si la cartera es casi todos los ahorros →
+    como máximo moderado. Así un horizonte corto no puede terminar en un perfil agresivo."""
+    claves = CLAVES_CUESTIONARIO
+    resp = respuestas_validas(resp)
+    p = sum(resp[k] for k in claves)
+    perfil = "conservador" if p <= 8 else "moderado" if p <= 12 else "agresivo" if p <= 16 else "muy_agresivo"
+    tope = "muy_agresivo"
+    hz, prop = int(resp.get("horizonte", 2)), int(resp.get("proporcion", 2))
+    if hz <= 1:
+        tope = "conservador"
+    elif hz == 2 or prop <= 1:
+        tope = "moderado"
+    if ORDEN_PERFILES.index(perfil) > ORDEN_PERFILES.index(tope):
+        perfil = tope
+    return perfil, p
 
 
 def tasa_libre(hasta: str) -> pd.Series | None:
@@ -817,6 +1161,45 @@ def nucleo(hasta: str, opcion_universo: str = "con_cripto", propios: list[str] |
         return _NUCLEO[clave]
 
 
+def benchmark_mismo_riesgo(cb, bench: pd.Series, rf: pd.Series | float | None = None, costo: float = COSTO,
+                           ventana: int = 36) -> pd.Series:
+    """S&P 500 + liquidez con el mismo riesgo que la cartera, invertible y con los mismos meses. Se
+    rebalancea desde el peso que dejó la deriva, con el mismo motor (ejecutar + paso_mes) y comisiones.
+
+    - `cb` = tabla del backtest (cartera_bt, con vol_ex_ante y vol_indice): k_t = min(1, σ_cartera / σ_índice)
+      con la volatilidad ex ante de la cartera EJECUTADA y la del índice, mismo estimador y misma fecha de
+      decisión. Sin ventana inicial: cubre los mismos meses que la cartera. (Es el que usa la página.)
+    - `cb` = serie de retornos de la cartera (forma anterior): k_t con los desvíos REALIZADOS de los
+      `ventana` meses previos (mínimo 12; antes de eso, liquidez). `rf` es la tasa mensual."""
+    if isinstance(cb, pd.DataFrame) and {"vol_ex_ante", "vol_indice"} <= set(cb.columns):
+        idx = cb.index
+        k = np.minimum(1.0, (cb["vol_ex_ante"] / cb["vol_indice"]).replace([np.inf, -np.inf], np.nan).fillna(0.0))
+        rfs = cb["rf"]
+    else:
+        cartera = pd.Series(cb)
+        idx = cartera.index
+        b0 = bench.reindex(idx).fillna(0)
+        rfs = (rf.reindex(idx).fillna(0) if isinstance(rf, pd.Series) else pd.Series(float(rf or 0.0), index=idx))
+        ks = []
+        for t in range(len(idx)):
+            if t < 12:
+                ks.append(0.0)
+                continue
+            c, m = cartera.iloc[max(0, t - ventana):t], b0.iloc[max(0, t - ventana):t]
+            ks.append(float(min(1.0, c.std() / m.std())) if m.std() > TOL_VAR else 0.0)
+        k = pd.Series(ks, index=idx)
+    b = bench.reindex(idx).fillna(0)
+    out, prev = [], 0.0
+    for t in range(len(idx)):
+        w, _, c = ejecutar(np.array([prev]), np.array([float(k.iloc[t])]), costo=costo)
+        neto, _, p = paso_mes(w, c, np.array([b.iloc[t]]), float(rfs.iloc[t]))
+        out.append(neto)
+        prev = float(p[0])
+    s = pd.Series(out, index=idx)
+    s.attrs["k"] = k
+    return s
+
+
 def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", propios: list[str] | None = None,
              banda: float = 0.03) -> dict:
     from . import investigacion
@@ -829,64 +1212,85 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
     diario, rf, fac, S, W, est = nuc
     if len(est[NUCLEO]) < 48:
         return {"error": "Hace falta más historia para un backtest confiable."}
+    fechas = S["precio"].index
+    fin_i = ultimo_mes_cerrado(S)
+    f = fechas[fin_i]                                     # señal: último mes CERRADO
     corte = est[NUCLEO].index[-PRUEBA_FINAL_MESES]
+    ent = lambda x: x[x.index < corte]                    # noqa: E731  período de entrenamiento
+    prueba = lambda x: x[x.index >= corte]                # noqa: E731
 
     def sh_train(c):
-        x = (c["r"] - c["rf"])[c.index < corte]
-        return float(x.mean() / x.std()) if x.std() > 0 else -9.0
-    # 1) método de combinación de estrategias: se elige SOLO con el período de entrenamiento
-    variantes, combos = {}, {}
-    for met in METODOS_COMBO:
-        c = cartera_bt(diario, S, W, est, perfil, banda, desde_i, met, 1.0)
-        combos[(met, 1.0)] = c
-    met_sel = max(METODOS_COMBO, key=lambda m: sh_train(combos[(m, 1.0)]))
-    # 2) operar todo o la mitad del camino hacia el objetivo (Gârleanu y Pedersen), también solo con entrenamiento
+        v = sharpe_anual(ent(c["r"] - c["rf"]))
+        return -9.0 if v is None else v
+    # 1) Método de combinación de los satélites: FIJO de antemano en 1/N (METODOLOGIA.md, versión
+    #    2026-12-19-1N-v1). Ya no se elige por desempeño. Los demás métodos se calculan solo como alternativas de
+    #    investigación y se comparan contra 1/N en el entrenamiento (asignacion.comparar_contra_1n).
+    # 2) Fracción de operación: misma regla de la versión auditada (1 o 0,5, la de mejor Sharpe de entrenamiento).
+    combos = {(met, 1.0): cartera_bt(diario, S, W, est, perfil, banda, desde_i, met, 1.0) for met in METODOS_COMBO}
+    met_sel = METODO_PRINCIPAL
+    comp_1n = asignacion.comparar_contra_1n({m: ent(combos[(m, 1.0)]["r"] - combos[(m, 1.0)]["rf"]).values
+                                             for m in METODOS_COMBO}, base=METODO_PRINCIPAL)
     combos[(met_sel, 0.5)] = cartera_bt(diario, S, W, est, perfil, banda, desde_i, met_sel, 0.5)
     tasa_sel = max((1.0, 0.5), key=lambda t: sh_train(combos[(met_sel, t)]))
+    combos[(met_sel, tasa_sel)] = cartera_bt(diario, S, W, est, perfil, banda, desde_i, met_sel, tasa_sel,
+                                             guardar_pesos=True)
+    variantes = {}
     for (met, t), c in combos.items():
         x = c["r"] - c["rf"]
         variantes[f"{met}|{t}"] = {"metodo": met, "nombre": METODOS_COMBO[met], "tasa": t,
-                                   "sharpe_entrenamiento": float(x[x.index < corte].mean() / x[x.index < corte].std() * math.sqrt(12)) if x[x.index < corte].std() > 0 else None,
-                                   "sharpe_prueba_final": float(x[x.index >= corte].mean() / x[x.index >= corte].std() * math.sqrt(12)) if x[x.index >= corte].std() > 0 else None,
+                                   "sharpe_entrenamiento": sharpe_anual(ent(x)), "sharpe_prueba_final": sharpe_anual(prueba(x)),
                                    "rotacion": float(c["turn"].mean() * 12 * 100), "elegida": met == met_sel and t == tasa_sel}
-    bt = _armar_bt(S, est, combos[(met_sel, tasa_sel)])
+    elegida = combos[(met_sel, tasa_sel)]
+    pes_hist = elegida.attrs.pop("pesos", {})
+    elegida.attrs.clear()                     # que pandas no arrastre (ni compare) el historial en cada operación
+    bt = _armar_bt(S, est, elegida)
     sr = bt["series"]
-    M = pd.DataFrame({n: sr[n] for n in nombres})
-    # todo lo que se probó cuenta para el DSR y el PBO (estrategias + todas las variantes de cartera)
-    Mtodo = pd.concat([M] + [c["r"].rename(f"cartera|{k[0]}|{k[1]}") for k, c in combos.items()], axis=1)
-    srs_mens = [float(Mtodo[c].mean() / Mtodo[c].std()) for c in Mtodo if Mtodo[c].std() > 0]
+    rf_bt = bt["rf"]
+    # Pruebas múltiples: TODO lo probado (estrategias + variantes de cartera), en EXCESO y solo en el
+    # ENTRENAMIENTO (lo que se usó para elegir). Sin constantes ni duplicadas.
+    Mex = pd.concat([ent(est[n]["r"] - est[n]["rf"]).rename(n) for n in nombres] +
+                    [ent(c["r"] - c["rf"]).rename(f"cartera|{k[0]}|{k[1]}") for k, c in combos.items()], axis=1)
+    Mdep = depurar_variantes(Mex)
+    srs_mens = [float(Mdep[c].mean() / Mdep[c].std(ddof=1)) for c in Mdep]
+    n_ef, rho_medio = pruebas_efectivas(Mex)
+    pbo = pbo_cscv(Mex)
     filas = []
     for n in nombres + ["cartera"]:
-        r = sr[n]
-        ins, oos = r[r.index < corte], r[r.index >= corte]
-        lo, hi = sharpe_bootstrap(r)
+        det = bt["detalle"][n]
+        r, ex = det["r"], det["r"] - det["rf"]
+        lo, hi = sharpe_bootstrap(ex)
+        activa = bool(det["turn"].sum() > 0 and r.std() > TOL_VAR)
         filas.append({
-            "id": n, "nombre": ESTRATEGIAS[n]["nombre"] if n in ESTRATEGIAS else f"Tu cartera ({perfil['nombre']})",
+            "id": n, "nombre": ESTRATEGIAS[n]["nombre"] if n in ESTRATEGIAS else f"Cartera del analista ({perfil['nombre']})",
             "paper": ESTRATEGIAS.get(n, {}).get("paper", f"Núcleo {perfil['nucleo'] * 100:.0f} % en S&P 500 con tendencia + satélites ({METODOS_COMBO[met_sel]}) + control de volatilidad (Moreira y Muir 2017)" + (" + operación parcial (Gârleanu y Pedersen 2013)" if tasa_sel < 1 else "")),
-            "todo": metricas(r, bt["bench"], bt["turnover"][n]), "dentro": metricas(ins, bt["bench"]),
-            "prueba_final": metricas(oos, bt["bench"]),
-            "sharpe_ic90": [lo, hi], "psr": sharpe_probabilistico(r), "dsr": sharpe_deflactado(r, srs_mens),
-            "curva": [round(float(x), 4) for x in (1 + r).cumprod().values]})
-    k_eq = min(1.0, float(sr["cartera"].std() / bt["bench"].std())) if bt["bench"] is not None and bt["bench"].std() > 0 else 1.0
-    bench_eq = k_eq * bt["bench"] + (1 - k_eq) * bt["rf"] if bt["bench"] is not None else None
-    bench_m = metricas(bt["bench"], None) if bt["bench"] is not None else {}
-    bench_oos = metricas(bt["bench"][bt["bench"].index >= corte]) if bt["bench"] is not None else {}
-    ew_m, ew_oos = metricas(bt["iguales"]), metricas(bt["iguales"][bt["iguales"].index >= corte])
-    pbo = pbo_cscv(Mtodo)
-    # ---------- cartera de hoy
-    f = S["precio"].index[-1]
+            "todo": metricas(r, bt["bench"], bt["turnover"][n], rf=det["rf"]),
+            "dentro": metricas(ent(r), bt["bench"], rf=ent(det["rf"])),
+            "prueba_final": metricas(prueba(r), bt["bench"], rf=prueba(det["rf"])),
+            "sharpe_ic90": [lo, hi], "psr": sharpe_probabilistico(ex),
+            "dsr": sharpe_deflactado(ent(ex), srs_mens, n_ef) if activa else np.nan,
+            "activa": activa, "curva": [round(float(x), 4) for x in (1 + r).cumprod().values]})
+    bench_ex = bench_eq = None
+    if bt["bench"] is not None:
+        bench_eq = benchmark_mismo_riesgo(elegida, bt["bench"])
+        bench_eq.attrs.clear()
+    bench_m = metricas(bt["bench"], None, rf=rf_bt) if bt["bench"] is not None else {}
+    bench_oos = metricas(prueba(bt["bench"]), rf=prueba(rf_bt)) if bt["bench"] is not None else {}
+    ew_m, ew_oos = metricas(bt["iguales"], rf=rf_bt), metricas(prueba(bt["iguales"]), rf=prueba(rf_bt))
+    # ---------- cartera de hoy: MISMA función que el backtest, con la señal del último mes cerrado
     sats = [n for n in SATELITES if n in nombres]
-    a = asignar(M[sats], sats, met_sel, float(S["rf_m"].iloc[-1]))
-    pes = {n: pesos_estrategia(n, S, f).reindex(diario.columns).fillna(0) for n in nombres}
-    w = combinar(pes, a, perfil["nucleo"])
-    w = _limitar(w, perfil["max_activo"], perfil["cripto_max"])
-    ventana = _habiles(diario).tail(126).pct_change(fill_method=None)
-    cols = w[w > 0].index
-    v = float(np.sqrt(max(w[cols] @ (ventana[cols].cov().fillna(0) * 252).values @ w[cols], 1e-12))) if len(cols) else 0
-    exp = min(1.0, perfil["vol_obj"] / v) if v > 0 else 1.0
-    w = (w * exp)
+    cols = list(diario.columns)
+    hist = pd.DataFrame({n: est[n]["r"] for n in sats})
+    a_np = asignar_np(hist.values[:hist.index.searchsorted(f, side="right")], met_sel, float(S["rf_m"].loc[f]))
+    a = pd.Series(a_np, index=sats)
+    Wk = {n: W[n][f].values for n in nombres}
+    es_cripto = np.array([c in CRIPTO for c in cols])
+    i_b = cols.index(BENCH) if BENCH in cols else None
+    dh_ret = _habiles(diario).pct_change(fill_method=None)
+    w_np, exp, v_fin = objetivo_cartera(combinar_np(Wk, a_np, sats, perfil["nucleo"]), perfil, dh_ret, f, i_b, es_cripto, tickers=cols)
+    w = pd.Series(w_np, index=cols)
+    pes = {n: pd.Series(Wk[n], index=cols) for n in nombres}
     activos, votos = [], {}
-    for t in diario.columns:
+    for t in cols:
         vt = [n for n in nombres if pes[n].get(t, 0) > 0]
         votos[t] = vt
         r12, mom, val = S["r12"].loc[f].get(t), S["mom"].loc[f].get(t), S["value"].loc[f].get(t)
@@ -898,41 +1302,62 @@ def analizar(hasta: str, perfil_id: str, opcion_universo: str = "con_cripto", pr
                         "beta": None if pd.isna(S["beta"].loc[f].get(t, np.nan)) else round(float(S["beta"].loc[f][t]), 2),
                         "vol": _pct(vol_t), "cripto": t in CRIPTO})
     activos.sort(key=lambda x: (-x["peso"], -x["n_estrategias"]))
-    lab = investigacion.investigar(S, bt, corte, perfil, COSTO, srs_mens, variantes, desde_i, votos, f)
-    return {"fecha_señal": diario.index[-1].strftime("%Y-%m-%d"), "perfil": {**perfil, "id": perfil_id},
+    lab = investigacion.investigar(S, bt, corte, perfil, COSTO, srs_mens, variantes, desde_i, votos, f,
+                                   n_efectivo=n_ef)
+    return {"fecha_señal": f.strftime("%Y-%m-%d"), "ultimo_dato": pd.Timestamp(S["ultimo_dato"]).strftime("%Y-%m-%d"),
+            "perfil": {**perfil, "id": perfil_id},
             "corte_prueba_final": corte.strftime("%Y-%m-%d"), "desde": sr["cartera"].index[0].strftime("%Y-%m-%d"),
             "hasta": sr["cartera"].index[-1].strftime("%Y-%m-%d"),
             "fechas": [d.strftime("%Y-%m") for d in sr["cartera"].index],
-            "estrategias": filas, "pbo": pbo, "n_variantes": Mtodo.shape[1],
-            "metodo_combo": {"id": met_sel, "nombre": METODOS_COMBO[met_sel], "tasa": tasa_sel},
+            "estrategias": filas, "pbo": pbo, "n_variantes": int(Mex.shape[1]), "n_variantes_distintas": int(Mdep.shape[1]),
+            "n_pruebas_efectivas": n_ef, "correlacion_media_variantes": None if not np.isfinite(rho_medio) else rho_medio,
+            "metodo_combo": {"id": met_sel, "nombre": METODOS_COMBO[met_sel], "tasa": tasa_sel,
+                             "seleccion": "fijado de antemano (no por desempeño)", "version_metodologia": VERSION_MODELO},
+            "comparacion_1n": comp_1n,
             "bench": {"nombre": "S&P 500 (SPY)", "todo": bench_m, "prueba_final": bench_oos,
                       "curva": [round(float(x), 4) for x in (1 + bt["bench"]).cumprod().values] if bt["bench"] is not None else []},
             "iguales": {"todo": ew_m, "prueba_final": ew_oos},
-            "bench_mismo_riesgo": {"nombre": f"S&P 500 al mismo riesgo ({k_eq * 100:.0f} % índice + {100 - k_eq * 100:.0f} % letras)",
-                                   "todo": metricas(bench_eq) if bench_eq is not None else {},
-                                   "prueba_final": metricas(bench_eq[bench_eq.index >= corte]) if bench_eq is not None else {},
+            "bench_mismo_riesgo": {"nombre": "S&P 500 al mismo riesgo ex ante (índice + letras, mismos meses, con comisiones)",
+                                   "todo": metricas(bench_eq, rf=rf_bt) if bench_eq is not None else {},
+                                   "prueba_final": metricas(prueba(bench_eq), rf=prueba(rf_bt)) if bench_eq is not None else {},
                                    "curva": [round(float(x), 4) for x in (1 + bench_eq).cumprod().values] if bench_eq is not None else []},
-            "tasa_libre_hoy": round(float(rf.iloc[-1]) * 100, 2) if rf is not None and len(rf) else None,
+            "tasa_libre_hoy": round(float(S["rf_anual"].loc[f]) * 100, 2),
             "asignacion_estrategias": {**{n: round(float(a.get(n, 0)) * (1 - perfil["nucleo"]) * 100, 1) for n in sats},
                                        NUCLEO: round(perfil["nucleo"] * 100, 1)},
             "retornos": {n: [round(float(x), 5) for x in sr[n].values] for n in nombres + ["cartera"]},
             "retornos_bench": [round(float(x), 5) for x in bt["bench"].values] if bt["bench"] is not None else [],
+            "rf_mensual": [round(float(x), 7) for x in rf_bt.values],
+            "datos_faltantes": {"meses_con_posicion_sin_dato": int((elegida["peso_sin_dato"] > 0).sum()),
+                                "peso_maximo_sin_dato": round(float(elegida["peso_sin_dato"].max()) * 100, 2),
+                                "tratamiento": "posición sin precio al cierre: se valúa al último precio (retorno 0) y se informa"},
             "exposicion": round(float(w.sum()) * 100, 1), "liquidez": round((1 - float(w.sum())) * 100, 1),
-            "vol_estimada": round(v * exp * 100, 1),
+            "vol_estimada": round(v_fin * 100, 1),
             "pesos": {t: round(float(x), 4) for t, x in w.items() if x > 0.0005},
-            "activos": activos, "universo": len(diario.columns),
+            "pesos_ejecucion": {t: float(x) for t, x in w.items() if x > 0.0},
+            "historial_pesos": {d.strftime("%Y-%m-%d"): {k: {cols[j]: round(float(v[j]), 5) for j in np.nonzero(v > 1e-6)[0]}
+                                                         for k, v in x.items()} for d, x in pes_hist.items()},
+            "activos": activos, "universo": len(cols),
             "info_estrategias": ESTRATEGIAS, "costo_lado": round(COSTO * 100, 3),
             "factores_fuente": "ETFs (SPY, IWM, IWD, IWF)" if fac is not None else "solo el mercado (SPY): no se pudieron bajar los ETFs de factores",
             "investigacion": lab,
             "parametros": {"hasta": hasta, "perfil": perfil_id, "universo": opcion_universo, "banda": banda,
                            "costo_lado": COSTO, "prueba_final_meses": PRUEBA_FINAL_MESES, "desde_meses": DESDE_MESES,
                            "metodo_combo": met_sel, "tasa_operacion": tasa_sel, "vol_ewma_com": 60,
-                           "peso_minimo": PESO_MINIMO, "perfil_detalle": perfil, "activos": list(diario.columns)},
-            "sesgos": ["Supervivencia: el universo son los CEDEARs que existen HOY; empresas que quebraron o se dejaron de cotizar no están, y eso infla los resultados del pasado.",
-                       "Las señales se calculan con el precio del subyacente en dólares; el CEDEAR puede desviarse por el CCL y por el spread.",
-                       "La liquidez rinde en el backtest la tasa de las letras del Tesoro de EE.UU. a 3 meses; en la práctica, un fondo de liquidez en dólares o una caución en dólares rinde algo parecido o menos.",
-                       "Antes de 2024 los ETF de bitcoin y ether no existían: se usa el precio de la cripto.",
-                       "Casi toda la historia del backtest es posterior a la publicación de los papers: según McLean y Pontiff (2016), las anomalías rinden en promedio 58 % menos después de publicadas."]}
+                           "peso_minimo": PESO_MINIMO, "perfil_detalle": perfil, "activos": cols,
+                           "version_modelo": VERSION_MODELO},
+            "sesgos": SESGOS}
+
+
+SESGOS = [
+    "Supervivencia: el universo son los CEDEARs que existen HOY; empresas que quebraron o se dejaron de cotizar no están, y eso infla los resultados del pasado.",
+    "Las señales y los retornos usan el precio del subyacente en dólares; el CEDEAR puede desviarse por el CCL, el ratio y el spread. El backtest no reemplaza una serie local del CEDEAR.",
+    "La liquidez rinde en el backtest la tasa de las letras del Tesoro de EE.UU. a 3 meses; en la práctica, un fondo de liquidez o una caución en dólares rinde algo parecido o menos.",
+    "Antes de 2024 los ETF de bitcoin y ether no existían: se usa el precio de la cripto (serie sintética).",
+    "La prueba final (últimos 36 meses) ya fue vista al corregir el sistema: no es una muestra intacta. La validación pendiente es el seguimiento en papel hacia adelante.",
+    "Casi toda la historia es posterior a la publicación de los papers: McLean y Pontiff (2016) miden caídas promedio de 58 % del retorno después de publicadas (es un escenario, no una corrección del Sharpe).",
+    "El mes en curso no se usa: la señal es la del último mes cerrado y las estadísticas son solo de meses completos.",
+]
+VERSION_MODELO = "2026-12-19-1N-v1"
 
 
 def _pct(x):
