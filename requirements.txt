@@ -1,16 +1,19 @@
-fastapi>=0.110
-uvicorn[standard]>=0.29
-pandas>=2.0
-numpy>=1.24
-yfinance>=0.2.50
-requests>=2.31
-feedparser>=6.0
-openai>=1.40
-anthropic>=0.40
-markdown>=3.5
-pyRofex>=0.5.0
-scipy>=1.10
-openpyxl>=3.1
-python-multipart>=0.0.9
-psycopg[binary]>=3.1
-pyportfolioopt>=1.5
+# Versiones fijadas (resueltas con Python 3.11, el de producción en Render) para que los backtests sean
+# reproducibles. Para actualizar: cambiar acá, correr pruebas/ y validar_tradingagents.py, y reemitir los backtests.
+# Requiere pandas >= 2.2 (alias de frecuencia 'ME').
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pandas==3.1.2
+numpy==2.4.6
+yfinance==1.9.0
+requests==2.34.2
+feedparser==6.0.14
+openai==3.74.1
+anthropic==2.23.0
+markdown==3.11.4
+pyRofex==0.5.0
+scipy==1.17.1
+openpyxl==3.1.5
+python-multipart==0.0.37
+psycopg[binary]==3.3.10
+pyportfolioopt==1.6.0
