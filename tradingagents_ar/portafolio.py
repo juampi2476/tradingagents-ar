@@ -1,12 +1,12 @@
-"""Portafolio: carga (archivo del broker, texto, IOL), valuación y optimización de Markowitz.
-
-Todo se mide en DÓLARES CCL (precio en pesos / CCL), que es lo que importa en Argentina:
-en pesos casi todo "gana" por inflación.
+"""Carga de tenencias BYMA, valuación actual en ARS y conversión a USD CCL.
+Los importes del broker son sólo referencias históricas: nunca son cotizaciones actuales.
 """
 from __future__ import annotations
 
 import io
+import math
 import re
+import unicodedata
 
 import numpy as np
 import pandas as pd
@@ -15,220 +15,346 @@ import requests
 from .datos import mercado
 from .instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, resolver
 
-# ------------------------------------------------------------------ lectura
-
 COL_TICKER = ["ticker", "símbolo", "simbolo", "especie", "instrumento", "activo", "código", "codigo", "symbol", "titulo", "título"]
 COL_CANT = ["cantidad", "nominales", "tenencia", "cant", "qty", "cantidad disponible", "valor nominal", "vn", "unidades"]
 COL_VALOR = ["valorizado", "valuación", "valuacion", "monto", "total", "valor actual", "importe", "valor"]
 COL_COSTO = ["precio promedio", "ppc", "costo promedio", "precio promedio de compra", "precio de compra", "p. promedio",
              "precio compra", "costo unitario", "pcio. promedio", "promedio", "costo"]
-COL_PRECIO = ["último precio", "ultimo precio", "precio", "cotización", "cotizacion", "último", "ultimo"]
+COL_PRECIO = ["último precio", "ultimo precio", "precio", "cotización", "cotizacion", "último", "ultimo", "precio actual"]
+COL_MONEDA = ["moneda", "currency", "moneda de cotizacion", "moneda del instrumento"]
+COL_TIPO = ["tipo de instrumento", "tipo", "clase de activo"]
+COL_MERCADO = ["mercado", "bolsa", "exchange"]
 EFECTIVO = {"$": "ARS", "PESOS": "ARS", "ARS": "ARS", "CAUCION": "ARS", "US$": "USD", "USD": "USD",
             "DOLARES": "USD", "DÓLARES": "USD", "MEP": "USD", "DOLAR MEP": "USD", "USD MEP": "USD"}
 RE_TICKER = re.compile(r"^[A-Z][A-Z0-9.]{0,9}$")
+_MAX_NUMERO = 1e15
+_MAX_POSICIONES = 200
+_MAX_ANTIGUEDAD_DIAS = 10
 
 
 def _norm(s) -> str:
-    return re.sub(r"\s+", " ", str(s).strip().lower())
+    s = unicodedata.normalize("NFKD", str(s).strip().lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", s)
+
+
+def _vacio(v) -> bool:
+    return v is None or (isinstance(v, (float, np.floating)) and not math.isfinite(float(v))) or str(v).strip() in ("", "-")
 
 
 def _ticker(valor) -> str | None:
-    t = str(valor).strip().upper().replace(".BA", "")
+    if _vacio(valor):
+        return None
+    t = str(valor).strip().upper().removesuffix(".BA")
     t = re.split(r"[\s\-–(/|]+", t)[0] if t else ""
-    return t if RE_TICKER.match(t) else None
+    return t if RE_TICKER.fullmatch(t) else None
 
 
 def _numero(v) -> float | None:
-    if v is None or (isinstance(v, float) and np.isnan(v)):
+    """Formato argentino por defecto; también números nativos de Excel y formato 1,234.56."""
+    if _vacio(v) or isinstance(v, (bool, np.bool_)):
         return None
     if isinstance(v, (int, float, np.number)):
-        return float(v)
-    s = str(v).strip().replace("$", "").replace("US", "").replace(" ", "")
-    if not s:
-        return None
-    # formato argentino 1.234,56 -> 1234.56
-    if "," in s and s.rfind(",") > s.rfind("."):
-        s = s.replace(".", "").replace(",", ".")
-    elif re.fullmatch(r"-?\d{1,3}(\.\d{3})+", s):  # 28.000 o 1.234.567: punto de miles argentino
-        s = s.replace(".", "")
+        n = float(v)
     else:
-        s = s.replace(",", "")
-    try:
-        return float(s)
-    except ValueError:
-        return None
+        s = re.sub(r"(?i)(?:ARS|USD|U\$S|US\$|\$)", "", str(v).strip())
+        s = re.sub(r"\s+", "", s).replace("−", "-")
+        if s.startswith("(") and s.endswith(")"):
+            s = "-" + s[1:-1]
+        if "," in s and "." in s:
+            if s.rfind(",") > s.rfind("."):
+                if not re.fullmatch(r"[+-]?\d{1,3}(\.\d{3})+,\d+", s): return None
+                s = s.replace(".", "").replace(",", ".")
+            else:
+                if not re.fullmatch(r"[+-]?\d{1,3}(,\d{3})+\.\d+", s): return None
+                s = s.replace(",", "")
+        elif "," in s:
+            if re.fullmatch(r"[+-]?\d{1,3}(,\d{3}){2,}", s): s = s.replace(",", "")
+            elif re.fullmatch(r"[+-]?\d+,\d+", s): s = s.replace(",", ".")
+            else: return None
+        elif re.fullmatch(r"[+-]?\d{1,3}(\.\d{3})+", s):
+            s = s.replace(".", "")
+        if not re.fullmatch(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)", s):
+            return None
+        try: n = float(s)
+        except (TypeError, ValueError, OverflowError): return None
+    return n if math.isfinite(n) and abs(n) <= _MAX_NUMERO else None
 
 
-def _buscar_col(columnas, opciones):
-    nc = [_norm(c) for c in columnas]
-    for op in opciones:
-        for i, c in enumerate(nc):
-            if c == op:
-                return columnas[i]
-    for op in opciones:
-        for i, c in enumerate(nc):
-            if op in c:
-                return columnas[i]
+def _moneda(v) -> str | None:
+    s = _norm(v).upper()
+    if s in ("ARS", "$", "PESO", "PESOS", "PESOS ARGENTINOS", "PESO_ARGENTINA", "MONEDA LOCAL"): return "ARS"
+    if s in ("USD", "DOLAR", "DOLARES", "DOLARES ESTADOUNIDENSES", "DOLAR_ESTADOUNIDENSE", "US$", "U$S", "USD MEP", "DOLAR MEP", "MEP"): return "USD"
     return None
 
 
-def leer_texto(texto: str) -> tuple[list, dict]:
-    """'AAPL 10', 'GGAL, 200', '10 MELI', 'pesos 150000' (una por línea)."""
-    pos, ef = {}, {}
-    for linea in texto.splitlines():
-        partes = [p for p in re.split(r"[\s,;:\t=]+", linea.strip()) if p]
-        if len(partes) < 2:
-            continue
-        nums = [p for p in partes if _numero(p) is not None and not RE_TICKER.match(p.upper())]
-        txts = [p for p in partes if p not in nums]
-        if not nums or not txts:
-            continue
-        nombre, cant = " ".join(t for t in txts if t != "@").upper(), _numero(nums[0])
-        if nombre in EFECTIVO:
-            ef[EFECTIVO[nombre]] = ef.get(EFECTIVO[nombre], 0) + cant
-            continue
-        t = _ticker(txts[0])
-        if t and cant:
-            p = pos.setdefault(t, {"ticker": t, "cantidad": 0.0})
-            costo = _numero(nums[1]) if len(nums) > 1 else None
-            if costo:  # precio promedio ponderado si el activo aparece dos veces
-                previo = p.get("costo")
-                p["costo"] = costo if not previo else (previo * p["cantidad"] + costo * cant) / (p["cantidad"] + cant)
-            p["cantidad"] += cant
+def _moneda_col(c) -> str | None:
+    s = _norm(c)
+    if re.search(r"(?:\busd\b|\bdolares?\b|us\$|u\$s)", s): return "USD"
+    if re.search(r"(?:\bars\b|\bpesos?\b)", s) or s.endswith("($)"): return "ARS"
+    return None
+
+
+def _buscar_col(columnas, opciones):
+    """Nunca busca subcadenas: 'valor nominal' no puede ser 'valor actual'."""
+    candidatos = list(columnas)
+    for op in opciones:
+        v = _norm(op)
+        for c in candidatos:
+            if _norm(c) == v:
+                return c
+    for op in opciones:
+        v = _norm(op)
+        for c in candidatos:
+            n = _norm(c)
+            if n.startswith(v + " ") and _moneda_col(n[len(v):]):
+                return c
+    return None
+
+
+def _tipo_importado(v):
+    s = _norm(v)
+    if "cedear" in s: return "cedear"
+    if "accion" in s: return "local"
+    if any(x in s for x in ("bono", "obligacion negociable", "letra", "titulo publico")): return "bono"
+    return None
+
+
+def _agregar(pos, p):
+    t = p["ticker"]
+    if t not in pos:
+        pos[t] = p
+        return
+    prev = pos[t]
+    if prev.get("tipo_importado") and p.get("tipo_importado") and prev["tipo_importado"] != p["tipo_importado"]:
+        raise ValueError(f"Hay dos tipos de instrumento para {t}. Revisá el archivo.")
+    a, b = prev["cantidad"], p["cantidad"]
+    if prev.get("costo") and p.get("costo") and prev.get("moneda_costo") == p.get("moneda_costo"):
+        prev["costo"] = (prev["costo"] * a + p["costo"] * b) / (a + b)
+    else:
+        prev.pop("costo", None)
+    # No sumar importes en monedas distintas ni mostrar referencias parciales.
+    if prev.get("valor_informado") is not None and p.get("valor_informado") is not None and prev.get("moneda_informada") == p.get("moneda_informada"):
+        prev["valor_informado"] += p["valor_informado"]
+    else:
+        prev.pop("valor_informado", None)
+    prev.pop("precio_informado", None)
+    prev["cantidad"] = a + b
+    if prev["cantidad"] > _MAX_NUMERO: raise ValueError(f"Cantidad inválida para {t}.")
+    if not prev.get("tipo_importado") and p.get("tipo_importado"): prev["tipo_importado"] = p["tipo_importado"]
+
+
+def _limites(pos, ef):
+    if len(pos) > _MAX_POSICIONES: raise ValueError(f"Máximo {_MAX_POSICIONES} instrumentos por cartera.")
+    if not pos and not ef: raise ValueError("No encontré activos ni efectivo válidos.")
+    if any(_numero(v) is None for v in ef.values()): raise ValueError("Saldo de efectivo inválido.")
     return list(pos.values()), ef
+
+
+def leer_texto(texto: str) -> tuple[list, dict]:
+    """Un activo por línea: AAPL 10, GGAL 200, NVDA 25 5000, pesos 150000, US$ 500."""
+    pos, ef = {}, {}
+    for i, linea in enumerate(texto.splitlines(), 1):
+        linea = linea.strip()
+        if not linea: continue
+        # Coma como separador sólo entre ticker y número, no dentro del decimal.
+        linea = re.sub(r"^([A-Za-z][A-Za-z0-9.]*),\s*(?=\d)", r"\1 ", linea)
+        partes = [p for p in re.split(r"[\s;:\t=]+", linea) if p and p != "@"]
+        if len(partes) < 2: raise ValueError(f"Línea {i}: escribí ticker y cantidad.")
+        if _numero(partes[0]) is not None and len(partes) == 2:
+            partes = [partes[1], partes[0]]
+        mon = _moneda(" ".join(partes[:-1])) or EFECTIVO.get(" ".join(partes[:-1]).upper())
+        if mon:
+            cant = _numero(partes[-1])
+            if cant is None: raise ValueError(f"Línea {i}: saldo inválido.")
+            ef[mon] = ef.get(mon, 0) + cant
+            continue
+        t, cant = _ticker(partes[0]), _numero(partes[1])
+        if not t or cant is None or cant <= 0 or len(partes) > 3:
+            raise ValueError(f"Línea {i}: ticker o cantidad inválidos.")
+        p = {"ticker": t, "cantidad": cant}
+        if len(partes) == 3:
+            costo = _numero(partes[2])
+            if costo is None or costo <= 0: raise ValueError(f"Línea {i}: costo inválido.")
+            p.update(costo=costo, moneda_costo="ARS")
+        _agregar(pos,p)
+    return _limites(pos, ef)
 
 
 def leer_archivo(contenido: bytes, nombre: str) -> tuple[list, dict]:
-    """Excel o CSV exportado por el broker (Cocos, Balanz, IOL, etc.). Detecta las columnas solo."""
+    """Excel/CSV de tenencia BYMA. Conserva importes originales separados por moneda."""
     nombre = nombre.lower()
-    hojas = []
     if nombre.endswith((".xlsx", ".xls")):
-        hojas = list(pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None).values())
+        hojas = list(pd.read_excel(io.BytesIO(contenido), sheet_name=None, header=None, dtype=object).values())
     else:
-        txt = contenido.decode("utf-8-sig", errors="ignore")
-        if "\n" in txt and not any(s in txt.splitlines()[0] for s in (",", ";", "\t")):
+        try: txt = contenido.decode("utf-8-sig")
+        except UnicodeDecodeError: txt = contenido.decode("cp1252")
+        primeras = [s for s in txt.splitlines() if s.strip()]
+        if not primeras: raise ValueError("El archivo está vacío.")
+        if not any(s in primeras[0] for s in (",", ";", "\t")):
             return leer_texto(txt)
-        hojas = [pd.read_csv(io.StringIO(txt), sep=None, engine="python", header=None)]
-    pos, ef = {}, {}
+        hojas = [pd.read_csv(io.StringIO(txt), sep=None, engine="python", header=None, dtype=str)]
+    encontradas = []
     for crudo in hojas:
         crudo = crudo.dropna(how="all")
-        # la fila de encabezado es la primera que tiene una columna de ticker y una de cantidad
-        enc = None
         for i in range(min(25, len(crudo))):
             fila = [str(x) for x in crudo.iloc[i].tolist()]
-            if _buscar_col(fila, COL_TICKER) and (_buscar_col(fila, COL_CANT) or _buscar_col(fila, COL_VALOR)):
-                enc = i
-                break
-        if enc is None:
+            if _buscar_col(fila, COL_TICKER) and _buscar_col(fila, COL_CANT):
+                encontradas.append((crudo, i)); break
+    if not encontradas: raise ValueError("No encontré columnas de ticker y cantidad. El valor monetario no reemplaza la cantidad.")
+    if len(encontradas) != 1: raise ValueError("Hay varias hojas con tenencias. Exportá una sola para evitar duplicar activos.")
+    crudo, enc = encontradas[0]
+    df = crudo.iloc[enc + 1:].copy()
+    df.columns = [str(x) for x in crudo.iloc[enc].tolist()]
+    ct, cc = _buscar_col(df.columns, COL_TICKER), _buscar_col(df.columns, COL_CANT)
+    if list(df.columns).count(ct)!=1 or list(df.columns).count(cc)!=1: raise ValueError("Hay columnas de ticker o cantidad repetidas.")
+    ck = _buscar_col([c for c in df.columns if c not in (ct,cc)], COL_COSTO)
+    cv = _buscar_col([c for c in df.columns if c not in (ct,cc,ck)], COL_VALOR)
+    cp = _buscar_col([c for c in df.columns if c not in (ct,cc,ck,cv)], COL_PRECIO)
+    cm, ci, cmdo = (_buscar_col(df.columns, x) for x in (COL_MONEDA,COL_TIPO,COL_MERCADO))
+    for c in (ck,cv,cp,cm,ci,cmdo):
+        if c and list(df.columns).count(c)!=1: raise ValueError("Hay columnas repetidas. Revisá la exportación.")
+    pos, ef = {}, {}
+    for k, (_, f) in enumerate(df.iterrows(), enc+2):
+        raw = f.get(ct)
+        if _vacio(raw): continue
+        crudo_t = str(raw).strip().upper()
+        if _norm(crudo_t) in ("total","totales","subtotal","total general","total cartera"): continue
+        cant, valor = _numero(f.get(cc)), _numero(f.get(cv))
+        mon = _moneda(f.get(cm)) if cm else None
+        cash = EFECTIVO.get(crudo_t) or _moneda(crudo_t)
+        if cash:
+            saldo = valor if valor is not None else cant
+            if saldo is None: raise ValueError(f"Fila {k}: saldo inválido.")
+            if mon and mon != cash: raise ValueError(f"Fila {k}: moneda de efectivo inconsistente.")
+            ef[cash] = ef.get(cash,0) + saldo
             continue
-        df = crudo.iloc[enc + 1:].copy()
-        df.columns = [str(x) for x in crudo.iloc[enc].tolist()]
-        ct, cc = _buscar_col(df.columns, COL_TICKER), _buscar_col(df.columns, COL_CANT)
-        ck = _buscar_col(df.columns, COL_COSTO)
-        cv = _buscar_col(df.columns, COL_VALOR)
-        cp = _buscar_col([c for c in df.columns if c != ck], COL_PRECIO)
-        if cv == ck:
-            cv = _buscar_col([c for c in df.columns if c != ck], COL_VALOR)
-        for _, f in df.iterrows():
-            crudo_t = str(f.get(ct, "")).strip().upper()
-            cant = _numero(f.get(cc)) if cc else None
-            valor = _numero(f.get(cv)) if cv else None
-            if crudo_t in EFECTIVO or crudo_t.startswith(("PESOS", "DOLAR", "DÓLAR")):
-                mon = EFECTIVO.get(crudo_t, "USD" if "DOL" in crudo_t or "DÓL" in crudo_t else "ARS")
-                ef[mon] = ef.get(mon, 0) + (valor or cant or 0)
-                continue
-            t = _ticker(crudo_t)
-            if not t or not (cant or valor):
-                continue
-            p = pos.setdefault(t, {"ticker": t, "cantidad": 0.0})
-            p["cantidad"] += cant or 0
-            if valor:
-                p["valor_informado"] = p.get("valor_informado", 0) + valor
-            if cp and _numero(f.get(cp)):
-                p["precio_informado"] = _numero(f.get(cp))
-            if ck and _numero(f.get(ck)):
-                p["costo"] = _numero(f.get(ck))
-    return list(pos.values()), ef
+        t = _ticker(raw)
+        if not t or cant is None or cant < 0: raise ValueError(f"Fila {k}: ticker o cantidad inválidos.")
+        if cant == 0:
+            if valor: raise ValueError(f"Fila {k}: valor sin cantidad positiva.")
+            continue
+        if cmdo and any(x in _norm(f.get(cmdo)) for x in ("nasdaq", "nyse", "usa", "estados unidos")):
+            raise ValueError(f"Fila {k}: mercado extranjero no compatible con la valuación BYMA.")
+        p = {"ticker":t,"cantidad":cant,"moneda_informada":_moneda_col(cv) or mon,"importe_es_referencia":True}
+        tipo = _tipo_importado(f.get(ci)) if ci else None
+        if tipo: p["tipo_importado"] = tipo
+        if valor is not None: p["valor_informado"] = valor
+        precio = _numero(f.get(cp)) if cp else None
+        if precio is not None and precio > 0: p["precio_informado"] = precio
+        costo = _numero(f.get(ck)) if ck else None
+        if costo is not None and costo > 0:
+            p.update(costo=costo, moneda_costo=_moneda_col(ck) or mon)
+        _agregar(pos,p)
+    return _limites(pos,ef)
 
 
 def importar_iol(usuario: str, clave: str) -> tuple[list, dict]:
-    """Trae la tenencia de InvertirOnline con su API oficial. La clave no se guarda."""
+    """API de lectura. Nunca conserva las credenciales ni usa importes viejos como cotización."""
     r = requests.post("https://api.invertironline.com/token", timeout=30,
                       data={"username": usuario, "password": clave, "grant_type": "password"})
     if r.status_code != 200:
         raise ValueError("IOL rechazó el usuario o la clave (¿tenés habilitada la API en tu cuenta de IOL?).")
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    p = requests.get("https://api.invertironline.com/api/v2/portafolio/argentina", headers=h, timeout=30)
-    if p.status_code != 200:
-        raise ValueError(f"IOL no devolvió el portafolio ({p.status_code}).")
-    pos = []
-    for a in p.json().get("activos", []):
+    r = requests.get("https://api.invertironline.com/api/v2/portafolio/argentina", headers=h, timeout=30)
+    if r.status_code != 200: raise ValueError(f"IOL no devolvió el portafolio ({r.status_code}).")
+    pos, ef = {}, {}
+    for a in r.json().get("activos", []):
         t = a.get("titulo", {}) or {}
-        tick = _ticker(t.get("simbolo", ""))
-        if not tick:
-            continue
-        pos.append({"ticker": tick, "cantidad": float(a.get("cantidad") or 0),
-                    "valor_informado": float(a.get("valorizado") or 0) or None,
-                    "precio_informado": float(a.get("ultimoPrecio") or 0) or None,
-                    "costo": float(a.get("ppc") or 0) or None,
-                    "tipo_iol": t.get("tipo"), "descripcion": t.get("descripcion")})
-    ef = {}
-    try:
-        e = requests.get("https://api.invertironline.com/api/v2/estadocuenta", headers=h, timeout=30).json()
-        for c in e.get("cuentas", []):
-            mon = "USD" if "dolar" in str(c.get("moneda", "")).lower() else "ARS"
-            ef[mon] = ef.get(mon, 0) + float(c.get("disponible") or 0)
-    except Exception:  # noqa: BLE001
-        pass
-    return pos, ef
+        tick, cant = _ticker(t.get("simbolo")), _numero(a.get("cantidad"))
+        if not tick or cant is None or cant < 0: raise ValueError("IOL devolvió una posición inválida.")
+        if cant == 0: continue
+        mon = _moneda(a.get("moneda") or t.get("moneda"))
+        p = {"ticker":tick,"cantidad":cant,"moneda_informada":mon,"moneda_costo":mon,"importe_es_referencia":True}
+        for k,c in [("valor_informado","valorizado"),("precio_informado","ultimoPrecio"),("costo","ppc")]:
+            n = _numero(a.get(c))
+            if n is not None: p[k]=n
+        tipo = _tipo_importado(t.get("tipo"))
+        if tipo: p["tipo_importado"]=tipo
+        _agregar(pos,p)
+    r = requests.get("https://api.invertironline.com/api/v2/estadocuenta", headers=h, timeout=30)
+    if r.status_code != 200: raise ValueError("No pude obtener el efectivo de IOL; no se guardó una cartera incompleta.")
+    for c in r.json().get("cuentas", []):
+        mon, saldo = _moneda(c.get("moneda")), _numero(c.get("disponible"))
+        if not mon or saldo is None: raise ValueError("IOL devolvió un saldo o moneda no reconocido.")
+        ef[mon] = ef.get(mon,0)+saldo
+    return _limites(pos,ef)
 
-
-# ------------------------------------------------------------------ valuación
 
 def _tipo(ticker: str) -> str:
-    if ticker in CEDEARS:
-        return "cedear"
-    if ticker in LOCALES_ADR or ticker in LOCALES_SIN_ADR:
-        return "local"
-    if re.match(r"^(AL|GD|AE|TX|TZ|TV|BPO|BA|PR|DICP|PARP|CUAP|S\d|X\d|T\d)", ticker):
-        return "bono"
+    if ticker in CEDEARS: return "cedear"
+    if ticker in LOCALES_ADR or ticker in LOCALES_SIN_ADR: return "local"
+    if re.match(r"^(AL|GD|AE|TX|TZ|TV|BPO|BA|PR|DICP|PARP|CUAP|S\d|X\d|T\d)", ticker): return "bono"
     return "otro"
 
 
+def _ultimo_vigente(s, hasta):
+    """No usa precios futuros, no positivos, infinitos ni demasiado antiguos."""
+    if s is None or s.empty: return None, None
+    fecha = pd.Timestamp(hasta).normalize()
+    s = s[s.index <= fecha].sort_index()
+    if s.empty: return None,None
+    d = pd.Timestamp(s.index[-1]).normalize()
+    n = _numero(s.iloc[-1])
+    if n is None or n <= 0 or (fecha-d).days > _MAX_ANTIGUEDAD_DIAS: return None, d.date().isoformat()
+    return n,d.date().isoformat()
+
+
 def valuar(posiciones: list, efectivo: dict, hasta: str) -> dict:
-    ccl_s = mercado.serie_ccl(hasta, 30)
-    ccl = float(ccl_s.iloc[-1]) if ccl_s is not None and len(ccl_s) else None
-    filas, sin_precio = [], []
+    """La cantidad se concilia con la cotización local por unidad y el CCL vigente.
+    Sin unidad verificable, precio o CCL, se informa cobertura parcial y no se simula.
+    """
+    adv, faltantes, filas = [], [], []
+    try: ccl, fecha_ccl = _ultimo_vigente(mercado.serie_ccl(hasta,30),hasta)
+    except Exception: ccl, fecha_ccl = None,None
+    if not ccl: adv.append("No hay dólar CCL válido y vigente: no se puede obtener el total en USD.")
     for p in posiciones:
-        t = p["ticker"]
-        tipo = _tipo(t)
-        df = mercado.precios(f"{t}.BA", hasta, 15)
-        precio = float(df["Close"].iloc[-1]) if not df.empty else p.get("precio_informado")
-        if p.get("valor_informado"):
-            valor = float(p["valor_informado"])
-        elif precio:
-            valor = p["cantidad"] * precio / (100 if tipo == "bono" and precio > 1000 else 1)
-        else:
-            sin_precio.append(t)
-            continue
-        fila = {"ticker": t, "tipo": tipo, "cantidad": p["cantidad"], "precio": precio,
-                "valor_ars": round(valor, 2), "valor_usd": round(valor / ccl, 2) if ccl else None}
-        if p.get("costo"):
-            div = 100 if tipo == "bono" and precio and precio > 1000 else 1
-            invertido = p["cantidad"] * p["costo"] / div
-            fila.update({"costo": p["costo"], "invertido_ars": round(invertido, 2),
-                         "ganancia_ars": round(valor - invertido, 2),
-                         "ganancia_pct": round((valor / invertido - 1) * 100, 2) if invertido else None})
-        filas.append(fila)
-    total_tit = sum(f["valor_ars"] for f in filas)
-    ef_ars = float(efectivo.get("ARS", 0) or 0) + float(efectivo.get("USD", 0) or 0) * (ccl or 0)
-    total = total_tit + ef_ars
-    for f in filas:
-        f["peso"] = round(f["valor_ars"] / total, 4) if total else 0
-    filas.sort(key=lambda f: -f["valor_ars"])
-    return {"fecha": hasta, "ccl": ccl, "posiciones": filas, "efectivo": efectivo,
-            "efectivo_ars": round(ef_ars, 2), "total_ars": round(total, 2),
-            "total_usd": round(total / ccl, 2) if ccl else None, "sin_precio": sin_precio}
+        t = p.get("ticker", "")
+        tipo = p.get("tipo_importado") or _tipo(t)
+        cant = _numero(p.get("cantidad"))
+        if not _ticker(t) or cant is None or cant <= 0:
+            faltantes.append(t); adv.append(f"{t}: cantidad inválida. Volvé a importar o corregí la tenencia."); continue
+        if tipo == "bono":
+            # No inferir escala según el precio. Falta metadata verificable para este feed.
+            faltantes.append(t); adv.append(f"{t}: no está verificada la unidad de cotización de este bono. No se incluye en el total."); continue
+        try:
+            df = mercado.precios(f"{t}.BA",hasta,15)
+            precio, fecha_precio = _ultimo_vigente(df["Close"] if not df.empty else None,hasta)
+        except Exception: precio, fecha_precio = None,None
+        if precio is None:
+            faltantes.append(t); adv.append(f"{t}: sin precio BYMA válido y vigente; no se usa el importe del archivo."); continue
+        valor = cant*precio
+        f = {"ticker":t,"tipo":tipo,"cantidad":cant,"precio":precio,"fecha_precio":fecha_precio,
+             "fuente_precio":"Yahoo Finance (.BA)","unidad_cotizacion":1,"valor_ars":round(valor,2),
+             "valor_usd":round(valor/ccl,2) if ccl else None}
+        if p.get("valor_informado") is not None or p.get("precio_informado") is not None:
+            f.update(valor_informado=_numero(p.get("valor_informado")),moneda_informada=p.get("moneda_informada"),precio_informado=_numero(p.get("precio_informado")))
+        costo = _numero(p.get("costo"))
+        # Los costos legacy de origen ambiguo no pueden convertirse sin su moneda y fecha.
+        moneda_costo = p.get("moneda_costo")
+        if moneda_costo is None and "moneda_costo" not in p and not any(k in p for k in ("valor_informado","precio_informado","importe_es_referencia")):
+            moneda_costo = "ARS"
+        if costo is not None and costo>0:
+            if moneda_costo=="ARS" and (p.get("costo_confirmado") or not p.get("importe_es_referencia")):
+                inv=cant*costo
+                f.update(costo=costo,invertido_ars=round(inv,2),ganancia_ars=round(valor-inv,2),ganancia_pct=round((valor/inv-1)*100,2))
+            else:
+                adv.append(f"{t}: precio de compra importado sin unidad/moneda de costo verificada. Confirmalo manualmente en ARS antes de calcular ganancias.")
+        filas.append(f)
+    ef_ars0, ef_usd0 = _numero(efectivo.get("ARS",0)), _numero(efectivo.get("USD",0))
+    efectivo_valido = ef_ars0 is not None and ef_usd0 is not None
+    if not efectivo_valido: adv.append("Hay saldos de efectivo inválidos. Revisá la importación.")
+    ef_ars = (ef_ars0 or 0)+(ef_usd0 or 0)*(ccl or 0)
+    total = sum(f["valor_ars"] for f in filas)+ef_ars
+    completa = bool(ccl and not faltantes and efectivo_valido and total>0)
+    if faltantes: adv.append("Valuación parcial. Las métricas de cartera y simulaciones se bloquean hasta resolver los faltantes.")
+    if any(p.get("valor_informado") is not None or p.get("precio_informado") is not None for p in posiciones):
+        adv.insert(0,"Los importes del broker son referencia, pueden tener otra moneda o escala. El total usa cantidades y precios BYMA actuales; verificá las cantidades.")
+    for f in filas: f["peso"] = round(f["valor_ars"]/total,4) if completa else None
+    filas.sort(key=lambda f:-f["valor_ars"])
+    return {"fecha":hasta,"ccl":ccl,"fecha_ccl":fecha_ccl,"posiciones":filas,"efectivo":efectivo,
+            "efectivo_ars":round(ef_ars,2),"total_ars":round(total,2),"total_usd":round(total/ccl,2) if completa else None,
+            "sin_precio":faltantes,"valuacion_completa":completa,"advertencias":adv}
 
 
 # ------------------------------------------------------------------ optimización (Markowitz en USD CCL)
@@ -591,7 +717,7 @@ def situacion(valuacion: dict, hasta: str, tasa_libre: float = 0.04) -> dict:
     for p in pos:
         df = mercado.precios(f"{p['ticker']}.BA", hasta, 400)
         if not df.empty:
-            div = 100 if p["tipo"] == "bono" and p.get("precio") and p["precio"] > 1000 else 1
+            div = p.get("unidad_cotizacion", 1)
             precios[p["ticker"]] = df["Close"] * p["cantidad"] / div
     out = {"fecha": hasta}
     # ganancia contra precio de compra
