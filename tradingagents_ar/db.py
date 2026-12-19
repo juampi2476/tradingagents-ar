@@ -44,6 +44,8 @@ ESQUEMA = [
     """CREATE TABLE IF NOT EXISTS quant_config (email TEXT PRIMARY KEY, config TEXT, actualizado TEXT, ultimo_envio TEXT)""",
     """CREATE TABLE IF NOT EXISTS quant_historial (email TEXT, fecha TEXT, datos TEXT, PRIMARY KEY (email, fecha))""",
     """CREATE TABLE IF NOT EXISTS cache_kv (clave TEXT PRIMARY KEY, creado REAL, datos TEXT)""",
+    """CREATE TABLE IF NOT EXISTS limites (clave TEXT, t REAL)""",
+    """CREATE INDEX IF NOT EXISTS limites_clave_t ON limites (clave, t)""",
 ]
 
 
@@ -183,13 +185,15 @@ def crear_codigo(email: str) -> str | None:
 
 def verificar_codigo(email: str, codigo: str) -> str | None:
     """Devuelve un token de sesión si el código es correcto."""
+    # Cada intento se cuenta ANTES de comparar, con un incremento atómico en la base: dos pedidos en paralelo
+    # no pueden saltearse el máximo de 5 (antes se leía, se comparaba y recién después se sumaba).
+    ejecutar("UPDATE codigos SET intentos=intentos+1 WHERE email=?", (email,))
     r = ejecutar("SELECT * FROM codigos WHERE email=?", (email,), uno=True)
-    if not r or r["intentos"] >= 5 or dt.datetime.fromisoformat(r["expira"]) < dt.datetime.now(dt.timezone.utc):
+    if not r or r["intentos"] > 5 or dt.datetime.fromisoformat(r["expira"]) < dt.datetime.now(dt.timezone.utc):
         return None
     if not secrets.compare_digest(r["hash"], _hash(codigo.strip(), email)):
-        ejecutar("UPDATE codigos SET intentos=intentos+1 WHERE email=?", (email,))
         return None
-    ejecutar("DELETE FROM codigos WHERE email=?", (email,))
+    ejecutar("DELETE FROM codigos WHERE email=? AND hash=?", (email, r["hash"]))   # un código sirve una sola vez
     return crear_sesion(email)
 
 
@@ -358,8 +362,19 @@ def quant_historial(email: str, limite: int = 24) -> list:
 
 # ------------------------------------------------------------------ caché persistente (sobrevive a reinicios)
 
+def _clave_cache() -> bytes:
+    """Clave para firmar el caché. Sale de las variables de entorno del servidor (CACHE_CLAVE o, si no
+    está, la URL de la base), que no están guardadas en la base: quien solo pueda escribir la tabla no
+    puede fabricar un blob válido."""
+    import hashlib
+    sec = os.getenv("CACHE_CLAVE") or os.getenv("DATABASE_URL") or os.getenv("APP_CLAVE") or ""
+    return hashlib.sha256(("cache-v1|" + sec).encode()).digest()
+
+
 def cache_leer(clave: str, ttl_horas: float):
-    """(objeto, cuándo se guardó) si tiene menos de ttl_horas; si no, None."""
+    """(objeto, cuándo se guardó) si tiene menos de ttl_horas y la firma HMAC es válida; si no, None.
+    Un pickle se deserializa SOLO si lo firmó este servidor (un pickle alterado podría ejecutar código)."""
+    import hmac
     import pickle
     import time
     try:
@@ -369,17 +384,27 @@ def cache_leer(clave: str, ttl_horas: float):
     if not r or time.time() - float(r["creado"] or 0) > ttl_horas * 3600:
         return None
     try:
-        return pickle.loads(zlib.decompress(base64.b64decode(r["datos"]))), float(r["creado"])
+        firma, _, cuerpo = str(r["datos"]).partition(":")
+        if not cuerpo:
+            return None                       # formato viejo, sin firma: se recalcula
+        crudo = base64.b64decode(cuerpo)
+        esperada = hmac.new(_clave_cache(), clave.encode() + b"|" + crudo, "sha256").hexdigest()
+        if not hmac.compare_digest(firma, esperada):
+            return None                       # alterado: no se deserializa
+        return pickle.loads(zlib.decompress(crudo)), float(r["creado"])
     except Exception:  # noqa: BLE001
         return None
 
 
 def cache_guardar(clave: str, obj) -> None:
+    import hmac
     import pickle
     import random
     import time
     try:
-        datos = base64.b64encode(zlib.compress(pickle.dumps(obj, protocol=4), 6)).decode()
+        crudo = zlib.compress(pickle.dumps(obj, protocol=4), 6)
+        firma = hmac.new(_clave_cache(), clave.encode() + b"|" + crudo, "sha256").hexdigest()
+        datos = firma + ":" + base64.b64encode(crudo).decode()
         if len(datos) > 20_000_000:
             return
         _upsert("cache_kv", {"clave": clave}, {"creado": time.time(), "datos": datos})
@@ -387,3 +412,23 @@ def cache_guardar(clave: str, obj) -> None:
             ejecutar("DELETE FROM cache_kv WHERE creado < ?", (time.time() - 3 * 86400,))
     except Exception:  # noqa: BLE001
         pass
+
+
+# ------------------------------------------------------------------ límites de pedidos (login)
+
+def contar_intento(clave: str, ventana_seg: float) -> int:
+    """Registra un intento y devuelve cuántos hubo en la ventana (incluido este). En la BASE, no en memoria:
+    sobrevive a reinicios y se comparte entre instancias. Primero se inserta (y se confirma: autocommit) y después
+    se cuenta; así, aunque lleguen pedidos en paralelo, el k-ésimo en insertarse ve al menos k intentos y nunca
+    pasan más que el máximo (con una ráfaga simultánea puede frenar antes: los rechazados también cuentan)."""
+    t = time.time()
+    ejecutar("INSERT INTO limites (clave, t) VALUES (?, ?)", (clave[:200], t))
+    r = ejecutar("SELECT COUNT(*) AS n FROM limites WHERE clave=? AND t>?", (clave[:200], t - ventana_seg), uno=True)
+    if secrets.randbelow(200) == 0:                       # limpieza de vez en cuando (nada sirve pasado un día)
+        ejecutar("DELETE FROM limites WHERE t<?", (t - 86400,))
+    return int(r["n"]) if r else 1
+
+
+def borrar_limites() -> None:
+    """Solo para pruebas."""
+    ejecutar("DELETE FROM limites")
