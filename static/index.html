@@ -1459,11 +1459,11 @@ Todas las carteras se prueban contra <b>los mismos</b> futuros, como si corriera
           <div class="fila" style="grid-template-columns:2fr 1fr;align-items:end;gap:12px">
             <div><label for="oLim">¿Cuánto aceptás perder, en promedio, en el peor 5 % de los futuros a 5 años?</label>
               <select id="oLim"><option value="10">10 % — muy conservador</option><option value="15">15 % — conservador</option><option value="20">20 %</option><option value="25" selected>25 % — moderado</option><option value="30">30 %</option><option value="40">40 % — agresivo</option><option value="50">50 % — muy agresivo</option><option value="60">60 %</option><option value="70">70 %</option></select></div>
-            <button class="btn" style="margin:0;padding:12px 18px" id="oBtn" onclick="pfOptima()">Calcular cartera óptima</button>
+            <button class="btn" style="margin:0;padding:12px 18px" id="osBtn" onclick="pfOptima()">Calcular cartera óptima</button>
           </div>
           <div id="oCargando" class="sub oculto" style="margin-top:12px"><span class="spin"></span> Buscando la mejor combinación entre miles de futuros… (puede tardar hasta un minuto en el servidor gratis)</div>
-          <div class="err" id="oErr"></div>
-          <div id="oRes"></div>
+          <div class="err" id="osErr"></div>
+          <div id="osRes"></div>
           <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Las otras carteras (Máximo Sharpe, Mínima varianza…) se calculan con un promedio y una volatilidad. Esta se calcula <b>directamente con los futuros simulados</b>: el programa prueba combinaciones de pesos y se queda con la que <b>más hace crecer tu plata a 5 años</b> (en el futuro típico), con una sola condición: que <b>en el 5 % de los futuros más feos no pierdas en promedio más de lo que elegiste arriba</b>.<br><br>
 Para que sea robusta, la condición se tiene que cumplir <b>en los 3 modelos a la vez</b> (historia por bloques, normal y colas pesadas): no alcanza con que funcione en el modelo más optimista. Respeta tus mínimos ("conservar al menos…") y el peso máximo por activo.<br><br>
 Después de elegirla, se la controla con <b>futuros nuevos que el programa nunca vio</b>: así se evita que la cartera esté "hecha a medida" de unos futuros en particular.<br><br>
@@ -1855,8 +1855,8 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
         <div class="fila"><div><label for="sTk">Ticker</label><input id="sTk" list="lista" placeholder="AAPL" style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div><div><label for="sTipo">Tipo</label><select id="sTipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div></div>
         <label for="sEst">Tu estrategia (opcional)</label>
         <textarea id="sEst" rows="3" placeholder="Ej.: Compré a $27.000, quiero sumar si baja de $25.000 y tomar ganancia arriba de $33.000. Horizonte 6 meses."></textarea>
-        <button class="btn" id="sBtn" onclick="seguirNuevo()">⭐ Seguir</button>
-        <div class="err" id="sErr"></div>
+        <button class="btn" id="segBtn" onclick="seguirNuevo()">⭐ Seguir</button>
+        <div class="err" id="segErr"></div>
       </div>
       <div class="card">
         <div class="ctit"><h4>✉️ Mail semanal <button type="button" class="edu-help" data-edu-topic="seguimiento" aria-label="Abrir tutorial">?</button></h4></div>
@@ -2480,7 +2480,7 @@ async function cargarPortafolio(){
 async function pfEnviar(promesa, btn){
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; OPT_SIM = null; if($("#oRes")) $("#oRes").innerHTML = ""; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; OPT_SIM = null; if($("#osRes")) $("#osRes").innerHTML = ""; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
   catch(e){ $("#pfErr").textContent = e.message; }
   finally { if(b){ b.disabled = false; b.textContent = txt; } }
 }
@@ -2609,10 +2609,10 @@ async function cargarEstrategias(){
   $("#buscados").innerHTML = ESTR.buscados.map(b => `<span class="p ${esc(b.decision)}" style="display:inline-flex;gap:6px;align-items:center"><a href="?r=${esc(b.id)}" style="color:var(--txt);text-decoration:none;font-weight:700">${esc(b.ticker)}</a> ${fc(b.fecha)}<b>${esc(b.decision)}</b> <button class="mini" onclick="seguirTk('${esc(b.ticker)}').then(cargarEstrategias)">☆ Seguir</button></span>`).join("");
 }
 async function seguirNuevo(){
-  const t = $("#sTk").value.trim().toUpperCase(); $("#sErr").textContent = "";
-  if(!t){ $("#sErr").textContent = "Escribí un ticker."; return; }
+  const t = $("#sTk").value.trim().toUpperCase(); $("#segErr").textContent = "";
+  if(!t){ $("#segErr").textContent = "Escribí un ticker."; return; }
   try { await api("seguir", {method:"POST", body:{ticker:t, tipo: $("#sTipo").value || null, estrategia: $("#sEst").value}}); $("#sTk").value = ""; $("#sEst").value = ""; toast(`⭐ Ahora seguís ${t}`); cargarEstrategias(); }
-  catch(e){ $("#sErr").textContent = e.message; }
+  catch(e){ $("#segErr").textContent = e.message; }
 }
 async function guardarEstrategia(el){ try { await api("estrategia", {method:"POST", body:{ticker: el.dataset.tk, estrategia: el.value}}); toast("Estrategia guardada"); } catch(e){ toast(e.message); } }
 async function dejarSeguir(t){ if(!confirm(`¿Dejar de seguir ${t}? El historial de análisis queda guardado.`)) return; try { await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); cargarEstrategias(); } catch(e){ toast(e.message); } }
@@ -3083,14 +3083,14 @@ function pintarVeredicto(){
 
 let OPT_SIM = null;
 async function pfOptima(){
-  $("#oCargando").classList.remove("oculto"); $("#oErr").textContent = ""; $("#oBtn").disabled = true;
+  $("#oCargando").classList.remove("oculto"); $("#osErr").textContent = ""; $("#osBtn").disabled = true;
   try {
     OPT_SIM = await api("portafolio/optima", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value,
       conservar: +$("#plCons").value, monto_usd: +$("#sMonto").value || null, aporte_mensual: +$("#sAporte").value || 0,
       supuesto: "expectativas", modelo: "bootstrap", limite: +$("#oLim").value}});
     pintarOptima();
-  } catch(e){ $("#oErr").textContent = e.message; }
-  $("#oCargando").classList.add("oculto"); $("#oBtn").disabled = false;
+  } catch(e){ $("#osErr").textContent = e.message; }
+  $("#oCargando").classList.add("oculto"); $("#osBtn").disabled = false;
 }
 function pintarOptima(){
   const O = OPT_SIM, V = O.veredicto, c = V.carteras["Óptima por simulación"], a = V.carteras["Tu cartera actual"];
@@ -3108,7 +3108,7 @@ function pintarOptima(){
   <div class="scroll"><table class="tbl"><tr><th>Modelo</th><th>Pérdida promedio en el peor 5 %</th><th>Tu límite</th><th>Retorno anual típico</th><th>Prob. de perder</th></tr>
   ${O.fuera_de_muestra.map(f => `<tr><td>${f.modelo}</td><td>${f.cvar <= O.limite + 0.5 ? "✅" : "⚠️"} ${nf(f.cvar,1)}%</td><td>${nf(O.limite,0)}%</td><td class="${cls(f.cagr)}">${pc(f.cagr,1)}</td><td>${nf(f.prob_perder,0)}%</td></tr>`).join("")}</table></div>
   <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="PLAN_OBJ='Óptima por simulación'; pfVista('hacer'); pfPlan();">Cómo llegar a esta cartera →</button></div>`;
-  $("#oRes").innerHTML = h;
+  $("#osRes").innerHTML = h;
 }
 
 // ================================================================== ANALISTA QUANT
