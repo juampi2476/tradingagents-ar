@@ -1,7 +1,9 @@
 """Analista quant: genera la recomendación periódica de cada usuario y la manda por mail y WhatsApp."""
 from __future__ import annotations
 
+import copy
 import datetime as dt
+import threading
 import traceback
 from urllib.parse import quote
 
@@ -10,6 +12,7 @@ import requests
 from . import cartera_modelo as cm
 from . import db, notificar, quant
 from .datos import mercado
+from .datos.cache import cacheado
 
 FRECUENCIAS = {"diaria": 1, "semanal": 7, "quincenal": 14, "mensual": 28}
 
@@ -36,6 +39,45 @@ def _registros_modelo(email: str, cfg: dict) -> list:
     return [h for h in db.quant_historial(email, 400) if h.get("modelo") and (h.get("creado") or "") >= desde]
 
 
+_LOCKS_ANALISIS: dict = {}
+_LOCK_DICT = threading.Lock()
+
+
+def clave_analisis(hoy: str, perfil: str, uni: str, banda: float) -> str:
+    return f"quant|analisis|{quant.VERSION_MODELO}|{hoy}|{perfil}|{uni}|{round(float(banda), 4)}"
+
+
+def analisis_compartido(hoy: str, perfil: str, uni: str, banda: float) -> dict:
+    """quant.analizar depende solo de (día, perfil, universo, banda): no del usuario. Se calcula una vez y se guarda
+    (disco y base de datos, con firma) para todos los usuarios con esos datos, y lo puede dejar listo de antemano
+    el precálculo en segundo plano. Es exactamente el mismo resultado: solo cambia CUÁNDO se calcula.
+    Devuelve una copia (generar le agrega la parte del usuario). Un candado por clave evita calcular dos veces
+    lo mismo a la vez (el precálculo y un usuario)."""
+    clave = clave_analisis(hoy, perfil, uni, banda)
+    with _LOCK_DICT:
+        candado = _LOCKS_ANALISIS.setdefault(clave, threading.Lock())
+    def calcular():
+        r = quant.analizar(hoy, perfil, uni, None, banda=banda)
+        if r.get("error"):                       # un error (por ejemplo, sin precios) no se guarda
+            raise _SinAnalisis(r)
+        return r
+    with candado:
+        try:
+            res = cacheado(clave, calcular, ttl_horas=30)
+        except _SinAnalisis as e:
+            return e.args[0]
+        except Exception:  # noqa: BLE001  - si falla la caché (disco o base), se calcula igual sin guardar
+            try:
+                res = calcular()
+            except _SinAnalisis as e:
+                return e.args[0]
+    return copy.deepcopy(res)
+
+
+class _SinAnalisis(Exception):
+    pass
+
+
 def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True) -> dict:
     """Arma la cartera del analista desde cero con todo el mercado (sin mirar la cartera del usuario),
     la valoriza desde la última revisión y dice qué comprar y qué vender para seguir a los papers."""
@@ -43,7 +85,7 @@ def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True)
     uni = cfg.get("universo", "con_cripto")
     uni = uni if uni in ("con_cripto", "sin_cripto") else "con_cripto"
     banda = float(cfg.get("banda", 3)) / 100
-    res = quant.analizar(hoy, cfg.get("perfil", "moderado"), uni, None, banda=banda)
+    res = analisis_compartido(hoy, cfg.get("perfil", "moderado"), uni, banda)
     if res.get("error"):
         return res
     nuc = quant.nucleo(hoy, uni, None, banda)
