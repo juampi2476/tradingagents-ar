@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 import os
 import re
+import secrets
 import threading
 import time
 import traceback
@@ -1326,14 +1327,59 @@ def precalentar():
             traceback.print_exc()
 
 
+PRECALCULO = {"corriendo": False, "dia": None, "listos": [], "errores": [], "inicio": None, "fin": None}
+_LOCK_PRECALCULO = threading.Lock()
+UNIVERSOS_PRECALCULO = ("con_cripto", "sin_cripto")
+
+
+def _precalcular(hoy: str | None = None) -> None:
+    """Deja calculado de antemano el análisis del día para los 4 perfiles y los 2 universos con la banda por
+    defecto (3 %), uno por vez para no pasarse de memoria. Es el MISMO cálculo (quant.analizar) que se haría
+    cuando entra un usuario: solo se adelanta y se guarda en la base (sobrevive a reinicios). Otras bandas se
+    calculan la primera vez que alguien las pide y quedan guardadas para el resto."""
+    hoy = hoy or _hoy()
+    with _LOCK_PRECALCULO:
+        if PRECALCULO["corriendo"] or (PRECALCULO["dia"] == hoy and not PRECALCULO["errores"]
+                                       and len(PRECALCULO["listos"]) == 4 * len(UNIVERSOS_PRECALCULO)):
+            return
+        PRECALCULO.update(corriendo=True, dia=hoy, listos=[], errores=[], inicio=db.ahora(), fin=None)
+    try:
+        for uni in UNIVERSOS_PRECALCULO:
+            for perfil in quant_mod.PERFILES:
+                try:
+                    r = quant_envio.analisis_compartido(hoy, perfil, uni, 0.03)
+                    (PRECALCULO["errores"] if r.get("error") else PRECALCULO["listos"]).append(f"{perfil}/{uni}")
+                except Exception:  # noqa: BLE001
+                    traceback.print_exc()
+                    PRECALCULO["errores"].append(f"{perfil}/{uni}")
+    finally:
+        PRECALCULO.update(corriendo=False, fin=db.ahora())
+
+
 def _calentar_al_arrancar():
-    """Cuando el servidor arranca, trae de la base los precios del día (o los baja) y arma la parte pesada
-    del analista quant, que comparten todos los usuarios."""
+    """Cuando el servidor arranca, trae de la base los precios del día (o los baja), arma la parte pesada del
+    analista quant y deja precalculados los análisis del día (en segundo plano: la página responde igual)."""
     time.sleep(5)
     try:
         quant_mod.nucleo(_hoy(), "con_cripto", [], 0.03)
+        _precalcular()
     except Exception:  # noqa: BLE001
         traceback.print_exc()
+
+
+@app.post("/api/tareas/precalcular")
+def tarea_precalcular(request: Request, token: str = ""):
+    """Lo llama la tarea programada gratis de GitHub (automatizacion/precalcular.yml) después de medianoche."""
+    if not os.getenv("TAREA_TOKEN") or not secrets.compare_digest(token, os.getenv("TAREA_TOKEN", "")):
+        raise HTTPException(403, "Token inválido.")
+    if not PRECALCULO["corriendo"]:
+        threading.Thread(target=_precalcular, daemon=True).start()
+    return {"ok": True, "estado": {k: v for k, v in PRECALCULO.items()}}
+
+
+@app.get("/api/tareas/precalcular")
+def tarea_precalcular_estado():
+    return dict(PRECALCULO)
 
 
 if os.getenv("TA_SIN_PRECALENTAR") != "1":       # las pruebas lo apagan para no tocar la red al importar la app
