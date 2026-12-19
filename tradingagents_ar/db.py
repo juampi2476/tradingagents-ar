@@ -193,7 +193,13 @@ def verificar_codigo(email: str, codigo: str) -> str | None:
         return None
     if not secrets.compare_digest(r["hash"], _hash(codigo.strip(), email)):
         return None
-    ejecutar("DELETE FROM codigos WHERE email=? AND hash=?", (email, r["hash"]))   # un código sirve una sola vez
+    # Consumo ATÓMICO: un solo DELETE ... RETURNING. Si llegan dos pedidos a la vez con el mismo código válido,
+    # solo uno borra la fila y recibe la sesión; el otro no borra nada y no entra (antes los dos podían pasar las
+    # comprobaciones y crear dos sesiones). Funciona igual en SQLite (>= 3.35) y en PostgreSQL.
+    consumido = ejecutar("DELETE FROM codigos WHERE email=? AND hash=? AND intentos<=5 RETURNING email",
+                         (email, r["hash"]), uno=True)
+    if not consumido:
+        return None
     return crear_sesion(email)
 
 
@@ -201,10 +207,10 @@ def crear_sesion(email: str) -> str:
     token = secrets.token_urlsafe(32)
     expira = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=60)).isoformat(timespec="seconds")
     ejecutar("INSERT INTO sesiones (token, email, expira) VALUES (?, ?, ?)", (token, email, expira))
-    if not ejecutar("SELECT email FROM usuarios WHERE email=?", (email,), uno=True):
-        ejecutar("INSERT INTO usuarios (email, creado, ultimo_login) VALUES (?, ?, ?)", (email, ahora(), ahora()))
-    else:
-        ejecutar("UPDATE usuarios SET ultimo_login=? WHERE email=?", (ahora(), email))
+    # Un solo INSERT ... ON CONFLICT (SQLite >= 3.24 y PostgreSQL): antes se consultaba y después se insertaba,
+    # y dos logins a la vez del mismo usuario nuevo chocaban con la clave única.
+    ejecutar("INSERT INTO usuarios (email, creado, ultimo_login) VALUES (?, ?, ?) "
+             "ON CONFLICT (email) DO UPDATE SET ultimo_login = excluded.ultimo_login", (email, ahora(), ahora()))
     return token
 
 
