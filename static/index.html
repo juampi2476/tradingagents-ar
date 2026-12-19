@@ -352,6 +352,8 @@ body.en-landing #lp{display:block}
 #lp .lp-cta:hover{transform:translateY(-1px);box-shadow:0 14px 40px rgba(99,102,241,.45)!important;color:#fff}
 #lp .lp-tape{animation:lpTape 60s linear infinite}
 @keyframes lpTape{to{transform:translateX(-50%)}}
+#lp{overflow-x:hidden}
+@media(max-width:640px){#lp header nav{display:none}}
 #lp details summary{list-style:none}#lp details summary::-webkit-details-marker{display:none}
 @media(prefers-reduced-motion:reduce){#lp .lp-up,#lp .lp-live,#lp .lp-tape{animation:none}#lp .lp-feat,#lp .lp-cta{transition:none}}
 </style>
