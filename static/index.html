@@ -335,9 +335,232 @@ textarea:focus{border-color:var(--ind)}
 .edu-dbody{min-height:0;overflow:auto}
 .edu-dfooter{flex-shrink:0;background:var(--bg2)}
 
+
+/* ================= PORTADA COMERCIAL (solo para quien no inició sesión) ================= */
+body.en-landing>.wrap{display:none}
+#lp{display:none}
+body.en-landing #lp{display:block}
+#lp a{color:#a5b4fc}#lp a:hover{color:#e6e9f5}
+#lp .lp-up{animation:lpUp .8s cubic-bezier(.2,.7,.2,1) both}
+#lp .lp-d1{animation-delay:.08s}#lp .lp-d2{animation-delay:.18s}#lp .lp-d3{animation-delay:.3s}#lp .lp-d4{animation-delay:.45s}
+@keyframes lpUp{from{opacity:0;transform:translateY(18px)}}
+@keyframes lpPulse{0%,100%{opacity:.35}50%{opacity:1}}
+#lp .lp-live{animation:lpPulse 2.4s ease-in-out infinite}
+#lp .lp-feat{transition:transform .25s ease,border-color .25s ease}
+#lp .lp-feat:hover{transform:translateY(-4px);border-color:rgba(129,140,248,.45)!important}
+#lp .lp-cta{transition:transform .2s ease,box-shadow .2s ease}
+#lp .lp-cta:hover{transform:translateY(-1px);box-shadow:0 14px 40px rgba(99,102,241,.45)!important;color:#fff}
+#lp .lp-tape{animation:lpTape 60s linear infinite}
+@keyframes lpTape{to{transform:translateX(-50%)}}
+#lp details summary{list-style:none}#lp details summary::-webkit-details-marker{display:none}
+@media(prefers-reduced-motion:reduce){#lp .lp-up,#lp .lp-live,#lp .lp-tape{animation:none}#lp .lp-feat,#lp .lp-cta{transition:none}}
 </style>
 </head>
 <body>
+<!-- ================= PORTADA COMERCIAL ================= -->
+<div id="lp">
+<div style="font-family: Inter, system-ui, sans-serif; color: #e6e9f5; background: radial-gradient(900px 520px at 78% 0%, rgba(99,102,241,.22), transparent 62%), radial-gradient(700px 420px at 0% 30%, rgba(34,211,238,.08), transparent 60%), #070b17; min-height: 1200px">
+
+<div id="lp-cinta" aria-label="Cotizaciones del mercado" style="display: none; align-items: stretch; height: 40px; overflow: hidden; background: rgba(12,18,36,.85); border-bottom: 1px solid rgba(148,163,255,.12); font-family: 'JetBrains Mono', monospace; font-size: 13px; font-variant-numeric: tabular-nums">
+  <span style="flex-shrink: 0; display: flex; align-items: center; padding: 0 14px; background: #4f46e5; color: #fff; font-family: Inter, sans-serif; font-weight: 600">Mercado</span>
+  <div style="overflow: hidden; flex: 1; display: flex; align-items: center"><div class="lp-tape" id="lp-tape" style="display: flex; white-space: nowrap; width: max-content"></div></div>
+</div>
+
+<header style="max-width: 1200px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap">
+  <a href="#lp-inicio" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #e6e9f5">
+    <span style="width: 40px; height: 40px; border-radius: 11px; background: linear-gradient(135deg, #4f46e5, #0e7490); display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff">TA</span>
+    <span style="font-weight: 800; font-size: 18px; letter-spacing: -.3px">TradingAgents-AR</span>
+  </a>
+  <nav aria-label="Principal" style="display: flex; gap: 28px; font-size: 14px; flex-wrap: wrap">
+    <a href="#lp-producto" style="text-decoration: none; color: #aab1cf">Producto</a>
+    <a href="#lp-como" style="text-decoration: none; color: #aab1cf">Cómo funciona</a>
+    <a href="#lp-metodo" style="text-decoration: none; color: #aab1cf">Metodología</a>
+    <a href="#lp-planes" style="text-decoration: none; color: #aab1cf">Planes</a>
+  </nav>
+  <div style="display: flex; gap: 10px; align-items: center">
+    <a href="#entrar" data-lp="entrar" style="text-decoration: none; color: #e6e9f5; font-size: 14px; padding: 11px 16px">Entrar</a>
+    <a class="lp-cta" href="#app" data-lp="app" style="text-decoration: none; background: #6366f1; color: #fff; font-weight: 600; font-size: 14px; padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 26px rgba(99,102,241,.3)">Probalo gratis</a>
+  </div>
+</header>
+
+<section id="lp-inicio" style="max-width: 1200px; margin: 0 auto; padding: 72px 28px 56px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 56px; align-items: center">
+  <div>
+    <p class="lp-up" style="display: inline-flex; align-items: center; gap: 8px; margin: 0 0 22px; font-size: 13px; color: #a5f3fc; border: 1px solid rgba(34,211,238,.3); padding: 7px 12px; border-radius: 999px; background: rgba(34,211,238,.06)"><span class="lp-live" style="width: 7px; height: 7px; border-radius: 50%; background: #22d3ee"></span>CEDEARs · BYMA · MATba-Rofex</p>
+    <h1 class="lp-up lp-d1" style="margin: 0; font-size: clamp(40px, 5.4vw, 68px); line-height: 1.02; letter-spacing: -2.4px; font-weight: 800; text-wrap: balance">Un equipo de analistas de IA <span style="background: linear-gradient(90deg, #a5b4fc, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent">para tu próxima inversión.</span></h1>
+    <p class="lp-up lp-d2" style="margin: 24px 0 0; font-size: 18px; line-height: 1.6; color: #aab1cf; max-width: 540px; text-wrap: pretty">Analistas, traders y gestores de riesgo de IA estudian el activo que elegís, debaten y te dejan una decisión fundamentada, en dólares CCL y con el contexto argentino. En minutos, en tu pantalla y en tu mail.</p>
+    <div class="lp-up lp-d3" style="display: flex; gap: 12px; margin-top: 34px; flex-wrap: wrap">
+      <a class="lp-cta" href="#app" data-lp="app" style="text-decoration: none; background: linear-gradient(90deg, #6366f1, #4f8cf0); color: #fff; font-weight: 700; font-size: 16px; padding: 16px 26px; border-radius: 12px; box-shadow: 0 10px 34px rgba(99,102,241,.35)">Analizá tu primer activo gratis</a>
+      <a href="#lp-como" style="text-decoration: none; color: #e6e9f5; font-weight: 600; font-size: 16px; padding: 16px 22px; border-radius: 12px; border: 1px solid rgba(148,163,255,.22)">Ver cómo funciona</a>
+    </div>
+    <p class="lp-up lp-d4" style="margin: 22px 0 0; font-size: 13px; color: #8b93b5">Sin tarjeta · Entrás con tu mail · No es asesoramiento financiero</p>
+  </div>
+
+  <div class="lp-up lp-d2" style="position: relative">
+    <div aria-hidden="true" style="position: absolute; inset: -30px; background: radial-gradient(closest-side, rgba(99,102,241,.35), transparent); filter: blur(30px)"></div>
+    <div style="position: relative; border-radius: 20px; border: 1px solid rgba(148,163,255,.2); background: linear-gradient(180deg, #121a36, #0b1124); box-shadow: 0 40px 90px rgba(0,0,0,.55); overflow: hidden">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid rgba(148,163,255,.12)">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 18px">AAPL</span>
+          <span style="font-size: 12px; color: #aab1cf; border: 1px solid rgba(148,163,255,.2); padding: 3px 8px; border-radius: 6px">CEDEAR</span>
+        </div>
+        <span style="font-size: 12px; color: #8b93b5">Ejemplo de informe</span>
+      </div>
+      <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+          <div style="height: 6px; border-radius: 3px; background: #6366f1"></div>
+          <div style="height: 6px; border-radius: 3px; background: #6f7af3"></div>
+          <div style="height: 6px; border-radius: 3px; background: #4f8cf0"></div>
+          <div style="height: 6px; border-radius: 3px; background: #2fb3ee"></div>
+          <div style="height: 6px; border-radius: 3px; background: #22d3ee"></div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; font-size: 11px; color: #8b93b5">
+          <span>Analistas</span><span>Debate</span><span>Trader</span><span>Riesgo</span><span>Gestor</span>
+        </div>
+        <div style="border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(148,163,255,.12); padding: 16px">
+          <svg viewBox="0 0 400 110" width="100%" height="110" aria-hidden="true"><defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs><path d="M0 84 L30 78 L60 82 L90 66 L120 70 L150 54 L180 60 L210 44 L240 50 L270 36 L300 40 L330 26 L360 30 L400 14 L400 110 L0 110 Z" fill="url(#g)"/><path d="M0 84 L30 78 L60 82 L90 66 L120 70 L150 54 L180 60 L210 44 L240 50 L270 36 L300 40 L330 26 L360 30 L400 14" fill="none" stroke="#22d3ee" stroke-width="2.5"/></svg>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; gap: 12px; align-items: flex-start"><span style="flex-shrink: 0; font-size: 11px; font-weight: 700; color: #86efac; background: rgba(34,197,94,.12); padding: 4px 8px; border-radius: 6px">ALCISTA</span><span style="font-size: 13.5px; line-height: 1.5; color: #c8cde3">Momentum positivo y prima del CEDEAR contra Nueva York dentro de lo normal.</span></div>
+          <div style="display: flex; gap: 12px; align-items: flex-start"><span style="flex-shrink: 0; font-size: 11px; font-weight: 700; color: #fda4af; background: rgba(244,63,94,.12); padding: 4px 8px; border-radius: 6px">BAJISTA</span><span style="font-size: 13.5px; line-height: 1.5; color: #c8cde3">Valuación exigente y riesgo de que la brecha cambiaria se comprima.</span></div>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 14px; background: linear-gradient(90deg, rgba(99,102,241,.18), rgba(34,211,238,.08)); border: 1px solid rgba(129,140,248,.35)">
+          <div><div style="font-size: 12px; color: #aab1cf">Decisión del gestor</div><div style="font-size: 22px; font-weight: 800; letter-spacing: -.4px; margin-top: 2px">Mantener · riesgo medio</div></div>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="2" aria-hidden="true"><path d="M4 12h12M12 6l6 6-6 6"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-label="Fuentes de datos" style="border-top: 1px solid rgba(148,163,255,.1); border-bottom: 1px solid rgba(148,163,255,.1); background: rgba(12,18,36,.6)">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 22px 28px; display: flex; gap: 36px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 14px; color: #8b93b5">
+    <span style="color: #aab1cf; font-weight: 600">Datos de</span><span>Yahoo Finance</span><span>ArgentinaDatos</span><span>Primary · MATba-Rofex</span><span>Google News</span><span>Paper arXiv 2412.20138</span>
+  </div>
+</section>
+
+<section id="lp-producto" style="max-width: 1200px; margin: 0 auto; padding: 110px 28px 40px">
+  <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Producto</p>
+  <h2 style="margin: 14px 0 0; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -1.4px; font-weight: 800; max-width: 760px; text-wrap: balance">Todo lo que necesitás para invertir en Argentina con criterio.</h2>
+  <div style="margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 16px">
+    <article class="lp-feat" style="padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Análisis con agentes de IA</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Cuatro analistas, un debate alcista contra bajista y un comité de riesgo, como en el paper TradingAgents.</p>
+    </article>
+    <article class="lp-feat" style="padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6V4h8v2"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Tu portafolio, en dólares</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Cargás el archivo de tu broker y ves rendimiento real en CCL, frontera eficiente y qué ajustar.</p>
+    </article>
+    <article class="lp-feat" style="padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16v-3"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">La mejor cartera argentina</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Plazo fijo, bonos CER, MEP, CEDEARs, acciones, oro y cripto, combinados según tu perfil.</p>
+    </article>
+    <article class="lp-feat" style="padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Analista quant</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Una cartera modelo con estrategias de papers académicos, que te avisa qué comprar y qué vender.</p>
+    </article>
+    <article class="lp-feat" style="padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"/><path d="M3 21h18"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Simulaciones y estrés</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Miles de futuros posibles, crisis reales aplicadas a tu cartera y el peor mes creíble, en dólares.</p>
+    </article>
+    <article class="lp-feat" style="padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><path d="M3 8l9-4 9 4-9 4z"/><path d="M7 10v5c3 2 7 2 10 0v-5"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Academia</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Doce guías y un glosario para entender cada número. Ayuda contextual en cada herramienta.</p>
+    </article>
+  </div>
+</section>
+
+<section id="lp-como" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
+  <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Cómo funciona</p>
+  <h2 style="margin: 14px 0 0; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -1.4px; font-weight: 800; max-width: 760px">De un ticker a una decisión, en cuatro pasos.</h2>
+  <ol style="list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 16px">
+    <li style="padding: 26px; border-top: 2px solid #6366f1; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">01</span><h3 style="margin: 14px 0 8px; font-size: 19px">Elegís el activo</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Un CEDEAR, una acción de BYMA o un futuro de MATba-Rofex.</p></li>
+    <li style="padding: 26px; border-top: 2px solid #5a83f1; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">02</span><h3 style="margin: 14px 0 8px; font-size: 19px">Los analistas estudian</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Precios, CCL, macro argentina, noticias en español y balances.</p></li>
+    <li style="padding: 26px; border-top: 2px solid #3ea6ef; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">03</span><h3 style="margin: 14px 0 8px; font-size: 19px">Debaten y miden el riesgo</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Un alcista y un bajista discuten; el equipo de riesgo pone límites.</p></li>
+    <li style="padding: 26px; border-top: 2px solid #22d3ee; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">04</span><h3 style="margin: 14px 0 8px; font-size: 19px">Recibís la decisión</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">El informe completo queda en la página y te llega por mail.</p></li>
+  </ol>
+</section>
+
+<section id="lp-metodo" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
+  <div style="border-radius: 24px; border: 1px solid rgba(129,140,248,.3); background: radial-gradient(600px 300px at 100% 0%, rgba(34,211,238,.12), transparent 70%), linear-gradient(180deg, #121a36, #0b1124); padding: clamp(28px, 5vw, 60px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 44px; align-items: center">
+    <div>
+      <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Metodología honesta</p>
+      <h2 style="margin: 14px 0 18px; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.1; letter-spacing: -1.1px; font-weight: 800">Ciencia, no promesas.</h2>
+      <p style="margin: 0; font-size: 16px; line-height: 1.7; color: #aab1cf">El analista quant combina estrategias publicadas en revistas académicas, las prueba con historia real pagando las comisiones de BYMA y registra cada decisión para validarla hacia adelante. Si una estrategia no demostró funcionar, lo vas a ver.</p>
+    </div>
+    <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px">
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Momentum, tendencia y value de papers con autor y año</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Combinación en partes iguales (1/N), fijada de antemano</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Backtest con costos reales y control de sobreajuste</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Validación prospectiva con registro fechado de cada señal</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Solo compra: sin ventas en corto, como opera un inversor en BYMA</li>
+    </ul>
+  </div>
+</section>
+
+<section id="lp-planes" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
+  <div style="text-align: center">
+    <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Planes</p>
+    <h2 style="margin: 14px auto 0; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -1.4px; font-weight: 800; max-width: 700px">Empezá gratis. Crecé cuando lo necesites.</h2>
+    <p style="margin: 16px 0 0; font-size: 13px; color: #fcd34d">Planes de ejemplo: precios y límites a definir</p>
+  </div>
+  <div style="margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: stretch">
+    <div style="padding: 32px; border-radius: 20px; border: 1px solid rgba(148,163,255,.14); background: #0c1224; display: flex; flex-direction: column; gap: 20px">
+      <div><h3 style="margin: 0; font-size: 20px">Inicial</h3><p style="margin: 8px 0 0; font-size: 14px; color: #8b93b5">Para conocer la plataforma</p></div>
+      <div style="font-size: 40px; font-weight: 800; letter-spacing: -1px">Gratis</div>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; color: #c8cde3; flex: 1"><li>[N] análisis con IA por mes</li><li>Academia completa</li><li>Datos de mercado argentino</li></ul>
+      <a href="#entrar" data-lp="entrar" style="text-decoration: none; text-align: center; color: #e6e9f5; font-weight: 600; padding: 14px; border-radius: 12px; border: 1px solid rgba(148,163,255,.25)">Crear cuenta</a>
+    </div>
+    <div style="padding: 32px; border-radius: 20px; border: 1px solid rgba(129,140,248,.6); background: linear-gradient(180deg, #17204a, #0e1430); display: flex; flex-direction: column; gap: 20px; box-shadow: 0 30px 70px rgba(99,102,241,.22)">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px"><div><h3 style="margin: 0; font-size: 20px">Inversor</h3><p style="margin: 8px 0 0; font-size: 14px; color: #aab1cf">Para quien invierte todos los meses</p></div><span style="font-size: 12px; font-weight: 700; color: #0b1124; background: #22d3ee; padding: 5px 10px; border-radius: 999px; white-space: nowrap">Más elegido</span></div>
+      <div style="font-size: 40px; font-weight: 800; letter-spacing: -1px">[PRECIO]<span style="font-size: 15px; font-weight: 500; color: #aab1cf"> /mes</span></div>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; color: #e6e9f5; flex: 1"><li>Análisis con IA ilimitados</li><li>Portafolio, simulaciones y estrés</li><li>Mejor cartera argentina</li><li>Seguimiento semanal por mail</li></ul>
+      <a class="lp-cta" href="#entrar" data-lp="entrar" style="text-decoration: none; text-align: center; background: #6366f1; color: #fff; font-weight: 700; padding: 14px; border-radius: 12px; box-shadow: 0 10px 30px rgba(99,102,241,.35)">Empezar prueba gratis</a>
+    </div>
+    <div style="padding: 32px; border-radius: 20px; border: 1px solid rgba(148,163,255,.14); background: #0c1224; display: flex; flex-direction: column; gap: 20px">
+      <div><h3 style="margin: 0; font-size: 20px">Pro</h3><p style="margin: 8px 0 0; font-size: 14px; color: #8b93b5">Para análisis cuantitativo</p></div>
+      <div style="font-size: 40px; font-weight: 800; letter-spacing: -1px">[PRECIO]<span style="font-size: 15px; font-weight: 500; color: #8b93b5"> /mes</span></div>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; color: #c8cde3; flex: 1"><li>Todo lo de Inversor</li><li>Analista quant con avisos</li><li>Laboratorio de investigación</li><li>Exportar experimentos</li></ul>
+      <a href="#entrar" data-lp="entrar" style="text-decoration: none; text-align: center; color: #e6e9f5; font-weight: 600; padding: 14px; border-radius: 12px; border: 1px solid rgba(148,163,255,.25)">Elegir Pro</a>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="lp-faq" style="max-width: 860px; margin: 0 auto; padding: 100px 28px 40px">
+  <h2 id="lp-faq" style="margin: 0 0 28px; font-size: clamp(28px, 3vw, 38px); letter-spacing: -1px; font-weight: 800; text-align: center">Preguntas frecuentes</h2>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <details style="border: 1px solid rgba(148,163,255,.14); border-radius: 14px; padding: 18px 22px; background: #0c1224"><summary style="cursor: pointer; font-weight: 600; font-size: 16px">¿TradingAgents-AR compra o vende por mí?</summary><p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #aab1cf">No. Analiza y te recomienda; las órdenes las ejecutás vos en tu broker.</p></details>
+    <details style="border: 1px solid rgba(148,163,255,.14); border-radius: 14px; padding: 18px 22px; background: #0c1224"><summary style="cursor: pointer; font-weight: 600; font-size: 16px">¿Es asesoramiento financiero?</summary><p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #aab1cf">No. Es una herramienta de análisis e investigación; los resultados pasados no garantizan resultados futuros.</p></details>
+    <details style="border: 1px solid rgba(148,163,255,.14); border-radius: 14px; padding: 18px 22px; background: #0c1224"><summary style="cursor: pointer; font-weight: 600; font-size: 16px">¿Necesito saber de finanzas?</summary><p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #aab1cf">No. Cada herramienta tiene su guía en la Academia y una ayuda que explica cada número.</p></details>
+  </div>
+</section>
+
+<section style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 90px">
+  <div style="text-align: center; border-radius: 28px; padding: clamp(40px, 6vw, 80px) 28px; background: radial-gradient(500px 260px at 50% 0%, rgba(99,102,241,.35), transparent 70%), #0e1430; border: 1px solid rgba(129,140,248,.3)">
+    <h2 style="margin: 0 auto; font-size: clamp(32px, 4vw, 52px); line-height: 1.05; letter-spacing: -1.6px; font-weight: 800; max-width: 720px; text-wrap: balance">Tu próxima inversión, analizada por un equipo completo.</h2>
+    <a class="lp-cta" href="#app" data-lp="app" style="display: inline-block; margin-top: 32px; text-decoration: none; background: linear-gradient(90deg, #6366f1, #4f8cf0); color: #fff; font-weight: 700; font-size: 16px; padding: 16px 28px; border-radius: 12px; box-shadow: 0 10px 34px rgba(99,102,241,.35)">Analizá tu primer activo gratis</a>
+  </div>
+</section>
+
+<footer style="border-top: 1px solid rgba(148,163,255,.1)">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 32px 28px 44px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; font-size: 13px; color: #8b93b5; line-height: 1.6">
+    <span style="font-weight: 700; color: #aab1cf">TradingAgents-AR</span>
+    <span style="max-width: 760px">Adaptación al mercado argentino del framework de Xiao, Sun, Luo y Wang (2024). Los datos pueden tener demoras o errores. El informe de esta portada es de ejemplo. No es asesoramiento financiero.</span>
+  </div>
+</footer>
+</div>
+</div>
+<script>
+// Portada: se muestra a quien no inició sesión (salvo enlaces directos a una vista o informe).
+(function(){ const q = new URLSearchParams(location.search);
+  if(!q.get("v") && !q.get("r") && !q.has("demo") && !q.has("app")) document.body.classList.add("en-landing"); })();
+</script>
+
 <div class="wrap">
   <header>
     <div class="logo"><div class="m">TA</div><div><h1>TradingAgents-AR</h1><p>Mesa de análisis con agentes de IA · BYMA · MATba-Rofex</p></div></div>
@@ -2924,10 +3147,48 @@ function pintarFrontera(){
   render();
   if(!get(tourKey)){
     const q=new URLSearchParams(location.search);
-    if(!q.get("v")&&!q.get("r")&&!q.has("demo"))setTimeout(()=>{if(!get(tourKey)&&!dialog.open&&document.getElementById("v-analizar").classList.contains("on")&&!document.querySelector(".modal:not(.oculto)"))openTour()},350);
+    if(!q.get("v")&&!q.get("r")&&!q.has("demo"))setTimeout(()=>{if(!get(tourKey)&&!dialog.open&&!document.body.classList.contains("en-landing")&&document.getElementById("v-analizar").classList.contains("on")&&!document.querySelector(".modal:not(.oculto)"))openTour()},350);
   }
 })();
 
+</script>
+
+<script>
+// ================================================================ PORTADA COMERCIAL
+(function(){
+  const body = document.body;
+  function salirPortada(){ body.classList.remove("en-landing"); window.scrollTo(0, 0); }
+  function verTour(){ try { if(!localStorage.getItem("ta_onboarding_v1")) setTimeout(() => document.getElementById("edu-start")?.click(), 300); } catch(e){} }
+  const acciones = {
+    app: () => { salirPortada(); verTour(); },
+    entrar: () => { salirPortada(); if(typeof abrirLogin === "function") abrirLogin(); }
+  };
+  document.getElementById("lp").addEventListener("click", e => {
+    const b = e.target.closest("[data-lp]"); if(b){ e.preventDefault(); acciones[b.dataset.lp]?.(); }
+  });
+  if(!body.classList.contains("en-landing")) return;
+  // Con la sesión iniciada se va directo a la app.
+  fetch("api/yo", {credentials: "same-origin"}).then(r => r.ok ? r.json() : null).then(j => { if(j && j.email) salirPortada(); }).catch(() => {});
+  // Cinta con las cotizaciones reales que ya usa la app (/api/mercado).
+  const n = (v, d) => Number(v).toLocaleString("es-AR", {minimumFractionDigits: d, maximumFractionDigits: d});
+  const e = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const item = (k, v, s, sube) => `<span style="display:inline-flex;gap:10px;align-items:baseline;padding:0 22px;border-right:1px solid rgba(148,163,255,.14)"><span style="color:#8b93b5">${e(k)}</span><span>${e(v)}</span>${s ? `<span style="color:${sube ? "#86efac" : "#fda4af"}">${e(s)}</span>` : ""}</span>`;
+  fetch("api/mercado", {credentials: "same-origin"}).then(r => r.ok ? r.json() : null).then(m => {
+    if(!m) return;
+    const D = m.dolares || {}, it = [];
+    [["contadoconliqui","Dólar CCL"],["bolsa","Dólar MEP"],["blue","Dólar blue"],["oficial","Dólar oficial"]].forEach(([k, t]) => {
+      if(D[k] && D[k].valor != null) it.push(item(t, "$ " + n(D[k].valor, 0), D[k].var_30d != null ? (D[k].var_30d > 0 ? "+" : "") + n(D[k].var_30d, 1) + "% 30d" : "", D[k].var_30d >= 0));
+    });
+    if(m.brecha != null) it.push(item("Brecha CCL", n(m.brecha, 1) + "%", "", true));
+    if(m.riesgo_pais && m.riesgo_pais.valor) { const d = m.riesgo_pais.hace_30d ? m.riesgo_pais.valor - m.riesgo_pais.hace_30d : null;
+      it.push(item("Riesgo país", n(m.riesgo_pais.valor, 0), d != null ? (d > 0 ? "+" : "") + n(d, 0) + " 30d" : "", d != null && d <= 0)); }
+    if(m.inflacion && m.inflacion.valor != null) it.push(item("Inflación " + (m.inflacion.mes || ""), n(m.inflacion.valor, 1) + "%", "", true));
+    (m.indices || []).forEach(x => { if(x.valor != null) it.push(item(x.nombre, n(x.valor, x.valor > 10000 ? 0 : 2), x.var != null ? (x.var > 0 ? "+" : "") + n(x.var, 2) + "%" : "", x.var >= 0)); });
+    if(!it.length) return;
+    document.getElementById("lp-tape").innerHTML = it.join("") + it.join("");
+    document.getElementById("lp-cinta").style.display = "flex";
+  }).catch(() => {});
+})();
 </script>
 </body>
 </html>
