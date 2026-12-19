@@ -304,9 +304,11 @@ def _metricas(r: pd.Series, tasa: float) -> dict:
     años = len(r) / ANUAL
     cagr = eq.iloc[-1] ** (1 / años) - 1 if años > 0 else 0
     vol = r.std() * np.sqrt(ANUAL)
-    dd = (eq / eq.cummax() - 1).min()
+    from .riesgo import max_drawdown, sharpe_exceso
+    dd = -max_drawdown(r)                       # con el capital inicial como primer pico
+    sh = sharpe_exceso(r, tasa, ANUAL)          # misma definición de Sharpe que el analista quant
     return {"retorno": round(float(cagr) * 100, 2), "vol": round(float(vol) * 100, 2),
-            "sharpe": round(float((cagr - tasa) / vol), 2) if vol > 0 else None,
+            "sharpe": round(sh, 2) if sh is not None else None,
             "max_dd": round(float(dd) * 100, 2), "total": round(float(eq.iloc[-1] - 1) * 100, 2)}
 
 
