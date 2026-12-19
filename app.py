@@ -30,9 +30,16 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+
+
+class PedidoBase(BaseModel):
+    """Base de todos los pedidos: NaN o Infinity en un número se rechazan (422) en vez de colarse en cálculos,
+    límites (max/min con NaN no acotan) o conversiones a entero (int(inf) → error 500)."""
+    model_config = ConfigDict(allow_inf_nan=False)
 
 from tradingagents_ar import CONFIG
 from tradingagents_ar.agentes.grafo import TradingAgentsAR
@@ -55,6 +62,15 @@ MAX_DIA = int(os.getenv("MAX_ANALISIS_DIA", "30"))
 ETAPAS = ["datos", "analistas", "debate", "trader", "riesgo", "gestor", "final"]
 
 app = FastAPI(title="TradingAgents-AR")
+
+
+@app.exception_handler(RequestValidationError)
+async def _pedido_invalido(request: Request, exc: RequestValidationError):
+    """422 sin repetir el valor recibido: un NaN o Infinity enviado no se puede volver a escribir en JSON
+    (FastAPI lo devolvía en el detalle y terminaba en error 500)."""
+    errores = [{"campo": ".".join(str(x) for x in e.get("loc", ())[1:]), "error": str(e.get("msg", ""))[:200]}
+               for e in exc.errors()]
+    return JSONResponse({"detail": "Datos inválidos en el pedido.", "errores": errores}, status_code=422)
 db.iniciar()
 COOKIE = "ta_sesion"
 
@@ -82,7 +98,7 @@ RE_MAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 RE_TICKER = re.compile(r"^[A-Z0-9][A-Z0-9./\-]{0,14}$")
 
 
-class Pedido(BaseModel):
+class Pedido(PedidoBase):
     ticker: str
     email: Optional[str] = ""
     tipo: Optional[str] = None
@@ -113,7 +129,7 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
         id_ = res["id"]
         t["id_reporte"] = id_
         t["resultado"] = res
-        progreso("mail", f"Enviando el informe a {ped.email}")
+        progreso("mail", "Enviando el informe por mail")      # sin la dirección: el estado se consulta por ID
         try:
             asunto, cuerpo = reporte_mail.armar(res, f"{url_base}?r={id_}")
             ok, det = notificar.enviar_html(ped.email, asunto, cuerpo)
@@ -148,7 +164,7 @@ ARCHIVO_CLAVES = os.getenv("CLAVES_ARCHIVO", os.path.expanduser("~/.tradingagent
 AJUSTES_PERMITIDOS = {"TA_CALIDAD": ("maxima", "economica"), "TA_ESFUERZO": ("low", "medium", "high")}
 
 
-class PedidoAdmin(BaseModel):
+class PedidoAdmin(PedidoBase):
     codigo: Optional[str] = ""
     proveedor: Optional[str] = None
     clave: Optional[str] = None
@@ -279,7 +295,7 @@ def analizar(ped: Pedido, request: Request):
         if en_curso >= 6:
             raise HTTPException(429, "Hay muchos análisis en curso. Probá en unos minutos.")
     inst = resolver(ped.ticker, ped.tipo or None)
-    id_ = uuid.uuid4().hex[:14]
+    id_ = uuid.uuid4().hex       # 128 bits: el ID funciona como enlace para compartir, no tiene que ser adivinable
     TRABAJOS[id_] = {"estado": "en_cola", "etapa": None, "pasos": [], "ticker": inst.ticker,
                      "tipo": inst.tipo, "creado": time.time()}
     url_base = os.getenv("PUBLIC_URL") or str(request.base_url)
@@ -292,7 +308,10 @@ def estado(id_: str, desde: int = 0):
     t = TRABAJOS.get(id_)
     if not t:
         raise HTTPException(404, "No encontré ese análisis (puede que el servidor se haya reiniciado).")
-    out = {k: t.get(k) for k in ("estado", "etapa", "ticker", "tipo", "error", "mail", "id_reporte")}
+    out = {k: t.get(k) for k in ("estado", "etapa", "ticker", "tipo", "error", "id_reporte")}
+    m = t.get("mail")
+    out["mail"] = ({"ok": m.get("ok"), "detalle": "" if m.get("ok") else "revisá la dirección o probá más tarde"}
+                   if m else None)        # sin la dirección ni el error crudo del proveedor de mail
     out["pasos"] = t["pasos"][desde:]
     out["n_pasos"] = len(t["pasos"])
     out["segundos"] = round(time.time() - t.get("inicio", time.time()), 1) if t.get("inicio") else 0
@@ -303,7 +322,7 @@ def estado(id_: str, desde: int = 0):
 
 @app.get("/api/reporte/{id_}")
 def reporte(id_: str):
-    if not re.match(r"^[a-f0-9]{14}$", id_):
+    if not re.match(r"^(?:[a-f0-9]{14}|[a-f0-9]{32})$", id_):
         raise HTTPException(404)
     try:
         guardado = db.leer_analisis(id_)
@@ -325,20 +344,89 @@ def salud():
 
 # ================================================================== LOGIN POR MAIL
 
-class PedidoLogin(BaseModel):
+class PedidoLogin(PedidoBase):
     email: str
     codigo: Optional[str] = None
 
 
 def _es_local(request: Request) -> bool:
-    return (request.client.host if request.client else "") in ("127.0.0.1", "::1", "localhost")
+    """Solo la compu del usuario (iniciar_local.py): conexión directa desde 127.0.0.1, sin ningún encabezado de
+    proxy y fuera de Render. En Render también llegan pedidos internos desde 127.0.0.1 (se ven en los logs), así
+    que la IP sola no alcanza: el modo local muestra el código de acceso en pantalla y nunca debe activarse ahí."""
+    if os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"):
+        return False
+    if any(request.headers.get(h) for h in ("x-forwarded-for", "cf-connecting-ip", "true-client-ip", "forwarded",
+                                            "x-real-ip", "cf-ray")):
+        return False
+    return (request.client.host if request.client else "") in ("127.0.0.1", "::1")
+
+
+def _ip_cliente(request: Request) -> str:
+    """IP del cliente para los límites.
+    - CF-Connecting-IP: Render tiene Cloudflare adelante y Cloudflare lo PISA en cada pedido (el cliente no lo
+      puede fijar a través de Cloudflare).
+    - True-Client-IP NO se usa: Cloudflare solo lo agrega en planes Enterprise; si no lo agrega, pasa el valor
+      que mande el cliente.
+    - X-Forwarded-For: Render no lo limpia (solo agrega al final): el primer valor lo elige el cliente, así que
+      se usa el último.
+    Si alguien llegara al servidor sin pasar por Cloudflare podría inventar CF-Connecting-IP: para eso están
+    además los topes por mail y global de login_codigo, que no dependen de ningún encabezado."""
+    v = (request.headers.get("cf-connecting-ip") or "").strip()
+    if v:
+        return v[:64]
+    xff = [x.strip() for x in (request.headers.get("x-forwarded-for") or "").split(",") if x.strip()]
+    if xff:
+        return xff[-1][:64]
+    return request.client.host if request.client else "?"
+
+
+def _limite(clave: tuple, maximo: int, ventana_seg: int, mensaje: str) -> None:
+    """Ventana deslizante guardada en la base (db.contar_intento): no se pierde al reiniciar el servidor, vale
+    para todas las instancias y no se puede saltear con pedidos en paralelo."""
+    if db.contar_intento("|".join(str(x) for x in clave), ventana_seg) > maximo:
+        raise HTTPException(429, mensaje)
+
+
+def _reiniciar_limites() -> None:
+    """Solo para pruebas."""
+    db.borrar_limites()
+
+
+def _limite_ip(request: Request, accion: str, maximo: int, ventana_seg: int = 900) -> None:
+    """Límite por IP para el login: frena que alguien pida o pruebe códigos en masa desde una dirección."""
+    _limite((accion, _ip_cliente(request)), maximo, ventana_seg,
+            "Demasiados intentos desde tu conexión. Esperá unos minutos.")
+
+
+ESPERA_CODIGO_SEG = 45          # entre dos códigos para el mismo mail
+CODIGOS_POR_MAIL_HORA = 5        # además de la espera de 45 s entre códigos (db.crear_codigo)
+CODIGOS_GLOBAL_15MIN = 300       # tope total: protege la cuota de mails aunque se falsifique la IP
+
+
+@app.get("/api/diagnostico/ip")
+def diagnostico_ip(request: Request):
+    """SOLO en staging (TA_STAGING=1): muestra qué IP usa el servidor para los límites y qué encabezados llegaron,
+    para verificar en Render que Cloudflare pisa CF-Connecting-IP. En producción no existe (404)."""
+    if os.getenv("TA_STAGING") != "1":
+        raise HTTPException(404, "No encontrado")
+    h = request.headers
+    return {"ip_usada_para_limites": _ip_cliente(request), "cf_connecting_ip": h.get("cf-connecting-ip"),
+            "true_client_ip": h.get("true-client-ip"), "x_forwarded_for": h.get("x-forwarded-for"),
+            "cf_ray": bool(h.get("cf-ray")), "cliente_tcp": request.client.host if request.client else None,
+            "modo_local": _es_local(request)}
 
 
 @app.post("/api/login/codigo")
 def login_codigo(p: PedidoLogin, request: Request):
+    _limite_ip(request, "codigo", 6)
     email = p.email.strip().lower()
     if not RE_MAIL.match(email):
         raise HTTPException(400, "El mail no parece válido.")
+    _limite(("mail45", email), 1, ESPERA_CODIGO_SEG, "Ya te mandamos un código hace unos segundos. Revisá tu mail (y Spam).")
+    _limite(("global", "codigo"), CODIGOS_GLOBAL_15MIN, 900,
+            "Hay demasiados pedidos de código en este momento. Probá de nuevo en unos minutos.")
+    _limite(("mail", email), CODIGOS_POR_MAIL_HORA, 3600,
+            "Ya pediste varios códigos para este mail en la última hora. Revisá tu mail (y Spam) o esperá un rato.")
     codigo = db.crear_codigo(email)
     if codigo is None:
         raise HTTPException(429, "Ya te mandamos un código hace unos segundos. Revisá tu mail (y Spam).")
@@ -357,6 +445,7 @@ def login_codigo(p: PedidoLogin, request: Request):
 
 @app.post("/api/login/verificar")
 def login_verificar(p: PedidoLogin, request: Request, response: Response):
+    _limite_ip(request, "verificar", 20)
     email = p.email.strip().lower()
     token = db.verificar_codigo(email, p.codigo or "")
     if not token:
@@ -385,7 +474,7 @@ def yo(request: Request):
             "seguimientos": len(db.seguimientos(e)), "tiene_portafolio": bool(db.leer_portafolio(e))}
 
 
-class PedidoPrefs(BaseModel):
+class PedidoPrefs(PedidoBase):
     dia_mail: Optional[int] = None
     mail_semanal: Optional[bool] = None
 
@@ -404,7 +493,7 @@ def preferencias(p: PedidoPrefs, request: Request):
 
 # ================================================================== MEMORIA: ESTRATEGIAS SEGUIDAS
 
-class PedidoSeguir(BaseModel):
+class PedidoSeguir(PedidoBase):
     ticker: str
     tipo: Optional[str] = None
     estrategia: Optional[str] = ""
@@ -468,21 +557,21 @@ def enviar_ahora(request: Request):
 
 # ================================================================== PORTAFOLIO
 
-class PedidoTexto(BaseModel):
+class PedidoTexto(PedidoBase):
     texto: str
 
 
-class PedidoIOL(BaseModel):
+class PedidoIOL(PedidoBase):
     usuario: str
     clave: str
 
 
-class PedidoManual(BaseModel):
+class PedidoManual(PedidoBase):
     posiciones: list
     efectivo: Optional[dict] = None
 
 
-class PedidoOptim(BaseModel):
+class PedidoOptim(PedidoBase):
     tasa_libre: Optional[float] = 4.0
     peso_max: Optional[float] = 40.0
 
@@ -588,7 +677,7 @@ def portafolio_robustez(p: PedidoOptim, request: Request):
     return JSONResponse(_ROBUSTEZ[clave])
 
 
-class PedidoPlan(BaseModel):
+class PedidoPlan(PedidoBase):
     tasa_libre: Optional[float] = 4.0
     peso_max: Optional[float] = 40.0
     banda: Optional[float] = 5.0
@@ -694,7 +783,7 @@ def portafolio_situacion(p: PedidoOptim, request: Request):
     return JSONResponse(json.loads(json.dumps({"valuacion": v, "situacion": s}, default=float)))
 
 
-class PedidoCostos(BaseModel):
+class PedidoCostos(PedidoBase):
     costos: dict
 
 
@@ -748,7 +837,7 @@ def portafolio_expectativas(p: PedidoOptim, request: Request):
     return JSONResponse(json.loads(json.dumps({**ex, "guardado": guardado}, default=float)))
 
 
-class PedidoVistas(BaseModel):
+class PedidoVistas(PedidoBase):
     vistas: dict = {}
     minimos: dict = {}
 
@@ -786,7 +875,7 @@ def portafolio_vistas(p: PedidoVistas, request: Request):
     return {"ok": True}
 
 
-class PedidoSimular(BaseModel):
+class PedidoSimular(PedidoBase):
     tasa_libre: Optional[float] = 4.0
     peso_max: Optional[float] = 40.0
     conservar: Optional[float] = 25.0
@@ -992,7 +1081,7 @@ def mercado_hoy():
 
 # ================================================================== mejor cartera de Argentina
 
-class PedidoMercado(BaseModel):
+class PedidoMercado(PedidoBase):
     respuestas: Optional[dict] = None
     horizonte_meses: Optional[int] = 36
     presupuesto: Optional[float] = 1000000
@@ -1008,7 +1097,7 @@ _MERCADO_CACHE: dict = {}
 
 def _mercado_resultado(perfil: str, m: dict) -> dict:
     """Mejor cartera para estos datos, guardada en memoria y en la base (sobrevive a reinicios)."""
-    clave = json.dumps(["res_mercado", _hoy(), perfil, m["horizonte_meses"], round(m["presupuesto"]), m["moneda_presupuesto"],
+    clave = json.dumps(["res_mercado", quant_mod.VERSION_MODELO, _hoy(), perfil, m["horizonte_meses"], round(m["presupuesto"]), m["moneda_presupuesto"],
                         m["moneda_medida"], bool(m.get("sin_cripto")), m.get("metodo", "markowitz")])
     if clave in _MERCADO_CACHE:
         return _MERCADO_CACHE[clave]
@@ -1019,7 +1108,9 @@ def _mercado_resultado(perfil: str, m: dict) -> dict:
                                    bool(m.get("sin_cripto")), m.get("metodo", "markowitz"))
         except Exception as err:  # noqa: BLE001
             raise HTTPException(502, f"No se pudieron bajar los datos del mercado: {err}")
-        return json.loads(json.dumps(res, default=float))
+        if res.get("error"):
+            raise HTTPException(400, res["error"])
+        return _finito(json.loads(json.dumps(res, default=float)))
     res = cacheado(clave, calcular, ttl_horas=6)
     if len(_MERCADO_CACHE) > 30:
         _MERCADO_CACHE.clear()
@@ -1042,8 +1133,11 @@ def mercado_armar(p: PedidoMercado, request: Request):
     cfg.pop("actualizado", None)
     cfg.pop("ultimo_envio", None)
     if p.respuestas:
-        cfg["perfil"], cfg["puntos"] = quant_mod.perfil_de_respuestas(p.respuestas)
-        cfg["respuestas"] = p.respuestas
+        try:
+            cfg["perfil"], cfg["puntos"] = quant_mod.perfil_de_respuestas(p.respuestas)
+        except ValueError as ex:
+            raise HTTPException(400, str(ex)) from None
+        cfg["respuestas"] = quant_mod.respuestas_validas(p.respuestas)
     if not cfg.get("perfil"):
         raise HTTPException(400, "Respondé las 5 preguntas del perfil de riesgo.")
     meses = max(1, min(360, int(p.horizonte_meses or 36)))
@@ -1069,7 +1163,7 @@ def mercado_armar(p: PedidoMercado, request: Request):
 
 # ================================================================== analista quant
 
-class PedidoQuantConfig(BaseModel):
+class PedidoQuantConfig(PedidoBase):
     respuestas: Optional[dict] = None   # cuestionario de riesgo (5 preguntas, 1 a 4 puntos)
     perfil: Optional[str] = None        # o el perfil elegido a mano
     frecuencia: Optional[str] = "mensual"
@@ -1103,7 +1197,10 @@ def quant_config_guardar(p: PedidoQuantConfig, request: Request):
     e = _requiere_sesion(request)
     previo = db.leer_quant_config(e) or {}
     if p.respuestas:
-        perfil, puntos = quant_mod.perfil_de_respuestas(p.respuestas)
+        try:
+            perfil, puntos = quant_mod.perfil_de_respuestas(p.respuestas)
+        except ValueError as ex:
+            raise HTTPException(400, str(ex)) from None
     elif p.perfil in quant_mod.PERFILES:
         perfil, puntos = p.perfil, previo.get("puntos")
     elif previo.get("perfil"):
@@ -1111,7 +1208,7 @@ def quant_config_guardar(p: PedidoQuantConfig, request: Request):
     else:
         raise HTTPException(400, "Respondé el cuestionario de riesgo.")
     tel = re.sub(r"[^0-9+]", "", p.tel or previo.get("tel") or "")
-    cfg = {"perfil": perfil, "puntos": puntos, "respuestas": p.respuestas or previo.get("respuestas"),
+    cfg = {"perfil": perfil, "puntos": puntos, "respuestas": quant_mod.respuestas_validas(p.respuestas) if p.respuestas else previo.get("respuestas"),
            "frecuencia": p.frecuencia if p.frecuencia in quant_envio.FRECUENCIAS else "mensual",
            "universo": p.universo if p.universo in ("con_cripto", "sin_cripto") else "con_cripto",
            "canal": p.canal if p.canal in ("mail", "whatsapp", "ambos") else "mail",
@@ -1141,7 +1238,7 @@ def _finito(o):
 def _quant_resultado(e: str, cfg: dict) -> dict:
     """Resultado del analista para este usuario, guardado en memoria y en la base (sobrevive a reinicios)."""
     hist = db.quant_historial(e, 12)
-    clave = json.dumps(["res_quant4", e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
+    clave = json.dumps(["res_quant5", quant_mod.VERSION_MODELO, e, _hoy(), cfg.get("perfil"), cfg.get("universo"), cfg.get("banda"),
                         cfg.get("capital"), cfg.get("modelo_reinicio"),
                         hist[0]["fecha"] if hist else None, hist[0].get("creado") if hist else None])
     if clave in _QUANT_CACHE:
@@ -1239,7 +1336,8 @@ def _calentar_al_arrancar():
         traceback.print_exc()
 
 
-threading.Thread(target=_calentar_al_arrancar, daemon=True).start()
+if os.getenv("TA_SIN_PRECALENTAR") != "1":       # las pruebas lo apagan para no tocar la red al importar la app
+    threading.Thread(target=_calentar_al_arrancar, daemon=True).start()
 
 
 @app.get("/api/tareas/semanal")
