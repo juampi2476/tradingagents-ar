@@ -265,33 +265,893 @@ textarea:focus{border-color:var(--ind)}
 .mailok{display:inline-block}
 @media(max-width:640px){.usr .sub{display:none}#modoPill{display:none}.logo p{display:none}.logo h1{font-size:16px}.vistas button{padding:10px 8px;font-size:13px}header{flex-wrap:wrap}}
 .seguir-cta{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;border-radius:12px;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.25);font-size:13px}
+/* Academia: usa los colores y componentes del sitio, sin dependencias externas. */
+.vistas{flex-wrap:wrap}
+.vistas button{white-space:nowrap}
+.edu-help{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;margin-left:6px;border:1px solid var(--borde);border-radius:50%;background:rgba(129,140,248,.10);color:var(--ind2);font-size:12px;font-weight:800;cursor:pointer;vertical-align:middle}
+.edu-help:hover,.edu-help:focus-visible{background:var(--ind);color:white;outline:2px solid var(--cian);outline-offset:2px}
+.edu-hero{display:grid;grid-template-columns:1.7fr 1fr;gap:20px;align-items:center;padding:26px;margin-bottom:20px;background:linear-gradient(120deg,rgba(99,102,241,.19),transparent 68%),linear-gradient(180deg,var(--card),var(--bg2))}
+.edu-kicker{color:var(--cian);font-size:12px;font-weight:700;margin:0 0 9px}
+.edu-hero h2{font-size:clamp(25px,3.3vw,36px);line-height:1.13;letter-spacing:-.9px;margin:0 0 12px}
+.edu-lead{color:var(--mut);font-size:14px;line-height:1.65;margin:0 0 16px;max-width:640px}
+.edu-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.edu-primary{width:auto;margin:0;padding:11px 17px;font-size:13px}
+.edu-progress-panel{padding:19px;border:1px solid var(--borde);border-radius:14px;background:rgba(7,11,23,.46)}
+.edu-progress-panel strong{font-size:23px;letter-spacing:-.5px}
+.edu-progress-panel p{margin:5px 0 12px;color:var(--mut);font-size:12px}
+.edu-progress-panel progress{width:100%;height:8px;border:0;border-radius:9px;overflow:hidden;accent-color:var(--ind2)}
+.edu-progress-panel progress::-webkit-progress-bar{background:rgba(255,255,255,.08)}
+.edu-progress-panel progress::-webkit-progress-value{background:linear-gradient(90deg,var(--ind),var(--cian))}
+.edu-top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin:18px 0 12px}
+.edu-top h3,.edu-gloss h3{font-size:18px;margin:0 0 5px}
+.edu-top p,.edu-gloss>p{font-size:13px;color:var(--mut);margin:0;line-height:1.5}
+.edu-search{width:min(100%,330px)}
+.edu-search label{margin:0 0 6px}
+.edu-filter{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 16px}
+.edu-filter button[aria-pressed=true]{background:rgba(99,102,241,.27);border-color:var(--ind2);color:var(--txt)}
+.edu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.edu-lesson{display:flex;flex-direction:column;gap:10px;padding:17px;min-width:0}
+.edu-lesson-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.edu-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:rgba(99,102,241,.18);font-size:21px;flex-shrink:0}
+.edu-lesson h4{font-size:15.5px;margin:0;line-height:1.35}
+.edu-lesson p{font-size:13px;line-height:1.55;color:var(--mut);margin:0;flex:1}
+.edu-lesson button{align-self:flex-start;margin-top:2px}
+.edu-complete{font-size:11px;color:#86efac;font-weight:600}
+.edu-level{font-size:11px;color:var(--mut)}
+.edu-gloss{margin-top:24px}
+.edu-gloss-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px}
+.edu-gloss details{border:1px solid var(--borde);border-radius:10px;background:var(--bg2);padding:12px}
+.edu-gloss summary{cursor:pointer;font-size:13px;font-weight:700}
+.edu-gloss details p{font-size:13px;color:var(--mut);line-height:1.55;margin:10px 0 0}
+.edu-empty{color:var(--mut);padding:24px 0;font-size:14px}
+.edu-dialog{max-width:min(610px,calc(100% - 26px));width:610px;max-height:calc(100% - 26px);overflow:auto;padding:0;border:1px solid rgba(129,140,248,.35);border-radius:20px;color:var(--txt);background:linear-gradient(180deg,var(--card),var(--bg2));box-shadow:0 26px 85px rgba(0,0,0,.62)}
+.edu-dialog::backdrop{background:rgba(3,6,15,.76);backdrop-filter:blur(5px)}
+.edu-dbody{padding:24px}
+.edu-dtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;color:var(--mut);font-size:12px}
+.edu-dtop button{font-size:16px;padding:5px 9px}
+.edu-dtitle{font-size:27px;line-height:1.18;letter-spacing:-.4px;margin:10px 0}
+.edu-dtext{font-size:14px;line-height:1.7;color:var(--mut);margin:0 0 16px}
+.edu-dsteps{display:grid;gap:11px;margin:16px 0}
+.edu-dstep{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid var(--borde);border-radius:12px;background:rgba(255,255,255,.025);font-size:13.5px;line-height:1.55}
+.edu-dstep span:first-child{display:grid;place-items:center;background:rgba(99,102,241,.2);color:#c7d2fe;width:24px;height:24px;border-radius:7px;font-size:12px;font-weight:800;flex-shrink:0}
+.edu-dexample{padding:13px 14px;border-left:3px solid var(--cian);background:rgba(34,211,238,.06);border-radius:0 10px 10px 0;font-size:13px;line-height:1.6;margin:14px 0}
+.edu-dcaution{color:#fcd34d;font-size:12.5px;line-height:1.6;margin:12px 0}
+.edu-dfooter{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--borde);padding:16px 24px}
+.edu-dfooter .edu-actions{margin-left:auto}
+.edu-tourbar{display:flex;gap:5px;margin-bottom:19px}
+.edu-tourbar span{height:5px;flex:1;border-radius:5px;background:rgba(255,255,255,.10)}
+.edu-tourbar span.active{background:linear-gradient(90deg,var(--ind),var(--cian))}
+.edu-tour-visual{display:flex;gap:15px;align-items:center;margin:6px 0 16px}
+.edu-tour-visual .edu-icon{width:64px;height:64px;font-size:30px}
+.edu-tour-bullets{margin:0;padding-left:19px;color:var(--txt);font-size:14px;line-height:1.75}
+.edu-note{font-size:12px;line-height:1.6;color:var(--mut);margin:20px 0 0}
+.edu-dialog button:focus-visible,.edu-lesson button:focus-visible,.edu-filter button:focus-visible{outline:2px solid var(--cian);outline-offset:3px}
+@media(max-width:820px){.edu-hero{grid-template-columns:1fr}.edu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:530px){.edu-hero{padding:18px}.edu-grid,.edu-gloss-grid{grid-template-columns:1fr}.edu-dbody{padding:19px}.edu-dfooter{padding:14px 19px}.edu-dtitle{font-size:23px}.edu-dfooter .edu-actions{margin-left:0}.edu-top{align-items:stretch}.edu-search{width:100%}}
+@media(prefers-reduced-motion:reduce){#v-academia{animation:none}}
+#v-academia [hidden],#edu-dialog [hidden]{display:none!important}
+/* Mantiene visibles los botones aunque un tutorial sea más largo que la pantalla. */
+.edu-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+.edu-dbody{min-height:0;overflow:auto}
+.edu-dfooter{flex-shrink:0;background:var(--bg2)}
+
+/* TradingAgents AR — interfaz de trabajo, sin dependencias nuevas. */
+:root{
+  color-scheme:dark;
+  --bg:#0c121b;--bg2:#111a25;--card:#141f2d;--card2:#1a2736;
+  --borde:rgba(160,185,205,.15);--txt:#e8eef4;--mut:#a4b3c3;--dim:#8597a9;
+  --ind:#42b4a6;--ind2:#78d7c9;--cian:#78d7c9;--verde:#34d399;--rojo:#fb7185;
+  --r:13px;
+  --surface:#172331;--line:rgba(160,185,205,.12);--accent:#78d7c9;
+}
+html{scrollbar-color:#384b58 var(--bg);scroll-padding-top:18px}
+body{background:var(--bg);font-size:14px}
+.wrap{display:grid;grid-template-columns:214px minmax(0,1fr);
+  grid-template-areas:"header header" "nav market" "nav status" "nav view" "nav footer";
+  grid-template-rows:auto auto auto 1fr auto;align-items:start;column-gap:24px;row-gap:0;
+  max-width:1600px;min-height:100vh;padding:0 30px 36px}
+.wrap>header{grid-area:header;min-height:76px;margin:0 0 22px; padding:16px 0;border-bottom:1px solid var(--line)}
+.logo{min-width:0;gap:12px}
+.logo .m{width:39px;height:39px;border-radius:10px;background:#153f42;color:#a1e8d9;
+  border:1px solid rgba(120,215,201,.28);font-size:16px;letter-spacing:-1px;
+  box-shadow:none}
+.logo h1{font-size:19px;letter-spacing:-.55px;font-weight:750}
+.logo p{font-size:11.5px;line-height:1.4;letter-spacing:.1px}
+.header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+#usrBox{min-width:0}
+.usr{min-width:0}.usr .av{background:#263b48;color:var(--accent)}
+#modoPill{display:inline-flex;align-items:center;gap:7px;font-size:11px;padding:7px 10px;color:var(--accent);background:rgba(120,215,201,.06);border-color:rgba(120,215,201,.18)}
+#modoPill::before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+#modoPill.warn{color:#f4cf8c;background:rgba(245,158,11,.06);border-color:rgba(245,158,11,.22)}
+#usrBox>button{background:#dceeea;color:#183632;border-color:transparent;font-weight:700}
+#usrBox>button:hover{background:#b4e8db}
+.wrap>.vistas{grid-area:nav;position:sticky;top:20px;align-self:start;display:flex;flex-direction:column;gap:4px;margin:0;padding:8px;background:#111a25;border:1px solid var(--line);border-radius:14px}
+.vistas .nav-label{padding:10px 12px 8px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.vistas button{display:flex;align-items:center;gap:10px;margin:0;padding:12px 11px;min-height:45px;border:1px solid transparent;border-radius:8px;font-size:13px;font-weight:600;line-height:1.25;text-align:left;white-space:normal;color:var(--mut);transition:background .16s,color .16s}
+.vistas button:hover{background:rgba(255,255,255,.04);color:var(--txt)}
+.vistas button.on{background:rgba(120,215,201,.10);border-color:rgba(120,215,201,.22);color:#b7eee4;box-shadow:inset 3px 0 var(--accent)}
+.vistas button .nav-icon{display:grid;place-items:center;flex:none;width:23px;height:23px;font-size:15px;line-height:1;color:inherit}
+.vistas button .n{margin-left:auto;background:rgba(120,215,201,.12);color:var(--accent)}
+.vistas button[data-v=academia]{margin-top:7px;border-top-color:var(--line)}
+.wrap>.mercado{grid-area:market;display:flex;gap:0;min-width:0;margin:0 0 20px;padding:0;min-height:63px;background:#111a25;border:1px solid var(--line);border-radius:12px;scrollbar-width:thin;scrollbar-color:#384b58 transparent}
+.mercado::-webkit-scrollbar{display:block;height:4px}
+.mercado::-webkit-scrollbar-thumb{background:#384b58;border-radius:5px}
+.mk{flex:1 0 auto;min-width:126px;max-width:none;border:0;border-right:1px solid var(--line);border-radius:0;background:transparent;padding:11px 15px}
+.mk:last-child{border-right:0}
+.mk .k{color:var(--mut);font-size:11px;letter-spacing:.05px}
+.mk .v{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.5px;margin-top:4px}
+.mk .s{font-size:10.5px;margin-top:3px}
+#mercado:empty{display:none}
+.market-empty{font-size:12px;color:var(--mut);padding:16px;align-self:center}
+#conexionAviso{grid-area:status;margin:-7px 0 17px;display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid rgba(245,158,11,.23);background:rgba(245,158,11,.07);color:#f4cf8c;border-radius:9px;font-size:12px;line-height:1.5}
+#conexionAviso[hidden]{display:none!important}
+.wrap>.vista{grid-area:view;min-width:0}
+.wrap>footer{grid-area:footer;margin:36px 0 0;padding-top:20px;text-align:left;border-top:1px solid var(--line);max-width:none;color:var(--dim);font-size:11.5px}
+.workspace-title{margin:0 0 19px}
+.workspace-title h2{font-size:clamp(24px,2.6vw,32px);line-height:1.18;margin:0 0 5px;letter-spacing:-.9px;font-weight:700}
+.workspace-title p{margin:0;color:var(--mut);font-size:13px;line-height:1.45}
+.card,.est-card{min-width:0;background:var(--card);border:1px solid var(--borde);border-radius:var(--r);padding:21px;box-shadow:0 3px 9px rgba(0,0,0,.09)}
+.card .card{background:var(--bg2);box-shadow:none}
+.g2,.g3,.top,.params,.hero,.kpis,.carteras,.qestr{min-width:0}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px;margin-bottom:17px}
+.g3{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:17px;margin-bottom:17px}
+.g2>*,.g3>*,.top>*,.fila>*,.kpis>*,.params>*,.qestr>*,.carteras>*,.edu-grid>*{min-width:0}
+.fila{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+.kpi{padding:13px 12px;border-radius:10px;box-shadow:none;background:var(--bg2)}
+.kpi .v,.param .v{font-size:clamp(15px,1.45vw,20px);font-weight:600;letter-spacing:-.6px;overflow-wrap:anywhere}
+.kpi .s{line-height:1.4;margin-top:4px}
+.ctit{gap:6px 12px;margin-bottom:14px}
+.ctit h4{font-size:16px;font-weight:680;letter-spacing:-.2px;line-height:1.4}
+.ctit .sub{font-size:12px;line-height:1.45}
+.sub,.nota{line-height:1.6}
+.nota{font-size:12px;color:var(--dim)}
+.hero{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:18px}
+.hero>.card:first-child{background:radial-gradient(ellipse at 85% 0%,rgba(61,158,149,.13),transparent 58%),var(--card);padding:28px}
+.hero h2{font-size:clamp(28px,3.1vw,42px);line-height:1.14;letter-spacing:-1.55px;margin:11px 0 14px;font-weight:700;max-width:540px}
+.hero h2 span{background:none;color:var(--accent)}
+.hero .lead{font-size:14px;line-height:1.75;max-width:58ch;margin:0 0 22px}
+.hero .tag{border-color:rgba(120,215,201,.16);background:rgba(120,215,201,.07);color:var(--accent);text-transform:none;letter-spacing:.05px;font-size:11px;padding:5px 8px}
+.flujo{gap:5px;line-height:1.4;font-size:11px}
+.flujo b{background:#1d3039;border-color:rgba(120,215,201,.15);color:#d0e5e0;font-size:11px;padding:5px 7px}
+.feats{gap:0;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:26px;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.feats div{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;background:rgba(12,18,27,.30);padding:14px 13px;gap:5px;min-width:0}
+.feats div:nth-child(2n){border-right:0}.feats div:nth-last-child(-n+2){border-bottom:0}
+.feats i{font-size:17px;line-height:1.3}.feats b{font-size:12px;line-height:1.4}.feats span{font-size:11.5px;line-height:1.55}
+#form{padding:25px}
+.form-heading{font-size:20px;font-weight:700;letter-spacing:-.4px;margin:0 0 15px}
+label{font-size:12px;color:#b5c2d0;margin-top:14px;font-weight:600}
+input:not([type=radio]):not([type=checkbox]):not([type=file]),select,textarea{min-width:0;background:#0e1823;border-color:rgba(160,185,205,.20);border-radius:8px;padding:12px 12px;color:var(--txt);font-size:14px;box-shadow:none}
+input::placeholder,textarea::placeholder{color:#8497a9;opacity:1}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(120,215,201,.12)!important}
+input[type=radio],input[type=checkbox]{accent-color:var(--ind)}
+.chips{gap:5px;margin-top:9px}
+.chip{border-radius:6px;padding:6px 7px;background:#1b2a38;color:#b4c3d0;font-size:11px}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.btn{background:#8ddfce;border:1px solid #8ddfce;color:#122c2a;box-shadow:none;border-radius:8px;font-weight:750;transition:background .15s,transform .15s,border-color .15s;font-size:14px}
+.btn:hover:not(:disabled){background:#b3eadf;border-color:#b3eadf;transform:translateY(-1px)}
+.btn:active:not(:disabled){transform:none}
+.btn .spin{border-color:rgba(18,44,42,.22);border-top-color:#122c2a}
+.btn:disabled{opacity:.58}
+.btn2,.mini{background:#1b2937;border-color:var(--borde);border-radius:8px;padding:9px 12px;font-size:12px;color:#d8e2eb;transition:background .15s,border-color .15s}
+.btn2:hover,.mini:hover{background:#243747;border-color:rgba(120,215,201,.35);color:#f0f7f5}
+.mini{padding:5px 8px;font-size:11px}
+button:focus-visible,summary:focus-visible,a:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.btn2.on,.subtabs button.on,.seg button.on,.tab.on,.edu-filter button[aria-pressed=true]{background:rgba(120,215,201,.13);color:#c4eee7;border-color:rgba(120,215,201,.35)}
+.subtabs{gap:6px;margin-bottom:16px}.subtabs button{padding:10px 12px;border-radius:8px;background:#111c29;line-height:1.3;color:var(--mut)}
+.tabs{background:rgba(12,18,27,.96);padding:8px;gap:6px;border-radius:10px;border:1px solid var(--line)}
+.tab{border-radius:7px}
+.seg{border-radius:7px}
+.qopt{padding:10px 11px;border-radius:8px;line-height:1.5;color:var(--mut);background:#111c28}
+.qopt:has(input:checked){background:rgba(120,215,201,.08);border-color:rgba(120,215,201,.5);color:var(--txt)}
+.qpreg{margin:16px 0 8px}
+.qtit{font-weight:650;line-height:1.5}
+details.que{background:#101c28;border-radius:9px}
+details.que summary{color:#bce8e0}
+details.que[open] summary{border-bottom-color:var(--line)}
+.vacio{padding:40px 18px;line-height:1.6}
+.vacio .ic{font-size:33px}
+.tbl th,table.t th,.tabla th{font-size:11px;line-height:1.4;color:#a5b8ca;background:#111c28;font-weight:650;white-space:nowrap}
+.tbl td,.tbl th,table.t th,table.t td{padding:11px 10px}
+.tbl td{border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.scroll,.tabla{max-width:100%;overflow-x:auto;scrollbar-width:thin}
+.cart,.param,.edu-gloss details{background:#101b27;border-radius:10px}
+.cart.on{background:rgba(120,215,201,.08);border-color:rgba(120,215,201,.5)}
+.tag,.pill{border-radius:7px}
+.badge{font-size:21px;letter-spacing:.2px;border-radius:9px;padding:12px 15px;box-shadow:none}
+.resumen{background:var(--bg2);color:var(--txt);border-radius:10px}
+.modal{background:rgba(4,9,15,.76)}
+.modal .caja,.edu-dialog{background:#142130;border-color:#304353;border-radius:15px;box-shadow:0 26px 70px rgba(0,0,0,.48)}
+.edu-help{width:23px;height:23px;background:rgba(120,215,201,.09);border-color:rgba(120,215,201,.20);color:var(--accent)}
+.edu-help:hover,.edu-help:focus-visible{background:#8ddfce;color:#122c2a}
+.edu-hero{padding:29px;gap:26px;background:radial-gradient(ellipse at 3% 0%,rgba(120,215,201,.13),transparent 55%),var(--card)}
+.edu-kicker{color:var(--accent);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.edu-hero h2{font-size:clamp(25px,3.2vw,37px);letter-spacing:-1.1px}
+.edu-lead{color:var(--mut);font-size:14px}
+.edu-progress-panel{background:#101b27;border-radius:12px;padding:22px}
+.edu-progress-panel strong{font-size:29px;color:#c7efe8}
+.edu-progress-panel progress::-webkit-progress-value,.barra i,.barp i,.medidor i,.edu-tourbar span.active{background:var(--accent)}
+.edu-lesson{padding:18px;gap:12px;transition:border-color .15s,background .15s}
+.edu-lesson:hover{background:#182735;border-color:rgba(120,215,201,.24)}
+.edu-lesson h4{font-size:15px;letter-spacing:-.15px}
+.edu-lesson p{font-size:12.5px;line-height:1.6}
+.edu-icon{background:#213b40;border:1px solid rgba(120,215,201,.15);border-radius:10px}
+.edu-level{color:#b3c7d1}
+.edu-grid{gap:13px}
+.edu-dstep{border-radius:9px;background:#111c29}
+.edu-dstep span:first-child{color:#c3eee6;background:#254447}
+.edu-dfooter{background:#101a25}
+.edu-dialog .edu-dtitle{letter-spacing:-.75px}
+.edu-gloss details{padding:14px}
+.edu-gloss details[open]{border-color:rgba(120,215,201,.28)}
+.analista{border-top-color:var(--accent)}
+@media(max-width:1280px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1100px){
+  .wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"header" "market" "status" "nav" "view" "footer";padding:0 22px 28px;column-gap:0}
+  .wrap>header{margin-bottom:15px}
+  .wrap>.vistas{position:static;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-bottom:21px;padding:5px}
+  .vistas .nav-label{display:none}
+  .vistas button{padding:10px 7px;gap:5px;justify-content:center;text-align:center;font-size:12px}
+  .vistas button.on{box-shadow:inset 0 -2px var(--accent)}
+  .vistas button[data-v=academia]{margin:0;border-top-color:transparent}
+  .vistas button[data-v=academia].on{border-top-color:rgba(120,215,201,.22)}
+  .vistas button .nav-icon{font-size:13px;width:19px}
+  .wrap>.mercado{margin-bottom:14px}
+}
+@media(max-width:900px){
+  .hero,.g2,.g3,.top{grid-template-columns:minmax(0,1fr)}
+  .edu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .carteras{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+  .wrap{padding:0 15px 24px}
+  .wrap>header{min-height:64px;padding:12px 0;gap:8px}
+  .logo .m{width:34px;height:34px;font-size:15px}
+  .logo p{display:none}
+  .logo h1{font-size:16px}
+  .header-actions{gap:5px}
+  .header-actions .btn2{padding:8px 9px;font-size:11.5px}
+  #modoPill{display:none}
+  .wrap>.vistas{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .vistas button{white-space:normal;min-height:42px;font-size:12px}
+  .hero h2{font-size:31px;letter-spacing:-1px}
+  .hero>.card:first-child,#form,.card,.est-card{padding:18px}
+  .workspace-title{margin:0 0 15px}
+  .workspace-title h2{font-size:25px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .edu-hero{grid-template-columns:minmax(0,1fr)}
+  .mk{min-width:116px;padding:10px 12px}
+  .mk .v{font-size:15px}
+}
+@media(max-width:530px){
+  .wrap{padding:0 12px 24px}
+  .vistas button{font-size:11.5px;gap:3px;padding:7px 3px;min-height:43px}
+  .vistas button .nav-icon{width:15px;font-size:12px}
+  .hero>.card:first-child,#form,.card,.est-card{padding:16px}
+  .hero h2{font-size:29px}
+  .hero .lead{font-size:13px}
+  .feats{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:19px}
+  .feats div{padding:11px 9px}.feats span{font-size:11px}
+  .edu-grid,.edu-gloss-grid{grid-template-columns:minmax(0,1fr)}
+  .edu-top{margin-top:16px}
+  .edu-dbody{padding:18px}
+  .edu-dfooter{padding:13px 17px}
+  .qopt{padding:9px}
+  .header-actions{max-width:100%;justify-content:flex-start}
+  .usr .sub{display:none}
+  .alto{height:260px}
+  .dol{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Dirección artística: editorial financiero. Superficies sólidas, contraste cálido,
+   números legibles y movimiento reservado a cambios de contexto. */
+:root{
+  --bg:#080e19;--bg2:#101827;--card:#131e2e;--card2:#192638;
+  --borde:rgba(154,176,215,.14);--txt:#f1f4fa;--mut:#a9b5c8;--dim:#95a4bc;
+  --ind:#899aff;--ind2:#a8b8ff;--cian:#a8b8ff;--accent:#a8b8ff;
+  --line:rgba(154,176,215,.13);--surface:#252e29;
+  --paper:#e9e9de;--ink:#17241d;--grove:#324d36;
+  --ease-out:cubic-bezier(.22,1,.36,1);
+}
+body{background:var(--bg)}
+.wrap{gap:0 26px}
+.wrap>header{border-bottom-color:var(--line);margin-bottom:20px}
+.logo .m{border-radius:9px;background:#a4b2ff;color:#111a31;border:0;font-size:17px;font-weight:800;letter-spacing:-1px}
+.logo h1{font-weight:720;letter-spacing:-.8px;font-size:20px}
+.logo p{color:var(--dim)}
+#usrBox>button{background:#a4b2ff;color:#111a31}
+#modoPill{color:#b8c5ff;background:transparent;border-color:var(--line)}
+.wrap>.vistas,.wrap>.mercado{background:var(--bg2);border-color:var(--line)}
+.vistas button.on{background:#273753;border-color:transparent;color:#e2eaff;box-shadow:inset 3px 0 #a8b8ff}
+.vistas button:hover{background:#1d2d45}
+.vistas button .nav-icon{font-size:18px;font-weight:500;color:#a7b5cd}
+.vistas button.on .nav-icon{color:#ccd8ff}
+.vistas button[data-v=academia]{border-top-color:var(--line)}
+.mk .v{color:var(--txt);letter-spacing:-.4px}
+.card,.est-card{background:var(--card);border-color:var(--line);box-shadow:none}
+.card .card,.cart,.param,.edu-gloss details,.kpi{background:var(--bg2)}
+.hero>.card:first-child{background:var(--card)}
+.hero h2{font-size:clamp(29px,3.3vw,44px)}
+.hero h2 span{color:#b7c6ff}
+.hero .tag{background:transparent;color:var(--dim);border:0;padding:0;font-weight:500;letter-spacing:.08px}
+.flujo b{background:#1d2d45;border-color:var(--line);color:#d8e1f5}
+.feats{border:0;border-radius:0;margin-top:20px;gap:0;border-top:1px solid var(--line)}
+.feats div{background:transparent;padding:13px 12px 13px 0}
+.feats div:nth-child(2n){padding-left:13px}
+.feats i{display:none}
+.feats b{font-size:13px}.feats span{font-size:12px;color:var(--dim)}
+#form label{margin-top:10px}
+#form input:not([type=radio]):not([type=checkbox]):not([type=file]),#form select{padding:10px 12px}
+.form-heading{margin-bottom:11px}
+input:not([type=radio]):not([type=checkbox]):not([type=file]),select,textarea{background:#0c1524;border-color:rgba(154,176,215,.17);color:var(--txt)}
+input::placeholder,textarea::placeholder{color:#95a4bc}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(164,178,255,.10)!important}
+.btn{background:#a4b2ff;color:#101a30;border-color:#a4b2ff;box-shadow:none}
+.btn:hover:not(:disabled){background:#c2ceff;border-color:#c2ceff}
+.btn2,.mini,.chip,.subtabs button{background:#1b2b42;border-color:var(--line);color:#d1dcf1}
+.btn2:hover,.mini:hover{background:#263957;border-color:#455d87}
+.btn2.on,.subtabs button.on,.seg button.on,.tab.on,.edu-filter button[aria-pressed=true]{background:#293d64;color:#e2eaff;border-color:#526da0}
+.tabs{background:rgba(8,14,25,.96)}
+.qopt,details.que,.tbl th,table.t th,.tabla th,.resumen{background:var(--bg2)}
+.qopt:has(input:checked){background:#263a58;border-color:#657db0}
+details.que summary{color:var(--accent)}
+.edu-hero{background:#1a2b45;border-color:var(--line)}
+.edu-kicker{color:var(--accent)}
+.edu-icon{background:#273d65;border:0}
+.edu-progress-panel,.edu-dfooter{background:#101c30}
+.edu-progress-panel strong{color:#c7d5ff}
+.edu-lesson:hover{background:#1e304d;border-color:#4e6690}
+.edu-dialog,.modal .caja{background:#18263d;border-color:#3b5075}
+.edu-dialog .edu-dtitle:focus{outline:none}
+.edu-dstep{background:#101d31}
+.edu-dstep span:first-child{background:#2b426c;color:#d6e0ff}
+.edu-dexample{background:#263a58;border-left-color:#a8b8ff}
+.edu-help{color:var(--accent);background:#273a5d;border-color:#465e88}
+.edu-help:hover,.edu-help:focus-visible{background:#a4b2ff;color:#111a31}
+.edu-dialog::backdrop{background:rgba(6,10,20,.76)}
+/* La portada utiliza la misma navegación y los mismos módulos: no hay una segunda app. */
+.wrap:has(#v-inicio.on){
+  grid-template-areas:"header header" "nav nav" "market market" "status status" "view view" "footer footer";
+  max-width:1500px;grid-template-rows:auto auto auto auto 1fr auto;
+}
+.wrap:has(#v-inicio.on)>.vistas{position:static;display:flex;flex-direction:row;gap:5px;align-items:center;padding:0 0 13px;border:0;border-radius:0;background:transparent;margin-bottom:1px}
+.wrap:has(#v-inicio.on) .nav-label{display:none}
+.wrap:has(#v-inicio.on) .vistas button{padding:11px 15px;border-radius:7px;justify-content:flex-start;text-align:left;min-height:43px;gap:7px}
+.wrap:has(#v-inicio.on) .vistas button.on{box-shadow:none}
+.wrap:has(#v-inicio.on) .vistas button[data-v=academia]{margin:0 0 0 auto;border-top-color:transparent}
+.wrap:has(#v-inicio.on)>.mercado{margin-bottom:20px}
+#v-inicio{min-width:0}
+.home-hero{background:var(--paper);color:var(--ink);display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);min-height:clamp(370px,39vw,510px);border-radius:4px;overflow:hidden}
+.home-copy{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:clamp(30px,5vw,82px);padding-right:clamp(20px,3vw,55px)}
+.home-copy h2{font-family:Inter,system-ui,sans-serif;font-size:clamp(52px,6.8vw,105px);margin:0;line-height:.99;letter-spacing:-.075em;font-weight:670}
+.home-copy h2 em{font-weight:470;color:#4c6948;font-style:normal}
+.home-copy p{line-height:1.65;font-size:clamp(14px,1.35vw,17px);color:#46564c;margin:24px 0 28px;max-width:45ch}
+.home-image{min-width:0;background-color:#617365;background-image:var(--home-photo);background-size:cover;background-position:center;min-height:100%}
+.home-actions{display:flex;align-items:center;gap:12px 22px;flex-wrap:wrap}
+.home-primary,.home-secondary{font-family:inherit;cursor:pointer;font-weight:650;font-size:13px;border-radius:5px;padding:13px 16px;display:inline-flex;align-items:center;gap:18px;line-height:1.4}
+.home-primary{background:#253b28;color:#f3f6e9;border:1px solid #253b28}
+.home-primary:hover{background:#3c563c}
+.home-secondary{border:0;background:none;padding:13px 0;color:#2d4730;text-align:left}
+.home-secondary:hover{text-decoration:underline}
+.home-primary:focus-visible,.home-secondary:focus-visible{outline:2px solid #354f36;outline-offset:4px}
+.home-actions span{font-size:17px;line-height:1}
+.home-tools{display:grid;grid-template-columns:minmax(180px,.65fr) minmax(0,1.85fr);gap:34px;padding:36px 0 0;align-items:start}
+.home-tools-head h3{font-size:clamp(24px,2.6vw,35px);font-weight:650;letter-spacing:-1.2px;line-height:1.2;margin:0 0 8px}
+.home-tools-head p{margin:0;color:var(--mut);font-size:13px;line-height:1.55}
+.home-tool-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line)}
+.home-tool-list button{border:0;border-bottom:1px solid var(--line);background:transparent;display:flex;align-items:center;gap:11px;color:var(--txt);min-width:0;padding:19px 11px 19px 0;cursor:pointer;text-align:left;font-family:inherit}
+.home-tool-list button:nth-child(2n){padding-left:20px;border-left:1px solid var(--line)}
+.home-tool-list button:hover{background:#1c261e}
+.home-tool-symbol{font-size:22px;flex:0 0 26px;text-align:center;color:var(--accent)}
+.home-tool-list strong{display:block;font-size:14px;font-weight:650;line-height:1.35}
+.home-tool-list small{display:block;font-size:12px;color:var(--mut);margin-top:5px;line-height:1.4}
+.home-arrow{margin-left:auto;flex:none;font-size:18px;color:var(--dim)}
+/* La interfaz no se desliza cada vez que se cambia de pestaña.
+   Las transiciones de entrada de bajo recorrido solo se usan para portada y diálogos. */
+.vista.on,.panel.on{animation:none}
+@keyframes ta-intro{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ta-dialog{from{opacity:0;transform:scale(.975)}to{opacity:1;transform:scale(1)}}
+@keyframes ta-fade{from{opacity:0}to{opacity:1}}
+.home-hero{animation:ta-intro 260ms var(--ease-out) both}
+.edu-dialog[open]{animation:ta-dialog 200ms var(--ease-out) both}
+.edu-dialog[open]::backdrop{animation:ta-fade 200ms var(--ease-out) both}
+.modal:not(.oculto){animation:ta-fade 180ms var(--ease-out) both}
+.modal:not(.oculto) .caja{animation:ta-dialog 180ms var(--ease-out) both}
+.btn,.btn2,.home-primary,.home-secondary,.home-tool-list button{transition:background 130ms ease-out,color 130ms ease-out,border-color 130ms ease-out,transform 120ms var(--ease-out)}
+.btn:hover:not(:disabled){transform:none}
+.btn:active:not(:disabled),.btn2:active:not(:disabled),.home-primary:active,.home-secondary:active{transform:scale(.98)}
+@media(max-width:1100px){
+  .wrap:has(#v-inicio.on){grid-template-areas:"header" "nav" "market" "status" "view" "footer"}
+  .wrap>.vistas{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .wrap:has(#v-inicio.on)>.vistas{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-bottom:10px;padding:0}
+  .wrap:has(#v-inicio.on) .vistas button{padding:9px 5px;justify-content:center;text-align:center;gap:4px}
+  .wrap:has(#v-inicio.on) .vistas button[data-v=academia]{margin:0}
+  .home-copy{padding:40px 32px}
+  .home-copy h2{font-size:clamp(47px,7.5vw,76px)}
+  .home-tools{grid-template-columns:1fr;gap:18px;padding-top:25px}
+  .home-tools-head{display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .home-tools-head h3{margin-bottom:0}
+}
+@media(max-width:740px){
+  .wrap{gap:0}
+  .wrap>header{margin-bottom:13px}
+  .wrap>.vistas,.wrap:has(#v-inicio.on)>.vistas{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .vistas button[data-v=inicio]{grid-column:1/-1;min-height:33px;padding:7px 8px!important}
+  .vistas button.on{box-shadow:inset 0 -2px var(--accent)}
+  .vistas button .nav-icon{font-size:14px}
+  .home-hero{grid-template-columns:1fr}
+  .home-copy{padding:30px 24px 28px}
+  .home-copy h2{font-size:clamp(49px,11vw,74px)}
+  .home-copy p{margin:17px 0 21px;font-size:14px}
+  .home-image{height:clamp(175px,42vw,270px);min-height:0;background-position:center 49%}
+  .home-actions{gap:6px 16px}
+  .home-primary,.home-secondary{font-size:12px;padding-block:12px}
+  .home-tool-list{grid-template-columns:1fr}
+  .home-tool-list button:nth-child(2n){padding-left:0;border-left:0}
+  .home-tool-list button{padding:14px 6px 14px 0}
+  .home-tool-list strong{font-size:13.5px}
+  .hero #form{grid-row:1}
+  #v-inicio .home-hero{border-radius:5px}
+  .feats div:nth-child(2n){padding-left:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+/* Brand mark doubles as home navigation, keeping the narrow layout compact. */
+button.logo{font:inherit;color:inherit;background:transparent;border:0;padding:0;text-align:left;cursor:pointer}
+button.logo:hover h1{color:#cdd9ff}
+.ia-short{display:none}
+@media(max-width:740px){
+  .wrap>header{flex-wrap:nowrap;align-items:center;gap:7px}
+  .header-actions{flex-wrap:nowrap;flex:none;gap:5px}
+  .logo{gap:8px}
+  .logo h1{font-size:15px;white-space:nowrap}
+  .logo .m{width:31px;height:31px;flex:none;font-size:14px}
+  .ia-long{display:none}.ia-short{display:inline}
+  .vistas button[data-v=inicio]{display:none}
+  .wrap>.vistas,.wrap:has(#v-inicio.on)>.vistas{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #nuevoBtn{max-width:93px;white-space:normal;line-height:1.2}
+}
+@media(max-width:360px){.logo h1{font-size:14px}.logo .m{width:29px;height:29px}.header-actions .btn2{padding:7px 8px}}
+/* A small screen with an existing report also has the New Analysis action. */
+@media(max-width:740px){.wrap>header:has(#nuevoBtn:not([style*="display: none"])){flex-wrap:wrap}}
+a.logo{color:var(--txt);text-decoration:none}
+a.logo:hover h1{color:#cdd9ff}
+
+
+
+/* Commercial introduction; all product routes are the existing application routes. */
+:root{
+  --bg:#080e19;--bg2:#101827;--card:#131e2e;--card2:#192638;
+  --txt:#f1f4fa;--mut:#a9b5c8;--dim:#95a4bc;
+  --ind:#899aff;--ind2:#b8c5ff;--cian:#8bdce8;--accent:#a8b8ff;
+  --borde:rgba(154,176,215,.16);--line:rgba(154,176,215,.15);--surface:#192638;
+}
+button,a{ -webkit-tap-highlight-color:transparent }
+.lp-nav{display:none}
+.wrap:has(#v-inicio.on){max-width:1330px;grid-template-areas:"header header" "status status" "view view" "footer footer";grid-template-rows:auto auto 1fr auto}
+.wrap:has(#v-inicio.on)>.mercado,.wrap:has(#v-inicio.on)>.vistas{display:none}
+.wrap:has(#v-inicio.on)>header{margin-bottom:0;min-height:75px;gap:20px}
+.wrap:has(#v-inicio.on)>header .logo p{display:none}
+.wrap:has(#v-inicio.on)>header .logo{flex-shrink:0}
+.wrap:has(#v-inicio.on)>header .header-actions{margin-left:auto}
+.wrap:has(#v-inicio.on)>header #modoPill,.wrap:has(#v-inicio.on)>header button[aria-label="Configurar IA"],.wrap:has(#v-inicio.on)>header #nuevoBtn{display:none!important}
+.wrap:has(#v-inicio.on) .lp-nav{display:flex;gap:clamp(14px,2.4vw,34px);align-items:center;justify-content:center;margin-left:auto}
+.lp-nav a{color:var(--mut);font-size:13px;font-weight:550;text-decoration:none;white-space:nowrap}
+.lp-nav a:hover{color:#eef1ff}
+#v-inicio{font-family:Inter,system-ui,sans-serif}
+#v-inicio section[id]{scroll-margin-top:22px}
+.lp-hero{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);gap:clamp(25px,5vw,90px);align-items:center;min-height:500px;padding:66px 0 56px}
+.lp-copy h2{font-size:clamp(51px,6vw,92px);font-weight:710;letter-spacing:-.064em;line-height:1.015;margin:0 0 27px;color:#f5f6fc}
+.lp-copy h2 span{color:#9aabff}
+.lp-lead{font-size:clamp(16px,1.6vw,20px);color:#b3bfd3;line-height:1.65;max-width:49ch;margin:0 0 28px}
+.lp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}
+.lp-primary,.lp-secondary{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:14px;border-radius:8px;padding:14px 19px;font:650 14px/1.4 Inter,system-ui,sans-serif;text-decoration:none;transition:background 150ms ease,transform 120ms ease}
+.lp-primary{color:#080f20;background:#a4b2ff;border:1px solid #a4b2ff}
+.lp-primary:hover{background:#c2ceff;border-color:#c2ceff}
+.lp-primary:active,.lp-secondary:active{transform:scale(.98)}
+.lp-secondary{border:1px solid var(--line);background:transparent;color:#d1d9ee}
+.lp-secondary:hover{background:#172238}
+.lp-note{font-size:12px;line-height:1.55;color:var(--dim);margin:20px 0 0}
+.lp-preview{position:relative;overflow:hidden;background:#111a2b;border:1px solid #293851;border-radius:14px;box-shadow:0 20px 65px rgba(0,0,0,.25);min-width:0}
+.lp-preview-image{height:175px;background-image:linear-gradient(0deg,rgba(8,14,25,.5),rgba(8,14,25,.08)),var(--home-photo);background-size:cover;background-position:center 48%}
+.lp-demo{padding:23px 25px}
+.lp-demo-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:19px}
+.lp-demo-top small{display:block;font-size:11px;color:var(--dim);line-height:1.4;margin-bottom:6px}
+.lp-demo-top strong{display:block;font-size:25px;letter-spacing:-.7px}
+.lp-demo-top strong span{font-size:14px;font-weight:500;color:var(--mut)}
+.lp-demo-kind{font-size:11px;white-space:nowrap;color:#b8c7fb}
+.lp-demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.lp-demo-grid>div{background:#182337;border:1px solid var(--line);padding:13px;border-radius:8px}
+.lp-demo-grid strong{font-size:12px;font-weight:650;line-height:1.45}
+.lp-demo-grid p{font-size:12px;color:var(--mut);line-height:1.5;margin:7px 0 0}
+.lp-demo-dot{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:100%}
+.lp-demo-dot.positive{background:#6cceab}.lp-demo-dot.negative{background:#e7a2a9}
+.lp-demo-risk{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:14px 0 12px;margin-top:16px;color:#bfcde3;font-size:12px;flex-wrap:wrap}
+.lp-demo-link{background:none;color:#b4c3ff;font:600 12px/1.4 inherit;font-family:inherit;font-size:12px;border:0;padding:0;cursor:pointer;text-align:left}
+.lp-demo-link:hover{text-decoration:underline}
+.lp-source-strip{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);color:#a4b1c7;text-align:center;font-size:12px;font-weight:570;padding:16px 0}
+.lp-source-strip span+span{border-left:1px solid var(--line)}
+.lp-section{padding:76px 0;border-bottom:1px solid var(--line)}
+.lp-section-head{max-width:680px;margin:0 0 30px}
+.lp-section h3,.lp-final h3{font-size:clamp(28px,3.4vw,46px);line-height:1.15;letter-spacing:-.04em;font-weight:670;margin:0 0 12px}
+.lp-section-head p,.lp-method-head p,.lp-final p{color:var(--mut);line-height:1.65;font-size:15px;margin:0}
+.lp-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.lp-product{background:#111b2b;border:1px solid var(--line);text-align:left;padding:23px;border-radius:11px;cursor:pointer;color:var(--txt);font:inherit;min-width:0;display:flex;align-items:flex-start;flex-direction:column;transition:border-color 160ms,background 160ms,transform 160ms}
+.lp-product:hover{border-color:#536fb0;background:#17243a;transform:translateY(-2px)}
+.lp-tool-icon{background:#253454;color:#b7c7ff;border-radius:8px;font-size:22px;display:grid;place-items:center;width:40px;height:40px;margin-bottom:20px}
+.lp-product strong{font-size:17px;font-weight:660;letter-spacing:-.2px}
+.lp-product p{font-size:14px;color:var(--mut);line-height:1.6;margin:10px 0 19px}
+.lp-link{font-size:12px;font-weight:650;color:#b7c6ff;margin-top:auto}
+.lp-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
+.lp-steps li{border-top:1px solid #40527c;padding-top:16px}
+.lp-number{display:block;font-size:13px;color:#9eb1fb;font-variant-numeric:tabular-nums;margin-bottom:17px}
+.lp-steps strong,.lp-method-list strong{font-size:16px;font-weight:650}
+.lp-steps p,.lp-method-list p{font-size:14px;line-height:1.55;margin:8px 0 0;color:var(--mut)}
+.lp-method{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:60px}
+.lp-method-head .lp-secondary{margin-top:21px}
+.lp-method-list{display:grid;grid-template-columns:1fr 1fr;gap:25px 20px}
+.lp-method-list>div{border-top:1px solid var(--line);padding-top:14px}
+.lp-faq{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:30px}
+.lp-faq-list details{border-bottom:1px solid var(--line);padding:17px 0}
+.lp-faq-list details:first-child{border-top:1px solid var(--line)}
+.lp-faq-list summary{font-weight:600;cursor:pointer;line-height:1.5;color:#e7ecf7;font-size:14px}
+.lp-faq-list p{color:var(--mut);line-height:1.7;font-size:14px;margin:10px 0 0}
+.lp-final{margin:48px 0 28px;padding:35px;border:1px solid #34466a;background:#131f35;border-radius:13px;display:flex;gap:24px;align-items:center;justify-content:space-between}
+.lp-final h3{font-size:clamp(25px,2.8vw,35px);max-width:23ch}
+.lp-final .lp-actions{flex-shrink:0;flex-direction:column;align-items:stretch}
+.lp-copy,.lp-preview{animation:ta-intro 280ms var(--ease-out) both}
+@media(max-width:1100px){
+  .wrap:has(#v-inicio.on){grid-template-areas:"header" "status" "view" "footer"}
+  .lp-hero{min-height:0;padding:50px 0}
+  .lp-demo{padding:18px}
+  .lp-method{gap:35px}
+}
+@media(max-width:760px){
+  .wrap:has(#v-inicio.on)>header{flex-wrap:wrap;min-height:0;gap:10px;padding-bottom:12px;margin-bottom:0}
+  .wrap:has(#v-inicio.on) .lp-nav{order:3;flex-basis:100%;justify-content:space-between;gap:5px;margin:0}
+  .lp-nav a{font-size:12px;padding:5px 0}
+  .lp-hero{grid-template-columns:1fr;gap:27px;padding:36px 0 28px}
+  .lp-copy h2{font-size:clamp(49px,11vw,70px);margin-bottom:18px}
+  .lp-lead{font-size:16px;margin-bottom:20px}
+  .lp-primary,.lp-secondary{font-size:13px;padding:12px 14px}
+  .lp-preview-image{height:120px}
+  .lp-demo-top{align-items:flex-start}
+  .lp-demo-kind{white-space:normal;text-align:right;max-width:85px}
+  .lp-source-strip{grid-template-columns:1fr 1fr;gap:12px;padding:13px 0}
+  .lp-source-strip span:nth-child(3){border:0}
+  .lp-section{padding:45px 0}
+  .lp-section-head{margin-bottom:22px}
+  .lp-products{grid-template-columns:1fr 1fr;gap:10px}
+  .lp-product{padding:16px}
+  .lp-product p{font-size:13px}
+  .lp-steps{grid-template-columns:1fr 1fr}
+  .lp-method,.lp-faq{grid-template-columns:1fr;gap:20px}
+  .lp-method-list{gap:16px}
+  .lp-faq .lp-section-head{margin-bottom:0}
+  .lp-final{flex-direction:column;align-items:flex-start;margin:30px 0;padding:23px}
+  .lp-final .lp-actions{flex-direction:row;flex-wrap:wrap;flex-shrink:1}
+}
+@media(max-width:400px){.lp-products{grid-template-columns:1fr}.lp-demo-grid>div{padding:11px}.lp-demo{padding:15px}.lp-steps{gap:14px}}
+
+
+
+
+#v-inicio .up{animation:up .8s cubic-bezier(.2,.7,.2,1) both}
+#v-inicio .d1{animation-delay:.08s}#v-inicio .d2{animation-delay:.18s}#v-inicio .d3{animation-delay:.3s}#v-inicio .d4{animation-delay:.45s}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+#v-inicio .live{animation:pulse 2.4s ease-in-out infinite}
+#v-inicio .feat{transition:transform .25s ease,border-color .25s ease}
+#v-inicio .feat:hover{transform:translateY(-4px);border-color:rgba(129,140,248,.45)!important}
+#v-inicio .cta{transition:transform .2s ease,box-shadow .2s ease}
+#v-inicio .cta:hover{transform:translateY(-1px);box-shadow:0 14px 40px rgba(99,102,241,.45)!important;color:#fff}
+#v-inicio .tape{animation:tape 60s linear infinite}
+@keyframes tape{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce){#v-inicio .tape,#v-inicio .up,#v-inicio .live{animation:none}#v-inicio .feat,#v-inicio .cta{transition:none}}
+
+/* Original Claude landing and visual tokens carried across the audited app. */
+:root{
+  --bg:#070b17;--bg2:#0c1224;--card:#111933;--card2:#151f3d;
+  --txt:#e6e9f5;--mut:#aab1cf;--dim:#8b93b5;--ind:#6366f1;--ind2:#a5b4fc;
+  --cian:#22d3ee;--accent:#a5b4fc;--borde:rgba(148,163,255,.14);--line:rgba(148,163,255,.14);--surface:#121a36;
+}
+body{background:radial-gradient(900px 520px at 78% 0%,rgba(99,102,241,.15),transparent 62%),radial-gradient(700px 420px at 0 30%,rgba(34,211,238,.06),transparent 60%),#070b17}
+.logo .m{background:linear-gradient(135deg,#4f46e5,#0e7490);color:#fff;border-radius:11px;box-shadow:none;font-weight:800}
+.logo h1{font-weight:800;letter-spacing:-.3px}
+a.logo:hover h1{color:#a5b4fc}
+.btn,#usrBox>button{background:linear-gradient(90deg,#6366f1,#4f8cf0);color:#fff;border-color:transparent;box-shadow:0 6px 20px rgba(99,102,241,.15)}
+.btn:hover:not(:disabled){background:linear-gradient(90deg,#7779f6,#619df6);color:#fff;border-color:transparent}
+.btn2,.mini,.chip,.subtabs button{background:#101a30;color:#c8cde3;border-color:var(--line)}
+.btn2:hover,.mini:hover,.chip:hover,.subtabs button:hover{background:#182449;border-color:rgba(129,140,248,.4)}
+.vistas button.on{background:rgba(99,102,241,.15);box-shadow:inset 3px 0 #818cf8;color:#e6e9f5}
+.vistas button:hover{background:rgba(129,140,248,.10)}
+.vistas .nav-icon,.vistas button.on .nav-icon{color:#a5b4fc}
+.wrap>.vistas,.wrap>.mercado{background:rgba(12,18,36,.86)}
+.card,.est-card{background:linear-gradient(180deg,#111933,#0c1224);border-color:var(--line);border-radius:16px}
+.hero>.card:first-child{background:linear-gradient(180deg,#121a36,#0c1224)}
+.hero h2 span{background:linear-gradient(90deg,#a5b4fc,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+input:not([type=radio]):not([type=checkbox]):not([type=file]),textarea,select{background:#0a1020;border-color:var(--line);color:var(--txt)}
+input:focus,select:focus,textarea:focus{border-color:#818cf8!important;box-shadow:0 0 0 3px rgba(99,102,241,.15)!important}
+.btn2.on,.subtabs button.on,.seg button.on,.tab.on,.edu-filter button[aria-pressed=true]{background:rgba(99,102,241,.20);color:#e6e9f5;border-color:rgba(129,140,248,.40)}
+.qopt:has(input:checked){background:rgba(99,102,241,.13);border-color:rgba(129,140,248,.5)}
+.edu-hero{background:radial-gradient(550px 250px at 100% 0,rgba(34,211,238,.09),transparent 75%),linear-gradient(180deg,#121a36,#0b1124);border:1px solid rgba(129,140,248,.3)}
+.edu-icon,.edu-dstep span:first-child{background:rgba(99,102,241,.18);color:#a5b4fc}
+.edu-progress-panel,.edu-dfooter{background:#0c1224}
+.edu-dialog,.modal .caja{background:#111933;border-color:rgba(129,140,248,.3)}
+.edu-dexample{background:#151f3d;border-left-color:#818cf8}
+.edu-help{background:rgba(99,102,241,.14);border-color:rgba(129,140,248,.32);color:#a5b4fc}
+.edu-help:hover,.edu-help:focus-visible{background:#6366f1;color:white}
+.edu-dialog::backdrop{background:rgba(7,11,23,.82)}
+#modoPill.warn{color:#fbbf24;border-color:rgba(245,158,11,.35)}
+/* The original supplied landing owns the viewport. No duplicate application header. */
+.wrap:has(#v-inicio.on){display:block;max-width:none!important;margin:0;padding:0;min-height:100vh}
+.wrap:has(#v-inicio.on)>header,.wrap:has(#v-inicio.on)>.vistas,.wrap:has(#v-inicio.on)>.mercado,.wrap:has(#v-inicio.on)>footer{display:none!important}
+.wrap:has(#v-inicio.on)>#conexionAviso:not([hidden]){max-width:1200px;margin:8px auto;padding:12px 20px}
+#v-inicio{margin:0;padding:0;min-width:0}
+.claude-landing{overflow:hidden}
+.claude-landing *{box-sizing:content-box}
+.claude-landing h1,.claude-landing h2,.claude-landing h3,.claude-landing p{font-family:inherit}
+.claude-landing header{border:0}
+.claude-landing header a{white-space:nowrap}
+.claude-landing a{color:inherit}
+.claude-landing footer{margin:0;text-align:left}
+.claude-landing .lp-route{cursor:pointer}
+.claude-landing .lp-route:focus-visible,.claude-landing a:focus-visible,.claude-landing summary:focus-visible{outline:2px solid #a5b4fc;outline-offset:4px}
+.claude-landing section[id]{scroll-margin-top:14px}
+.claude-landing .tape:hover,.claude-landing .tape:focus-within{animation-play-state:paused}
+.preview-top{color:#aab1cf;text-align:center;font:500 11px/1.4 Inter,system-ui,sans-serif;background:#0c1224;padding:7px 8px;border-bottom:1px solid var(--line)}
+.preview-internal{color:#a5b4fc;font-size:11px;text-decoration:none}
+@media(max-width:740px){
+  .claude-landing header{padding:20px 20px!important;gap:16px!important}
+  .claude-landing header nav{gap:16px!important}
+  .claude-landing section[id],.claude-landing section[aria-labelledby]{padding-inline:20px!important}
+  .claude-landing #lp-inicio{padding-top:46px!important;gap:36px!important}
+  .claude-landing #lp-inicio h1{font-size:clamp(36px,10vw,46px)!important;letter-spacing:-1.6px!important}
+  .claude-landing #lp-inicio p{max-width:100%;font-size:16px}
+  .claude-landing #lp-inicio .cta{font-size:14px!important;padding:15px 19px!important}
+  .claude-landing #lp-inicio [aria-hidden=true]{max-width:100%}
+  .claude-landing .lp-route{padding:24px!important}
+  .vistas button.on{box-shadow:inset 0 -2px #818cf8}
+  .preview-internal{display:none}
+}
+@media(max-width:390px){.claude-landing header nav{gap:11px!important;font-size:13px!important}.claude-landing #lp-inicio{padding-inline:16px!important}}
+@media(prefers-reduced-motion:reduce){.claude-landing *, .claude-landing *::before,.claude-landing *::after{animation:none!important;transition:none!important}}
+/* Fix inherited form width on native radio/checkbox controls. */
+input[type=radio],input[type=checkbox]{width:16px!important;height:16px!important;min-width:16px;flex:0 0 16px;margin:0 7px 0 0;accent-color:#818cf8;vertical-align:middle;box-shadow:none!important}
+.qopt{display:flex;align-items:center;gap:6px;min-height:42px;line-height:1.45}
+.qopt input{width:16px!important}
+@media(max-width:400px){.claude-landing header nav{gap:10px!important;font-size:12px!important}}
+
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="logo"><div class="m">TA</div><div><h1>TradingAgents-AR</h1><p>Mesa de análisis con agentes de IA · BYMA · MATba-Rofex</p></div></div>
-    <div style="display:flex;gap:8px;align-items:center"><span class="pill" id="modoPill">conectando…</span><span id="usrBox"></span><button class="btn2" onclick="abrirPanel()">⚙️ IA</button><button class="btn2" id="nuevoBtn" style="display:none" onclick="nuevo()">+ Nuevo análisis</button></div>
+    <a class="logo" href="?" data-ir="inicio" aria-label="TradingAgents-AR: inicio"><span class="m" aria-hidden="true">TA</span><div><h1>TradingAgents-AR</h1><p>Análisis de mercados · Carteras · Investigación quant</p></div></a>
+    <div class="header-actions"><span class="pill warn" id="modoPill" role="status">Conectando…</span><span id="usrBox"></span><button class="btn2" onclick="abrirPanel()" aria-label="Configurar IA"><span class="ia-long">Configurar IA</span><span class="ia-short" aria-hidden="true">IA</span></button><button class="btn2" id="nuevoBtn" style="display:none" onclick="nuevo()">+ Nuevo análisis</button></div>
   </header>
   <div class="mercado" id="mercado">
     <div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div><div class="mk skel">.<div class="v">.</div></div>
   </div>
-  <nav class="vistas">
-    <button data-v="analizar" class="on">🔍 Analizar</button>
-    <button data-v="portafolio">💼 Mi portafolio</button>
-    <button data-v="estrategias">⭐ Mis estrategias<span class="n oculto" id="nSeg"></span></button>
-    <button data-v="mercado">🇦🇷 Mejor cartera</button>
-    <button data-v="quant">🤖 Analista quant</button>
+  <div id="conexionAviso" role="status" aria-live="polite" hidden></div>
+  <nav class="vistas" aria-label="Herramientas">
+    <span class="nav-label" aria-hidden="true">Herramientas</span>
+    <button data-v="inicio" class="on" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>Inicio</span></button>
+    <button data-v="analizar"><span class="nav-icon" aria-hidden="true">⌕</span><span>Analizar activos</span></button>
+    <button data-v="portafolio"><span class="nav-icon" aria-hidden="true">▥</span><span>Mi portafolio</span></button>
+    <button data-v="estrategias"><span class="nav-icon" aria-hidden="true">◇</span><span>Mis estrategias</span><span class="n oculto" id="nSeg"></span></button>
+    <button data-v="mercado"><span class="nav-icon" aria-hidden="true">▦</span><span>Mejor cartera</span></button>
+    <button data-v="quant"><span class="nav-icon" aria-hidden="true">∿</span><span>Analista quant</span></button>
+    <button data-v="academia"><span class="nav-icon" aria-hidden="true">▤</span><span>Academia</span></button>
   </nav>
 
-  <div class="vista on" id="v-analizar">
+    <main class="vista on" id="v-inicio" aria-label="TradingAgents-AR · Inicio"><div class="claude-landing" style="font-family: Inter, system-ui, sans-serif; color: #e6e9f5; background: radial-gradient(900px 520px at 78% 0%, rgba(99,102,241,.22), transparent 62%), radial-gradient(700px 420px at 0% 30%, rgba(34,211,238,.08), transparent 60%), #070b17; min-height: 1200px">
+
+<div aria-label="Cotizaciones ilustrativas, no son precios de mercado" style="display: flex; align-items: stretch; height: 40px; overflow: hidden; background: rgba(12,18,36,.85); border-bottom: 1px solid rgba(148,163,255,.12); font-family: 'JetBrains Mono', monospace; font-size: 13px; font-variant-numeric: tabular-nums">
+  <span style="flex-shrink: 0; display: flex; align-items: center; padding: 0 14px; background: #4f46e5; color: #fff; font-family: Inter, sans-serif; font-weight: 600">Datos de muestra</span>
+  <div style="overflow: hidden; flex: 1; display: flex; align-items: center"><div class="tape" style="display: flex; white-space: nowrap; width: max-content"><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Dólar CCL</span><span>1.748</span><span style="color: #86efac">+0,4%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Dólar MEP</span><span>1.661</span><span style="color: #86efac">+0,7%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Riesgo país</span><span>805</span><span style="color: #86efac">-12</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Merval</span><span>2.184.530</span><span style="color: #fda4af">-0,8%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">AAPL</span><span>24.150</span><span style="color: #86efac">+1,2%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">GGAL</span><span>6.420</span><span style="color: #fda4af">-1,5%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">YPF</span><span>38.900</span><span style="color: #86efac">+0,9%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">SPY</span><span>31.780</span><span style="color: #86efac">+0,3%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Oro</span><span>4.120</span><span style="color: #86efac">+0,2%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Dólar CCL</span><span>1.748</span><span style="color: #86efac">+0,4%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Dólar MEP</span><span>1.661</span><span style="color: #86efac">+0,7%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Riesgo país</span><span>805</span><span style="color: #86efac">-12</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Merval</span><span>2.184.530</span><span style="color: #fda4af">-0,8%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">AAPL</span><span>24.150</span><span style="color: #86efac">+1,2%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">GGAL</span><span>6.420</span><span style="color: #fda4af">-1,5%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">YPF</span><span>38.900</span><span style="color: #86efac">+0,9%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">SPY</span><span>31.780</span><span style="color: #86efac">+0,3%</span></span><span style="display: inline-flex; gap: 10px; align-items: baseline; padding: 0 22px; border-right: 1px solid rgba(148,163,255,.14)"><span style="color: #8b93b5">Oro</span><span>4.120</span><span style="color: #86efac">+0,2%</span></span></div></div>
+</div>
+
+<header style="max-width: 1200px; margin: 0 auto; padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap">
+  <a href="#lp-inicio" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #e6e9f5">
+    <span style="width: 40px; height: 40px; border-radius: 11px; background: linear-gradient(135deg, #4f46e5, #0e7490); display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff">TA</span>
+    <span style="font-weight: 800; font-size: 18px; letter-spacing: -.3px">TradingAgents-AR</span>
+  </a>
+  <nav aria-label="Principal" style="display: flex; gap: 28px; font-size: 14px; flex-wrap: wrap">
+    <a href="#lp-producto" style="text-decoration: none; color: #aab1cf">Producto</a>
+    <a href="#lp-como" style="text-decoration: none; color: #aab1cf">Cómo funciona</a>
+    <a href="#lp-metodo" style="text-decoration: none; color: #aab1cf">Metodología</a>
+    <a href="#lp-planes" style="text-decoration: none; color: #aab1cf">Planes</a>
+  </nav>
+  <div style="display: flex; gap: 10px; align-items: center">
+    <a href="?v=analizar" data-enter="1" style="text-decoration: none; color: #e6e9f5; font-size: 14px; padding: 11px 16px">Entrar</a>
+    <a class="cta" href="?v=analizar" data-ir="analizar" style="text-decoration: none; background: #6366f1; color: #fff; font-weight: 600; font-size: 14px; padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 26px rgba(99,102,241,.3)">Explorá la plataforma</a>
+  </div>
+</header>
+
+<section id="lp-inicio" style="max-width: 1200px; margin: 0 auto; padding: 72px 28px 56px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 56px; align-items: center">
+  <div>
+    <p class="up" style="display: inline-flex; align-items: center; gap: 8px; margin: 0 0 22px; font-size: 13px; color: #a5f3fc; border: 1px solid rgba(34,211,238,.3); padding: 7px 12px; border-radius: 999px; background: rgba(34,211,238,.06)"><span class="live" style="width: 7px; height: 7px; border-radius: 50%; background: #22d3ee"></span>CEDEARs · BYMA · MATba-Rofex</p>
+    <h1 class="up d1" style="margin: 0; font-size: clamp(40px, 5.4vw, 68px); line-height: 1.02; letter-spacing: -2.4px; font-weight: 800; text-wrap: balance">Un equipo de analistas de IA <span style="background: linear-gradient(90deg, #a5b4fc, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent">para tu próxima inversión.</span></h1>
+    <p class="up d2" style="margin: 24px 0 0; font-size: 18px; line-height: 1.6; color: #aab1cf; max-width: 540px; text-wrap: pretty">Analistas, traders y gestores de riesgo de IA estudian el activo que elegís, debaten y te dejan una decisión fundamentada, en dólares CCL y con el contexto argentino. En tu pantalla y en tu mail.</p>
+    <div class="up d3" style="display: flex; gap: 12px; margin-top: 34px; flex-wrap: wrap">
+      <a class="cta" href="?v=analizar" data-ir="analizar" style="text-decoration: none; background: linear-gradient(90deg, #6366f1, #4f8cf0); color: #fff; font-weight: 700; font-size: 16px; padding: 16px 26px; border-radius: 12px; box-shadow: 0 10px 34px rgba(99,102,241,.35)">Explorá tu primer análisis</a>
+      <a href="#lp-como" style="text-decoration: none; color: #e6e9f5; font-weight: 600; font-size: 16px; padding: 16px 22px; border-radius: 12px; border: 1px solid rgba(148,163,255,.22)">Ver cómo funciona</a>
+    </div>
+    <p class="up d4" style="margin: 22px 0 0; font-size: 13px; color: #8b93b5">Entrás con tu mail · No es asesoramiento financiero</p>
+  </div>
+
+  <div class="up d2" style="position: relative">
+    <div aria-hidden="true" style="position: absolute; inset: -30px; background: radial-gradient(closest-side, rgba(99,102,241,.35), transparent); filter: blur(30px)"></div>
+    <div style="position: relative; border-radius: 20px; border: 1px solid rgba(148,163,255,.2); background: linear-gradient(180deg, #121a36, #0b1124); box-shadow: 0 40px 90px rgba(0,0,0,.55); overflow: hidden">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid rgba(148,163,255,.12)">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 18px">AAPL</span>
+          <span style="font-size: 12px; color: #aab1cf; border: 1px solid rgba(148,163,255,.2); padding: 3px 8px; border-radius: 6px">CEDEAR</span>
+        </div>
+        <span style="font-size: 12px; color: #8b93b5">Informe ilustrativo</span>
+      </div>
+      <div style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">
+          <div style="height: 6px; border-radius: 3px; background: #6366f1"></div>
+          <div style="height: 6px; border-radius: 3px; background: #6f7af3"></div>
+          <div style="height: 6px; border-radius: 3px; background: #4f8cf0"></div>
+          <div style="height: 6px; border-radius: 3px; background: #2fb3ee"></div>
+          <div style="height: 6px; border-radius: 3px; background: #22d3ee"></div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; font-size: 11px; color: #8b93b5">
+          <span>Analistas</span><span>Debate</span><span>Trader</span><span>Riesgo</span><span>Gestor</span>
+        </div>
+        <div style="border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(148,163,255,.12); padding: 16px">
+          <svg viewBox="0 0 400 110" width="100%" height="110" aria-hidden="true"><defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".35"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs><path d="M0 84 L30 78 L60 82 L90 66 L120 70 L150 54 L180 60 L210 44 L240 50 L270 36 L300 40 L330 26 L360 30 L400 14 L400 110 L0 110 Z" fill="url(#g)"/><path d="M0 84 L30 78 L60 82 L90 66 L120 70 L150 54 L180 60 L210 44 L240 50 L270 36 L300 40 L330 26 L360 30 L400 14" fill="none" stroke="#22d3ee" stroke-width="2.5"/></svg>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; gap: 12px; align-items: flex-start"><span style="flex-shrink: 0; font-size: 11px; font-weight: 700; color: #86efac; background: rgba(34,197,94,.12); padding: 4px 8px; border-radius: 6px">ALCISTA</span><span style="font-size: 13.5px; line-height: 1.5; color: #c8cde3">Momentum positivo y prima del CEDEAR contra Nueva York dentro de lo normal.</span></div>
+          <div style="display: flex; gap: 12px; align-items: flex-start"><span style="flex-shrink: 0; font-size: 11px; font-weight: 700; color: #fda4af; background: rgba(244,63,94,.12); padding: 4px 8px; border-radius: 6px">BAJISTA</span><span style="font-size: 13.5px; line-height: 1.5; color: #c8cde3">Valuación exigente y riesgo de que la brecha cambiaria se comprima.</span></div>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 14px; background: linear-gradient(90deg, rgba(99,102,241,.18), rgba(34,211,238,.08)); border: 1px solid rgba(129,140,248,.35)">
+          <div><div style="font-size: 12px; color: #aab1cf">Ejemplo de decisión del gestor</div><div style="font-size: 22px; font-weight: 800; letter-spacing: -.4px; margin-top: 2px">Mantener · riesgo medio</div></div>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="2" aria-hidden="true"><path d="M4 12h12M12 6l6 6-6 6"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-label="Fuentes de datos" style="border-top: 1px solid rgba(148,163,255,.1); border-bottom: 1px solid rgba(148,163,255,.1); background: rgba(12,18,36,.6)">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 22px 28px; display: flex; gap: 36px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 14px; color: #8b93b5">
+    <span style="color: #aab1cf; font-weight: 600">Datos de</span><span>Yahoo Finance</span><span>ArgentinaDatos</span><span>Primary · MATba-Rofex</span><span>Google News</span><span>Paper arXiv 2412.20138</span>
+  </div>
+</section>
+
+<section id="lp-producto" style="max-width: 1200px; margin: 0 auto; padding: 110px 28px 40px">
+  <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Producto</p>
+  <h2 style="margin: 14px 0 0; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -1.4px; font-weight: 800; max-width: 760px; text-wrap: balance">Todo lo que necesitás para invertir en Argentina con criterio.</h2>
+  <div style="margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 16px">
+    <a class="feat lp-route" href="?v=analizar" data-ir="analizar" style="display:block;text-decoration:none;color:inherit;padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Análisis con agentes de IA</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Cuatro analistas, un debate alcista contra bajista y un comité de riesgo, como en el paper TradingAgents.</p>
+    </a>
+    <a class="feat lp-route" href="?v=portafolio" data-ir="portafolio" style="display:block;text-decoration:none;color:inherit;padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6V4h8v2"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Tu portafolio, en dólares</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Cargás el archivo de tu broker y ves rendimiento real en CCL, frontera eficiente y qué ajustar.</p>
+    </a>
+    <a class="feat lp-route" href="?v=mercado" data-ir="mercado" style="display:block;text-decoration:none;color:inherit;padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><path d="M3 20h18M6 16V9M11 16V5M16 16v-6M21 16v-3"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">La mejor cartera argentina</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Plazo fijo, bonos CER, MEP, CEDEARs, acciones, oro y cripto, combinados según tu perfil.</p>
+    </a>
+    <a class="feat lp-route" href="?v=quant" data-ir="quant" style="display:block;text-decoration:none;color:inherit;padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Analista quant</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Una cartera modelo con estrategias de papers académicos, que te avisa qué comprar y qué vender.</p>
+    </a>
+    <a class="feat lp-route" href="?v=portafolio" data-ir="portafolio" style="display:block;text-decoration:none;color:inherit;padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"/><path d="M3 21h18"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Simulaciones y estrés</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Miles de futuros posibles, crisis reales aplicadas a tu cartera y el peor mes creíble, en dólares.</p>
+    </a>
+    <a class="feat lp-route" href="?v=academia" data-ir="academia" style="display:block;text-decoration:none;color:inherit;padding: 28px; border-radius: 18px; border: 1px solid rgba(148,163,255,.14); background: linear-gradient(180deg, #111933, #0c1224)">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#a5b4fc" stroke-width="1.8" aria-hidden="true"><path d="M3 8l9-4 9 4-9 4z"/><path d="M7 10v5c3 2 7 2 10 0v-5"/></svg>
+      <h3 style="margin: 20px 0 10px; font-size: 20px; letter-spacing: -.3px">Academia</h3>
+      <p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Doce guías y un glosario para entender cada número. Ayuda contextual en cada herramienta.</p>
+    </a>
+  </div>
+</section>
+
+<section id="lp-como" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
+  <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Cómo funciona</p>
+  <h2 style="margin: 14px 0 0; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -1.4px; font-weight: 800; max-width: 760px">De un ticker a una decisión, en cuatro pasos.</h2>
+  <ol style="list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 16px">
+    <li style="padding: 26px; border-top: 2px solid #6366f1; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">01</span><h3 style="margin: 14px 0 8px; font-size: 19px">Elegís el activo</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Un CEDEAR, una acción de BYMA o un futuro de MATba-Rofex.</p></li>
+    <li style="padding: 26px; border-top: 2px solid #5a83f1; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">02</span><h3 style="margin: 14px 0 8px; font-size: 19px">Los analistas estudian</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Precios, CCL, macro argentina, noticias en español y balances.</p></li>
+    <li style="padding: 26px; border-top: 2px solid #3ea6ef; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">03</span><h3 style="margin: 14px 0 8px; font-size: 19px">Debaten y miden el riesgo</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">Un alcista y un bajista discuten; el equipo de riesgo pone límites.</p></li>
+    <li style="padding: 26px; border-top: 2px solid #22d3ee; background: rgba(17,25,51,.6); border-radius: 0 0 16px 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #a5b4fc">04</span><h3 style="margin: 14px 0 8px; font-size: 19px">Recibís la decisión</h3><p style="margin: 0; font-size: 15px; line-height: 1.6; color: #aab1cf">El informe completo queda en la página y te llega por mail.</p></li>
+  </ol>
+</section>
+
+<section id="lp-metodo" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
+  <div style="border-radius: 24px; border: 1px solid rgba(129,140,248,.3); background: radial-gradient(600px 300px at 100% 0%, rgba(34,211,238,.12), transparent 70%), linear-gradient(180deg, #121a36, #0b1124); padding: clamp(28px, 5vw, 60px); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 44px; align-items: center">
+    <div>
+      <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Metodología honesta</p>
+      <h2 style="margin: 14px 0 18px; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.1; letter-spacing: -1.1px; font-weight: 800">Ciencia, no promesas.</h2>
+      <p style="margin: 0; font-size: 16px; line-height: 1.7; color: #aab1cf">El analista quant combina estrategias publicadas en revistas académicas, las prueba con historia real pagando las comisiones de BYMA y registra cada decisión para validarla hacia adelante. Si una estrategia no demostró funcionar, lo vas a ver.</p>
+    </div>
+    <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px">
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Momentum, tendencia y value de papers con autor y año</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Estrategias satélite en partes iguales (1/N), fijadas de antemano</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Backtest con costos estimados y controles de sobreajuste</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Protocolo de validación prospectiva con registro fechado de señales</li>
+      <li style="display: flex; gap: 14px; align-items: flex-start; font-size: 15.5px; line-height: 1.55"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.2" style="flex-shrink: 0; margin-top: 1px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Solo compra: sin ventas en corto, como opera un inversor en BYMA</li>
+    </ul>
+  </div>
+</section>
+
+<section id="lp-planes" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
+  <div style="text-align: center">
+    <p style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: #22d3ee">Planes</p>
+    <h2 style="margin: 14px auto 0; font-size: clamp(32px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -1.4px; font-weight: 800; max-width: 700px">Empezá a explorar. Crecé cuando lo necesites.</h2>
+    <p style="margin: 16px 0 0; font-size: 13px; color: #fcd34d">Propuesta de planes · precios, límites y prestaciones a definir</p>
+  </div>
+  <div style="margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; align-items: stretch">
+    <div style="padding: 32px; border-radius: 20px; border: 1px solid rgba(148,163,255,.14); background: #0c1224; display: flex; flex-direction: column; gap: 20px">
+      <div><h3 style="margin: 0; font-size: 20px">Inicial</h3><p style="margin: 8px 0 0; font-size: 14px; color: #8b93b5">Para conocer la plataforma</p></div>
+      <div style="font-size: 40px; font-weight: 800; letter-spacing: -1px">A definir</div>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; color: #c8cde3; flex: 1"><li>Análisis con IA · límite a definir</li><li>Academia completa</li><li>Datos de mercado argentino</li></ul>
+      <a href="?v=analizar" data-enter="1" style="text-decoration: none; text-align: center; color: #e6e9f5; font-weight: 600; padding: 14px; border-radius: 12px; border: 1px solid rgba(148,163,255,.25)">Ver herramientas</a>
+    </div>
+    <div style="padding: 32px; border-radius: 20px; border: 1px solid rgba(129,140,248,.6); background: linear-gradient(180deg, #17204a, #0e1430); display: flex; flex-direction: column; gap: 20px; box-shadow: 0 30px 70px rgba(99,102,241,.22)">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px"><div><h3 style="margin: 0; font-size: 20px">Inversor</h3><p style="margin: 8px 0 0; font-size: 14px; color: #aab1cf">Para quien invierte todos los meses</p></div><span style="font-size: 12px; font-weight: 700; color: #0b1124; background: #22d3ee; padding: 5px 10px; border-radius: 999px; white-space: nowrap">Propuesta</span></div>
+      <div style="font-size: 40px; font-weight: 800; letter-spacing: -1px">A definir<span style="font-size: 15px; font-weight: 500; color: #aab1cf"> /mes</span></div>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; color: #e6e9f5; flex: 1"><li>Análisis con IA · límite a definir</li><li>Portafolio, simulaciones y estrés</li><li>Mejor cartera argentina</li><li>Seguimiento semanal por mail</li></ul>
+      <a class="cta" href="?v=analizar" data-enter="1" style="text-decoration: none; text-align: center; background: #6366f1; color: #fff; font-weight: 700; padding: 14px; border-radius: 12px; box-shadow: 0 10px 30px rgba(99,102,241,.35)">Ver herramientas</a>
+    </div>
+    <div style="padding: 32px; border-radius: 20px; border: 1px solid rgba(148,163,255,.14); background: #0c1224; display: flex; flex-direction: column; gap: 20px">
+      <div><h3 style="margin: 0; font-size: 20px">Pro</h3><p style="margin: 8px 0 0; font-size: 14px; color: #8b93b5">Para análisis cuantitativo</p></div>
+      <div style="font-size: 40px; font-weight: 800; letter-spacing: -1px">A definir<span style="font-size: 15px; font-weight: 500; color: #8b93b5"> /mes</span></div>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14.5px; color: #c8cde3; flex: 1"><li>Todo lo de Inversor</li><li>Analista quant con avisos</li><li>Laboratorio de investigación</li><li>Exportar experimentos</li></ul>
+      <a href="?v=analizar" data-enter="1" style="text-decoration: none; text-align: center; color: #e6e9f5; font-weight: 600; padding: 14px; border-radius: 12px; border: 1px solid rgba(148,163,255,.25)">Ver herramientas</a>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="lp-faq" style="max-width: 860px; margin: 0 auto; padding: 100px 28px 40px">
+  <h2 id="lp-faq" style="margin: 0 0 28px; font-size: clamp(28px, 3vw, 38px); letter-spacing: -1px; font-weight: 800; text-align: center">Preguntas frecuentes</h2>
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <details style="border: 1px solid rgba(148,163,255,.14); border-radius: 14px; padding: 18px 22px; background: #0c1224"><summary style="cursor: pointer; font-weight: 600; font-size: 16px">¿TradingAgents-AR compra o vende por mí?</summary><p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #aab1cf">No. Es una herramienta de análisis; las órdenes las ejecutás vos en tu broker.</p></details>
+    <details style="border: 1px solid rgba(148,163,255,.14); border-radius: 14px; padding: 18px 22px; background: #0c1224"><summary style="cursor: pointer; font-weight: 600; font-size: 16px">¿Es asesoramiento financiero?</summary><p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #aab1cf">No. Es una herramienta de análisis e investigación; los resultados pasados no garantizan resultados futuros.</p></details>
+    <details style="border: 1px solid rgba(148,163,255,.14); border-radius: 14px; padding: 18px 22px; background: #0c1224"><summary style="cursor: pointer; font-weight: 600; font-size: 16px">¿Necesito saber de finanzas?</summary><p style="margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #aab1cf">No. Cada herramienta tiene su guía en la Academia y una ayuda que explica cada número.</p></details>
+  </div>
+</section>
+
+<section style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 90px">
+  <div style="text-align: center; border-radius: 28px; padding: clamp(40px, 6vw, 80px) 28px; background: radial-gradient(500px 260px at 50% 0%, rgba(99,102,241,.35), transparent 70%), #0e1430; border: 1px solid rgba(129,140,248,.3)">
+    <h2 style="margin: 0 auto; font-size: clamp(32px, 4vw, 52px); line-height: 1.05; letter-spacing: -1.6px; font-weight: 800; max-width: 720px; text-wrap: balance">Tu próxima inversión, analizada por un equipo completo.</h2>
+    <a class="cta" href="?v=analizar" data-enter="1" style="display: inline-block; margin-top: 32px; text-decoration: none; background: linear-gradient(90deg, #6366f1, #4f8cf0); color: #fff; font-weight: 700; font-size: 16px; padding: 16px 28px; border-radius: 12px; box-shadow: 0 10px 34px rgba(99,102,241,.35)">Explorá tu primer análisis</a>
+  </div>
+</section>
+
+<footer style="border-top: 1px solid rgba(148,163,255,.1)">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 32px 28px 44px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; font-size: 13px; color: #8b93b5; line-height: 1.6">
+    <span style="font-weight: 700; color: #aab1cf">TradingAgents-AR</span>
+    <span style="max-width: 760px">Adaptación al mercado argentino del framework de Xiao, Sun, Luo y Wang (2024). Los datos pueden tener demoras o errores. Las cotizaciones y el informe de esta página son de muestra. No es asesoramiento financiero.</span>
+  </div>
+</footer>
+</div></main>
+
+
+  <div class="vista" id="v-analizar">
 
   <!-- FORMULARIO -->
   <section class="hero" id="formSec">
     <div class="card">
       <div class="tag" style="display:inline-block">Paper: TradingAgents (arXiv 2412.20138)</div>
-      <h2>Un equipo de <span>analistas, traders y gestores de riesgo</span> de IA analiza tu activo</h2>
-      <p class="lead">Elegí un CEDEAR, una acción de BYMA o un futuro de MATba-Rofex. Cuatro analistas estudian precios, CCL, macro argentina, noticias y balances; un alcista y un bajista debaten; el trader propone y el equipo de riesgo discute antes de que el gestor decida. Te queda todo acá y en tu mail.</p>
+      <h2>Analizá activos con una <span>mesa de IA.</span> <button type="button" class="edu-help" data-edu-topic="ia" aria-label="Abrir tutorial">?</button></h2>
+      <p class="lead">Elegí un CEDEAR, una acción argentina o un futuro. Los agentes estudian precios, macro, noticias y balances, debaten los escenarios y evalúan el riesgo. El informe queda acá y llega a tu mail.</p>
       <div class="flujo"><b>📊 Analistas</b>→<b>🐂🐻 Debate</b>→<b>💼 Trader</b>→<b>🛡️ Riesgo</b>→<b>🎯 Gestor</b>→<b>✉️ Mail</b></div>
       <div class="feats">
         <div><i>💵</i><b>Precio en dólares CCL</b><span>Medí el resultado en USD, no en pesos inflados.</span></div>
@@ -301,6 +1161,7 @@ textarea:focus{border-color:var(--ind)}
       </div>
     </div>
     <form class="card" id="form" autocomplete="on" onsubmit="enviar(event)">
+      <h3 class="form-heading">Nuevo análisis</h3>
       <div class="fila">
         <div><label for="ticker">Ticker</label><input id="ticker" list="lista" placeholder="AAPL, GGAL, DLR/ENE27…" required style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div>
         <div><label for="tipo">Tipo</label><select id="tipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div>
@@ -312,10 +1173,10 @@ textarea:focus{border-color:var(--ind)}
       <div id="iaBox"><label for="ia" style="display:flex;justify-content:space-between">Motor de IA <a href="#" onclick="abrirPanel();return false" style="font-size:12px">⚙️ configurar IA</a></label><select id="ia"></select><div class="nota" id="iaNota" style="margin-top:6px"></div></div>
       <div id="claveBox" class="oculto"><label for="clave">Código de acceso</label><input id="clave" type="password" placeholder="••••••"></div>
       <label for="modo">Velocidad</label>
-      <select id="modo"><option value="rapido" selected>⚡ Rápido (1 ronda de debate; el equipo de riesgo opina a la vez)</option><option value="completo">🧠 Completo, como el paper (2 rondas; riesgo por turnos; más lento)</option></select>
-      <button class="btn" id="btn" type="submit">Analizar</button>
+      <select id="modo"><option value="rapido" selected>Rápido · 1 ronda de debate</option><option value="completo">Completo · 2 rondas de debate</option></select>
+      <button class="btn" id="btn" type="submit" disabled>Conectando…</button>
       <div class="err" id="err"></div>
-      <div class="nota">En modo rápido tarda alrededor de la mitad que el completo. El tiempo depende sobre todo de la IA elegida. No es asesoramiento financiero: es un sistema experimental.</div>
+      <div class="nota">En modo rápido el equipo de riesgo opina a la vez; en completo, por turnos. El tiempo depende de la IA elegida. No es asesoramiento financiero: es un sistema experimental.</div>
     </form>
   </section>
 
@@ -432,6 +1293,7 @@ textarea:focus{border-color:var(--ind)}
 
   <!-- ================= MI PORTAFOLIO ================= -->
   <div class="vista" id="v-portafolio">
+    <div class="workspace-title"><h2>Mi portafolio</h2><p>Valoración, optimización, riesgo y escenarios de tu cartera.</p></div>
     <div class="subtabs" id="pfVistas" style="margin:0 0 14px">
       <button data-p="hoy" class="on">📊 Mi cartera hoy</button>
       <button data-p="hacer">🎯 Qué hacer</button>
@@ -441,7 +1303,7 @@ textarea:focus{border-color:var(--ind)}
     <div id="pv-hoy">
     <div class="g3">
       <div class="card" id="pfCargar">
-        <div class="ctit"><h4>Cargá tu portafolio</h4><span class="sub" id="pfFuente"></span></div>
+        <div class="ctit"><h4>Cargá tu portafolio <button type="button" class="edu-help" data-edu-topic="portafolio" aria-label="Abrir tutorial">?</button></h4><span class="sub" id="pfFuente"></span></div>
         <div class="subtabs" id="pfModos">
           <button data-m="archivo" class="on">📄 Archivo del broker</button>
           <button data-m="texto">✍️ Escribirlo</button>
@@ -469,7 +1331,7 @@ textarea:focus{border-color:var(--ind)}
     </div>
       <div id="pfDetalle" class="oculto">
       <div class="card" id="hoy" style="margin-bottom:14px">
-        <div class="ctit"><h4>📊 Cómo le está yendo a tu cartera</h4><span class="sub" id="hoyInfo"></span></div>
+        <div class="ctit"><h4>📊 Cómo le está yendo a tu cartera <button type="button" class="edu-help" data-edu-topic="portafolio" aria-label="Abrir tutorial">?</button></h4><span class="sub" id="hoyInfo"></span></div>
         <div id="hoyCargando" class="sub"><span class="spin"></span> Calculando rendimientos…</div>
         <div id="hoyRes" class="oculto">
           <div class="kpis" id="hoyKpis" style="margin:0 0 14px"></div>
@@ -515,7 +1377,7 @@ textarea:focus{border-color:var(--ind)}
         <div class="err" id="saErr"></div>
       </div>
       <div class="card" id="plan" style="margin-bottom:14px;border-color:rgba(34,211,238,.35)">
-        <div class="ctit"><h4>🎯 Qué tengo que hacer para llegar a…</h4><span class="sub">con los mismos activos que ya tenés</span></div>
+        <div class="ctit"><h4>🎯 Qué tengo que hacer para llegar a… <button type="button" class="edu-help" data-edu-topic="optimizacion" aria-label="Abrir tutorial">?</button></h4><span class="sub">con los mismos activos que ya tenés</span></div>
         <div class="subtabs" id="plDestinos">
           <button data-o="Mismo riesgo, más retorno" class="on">📈 Mismo riesgo, más retorno</button>
           <button data-o="Máximo Sharpe">⚡ Máximo Sharpe</button>
@@ -569,7 +1431,7 @@ textarea:focus{border-color:var(--ind)}
       <div class="card vacio" id="simVacio"><span class="ic">🧪</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
       <div id="simRes" class="oculto">
       <div class="card" style="margin-bottom:14px">
-        <div class="ctit"><h4>🧪 ¿Qué puede pasar con mi plata?</h4><span class="sub">Monte Carlo · pruebas de estrés · backtest · en dólares</span></div>
+        <div class="ctit"><h4>🧪 ¿Qué puede pasar con mi plata? <button type="button" class="edu-help" data-edu-topic="simulacion" aria-label="Abrir tutorial">?</button></h4><span class="sub">Monte Carlo · pruebas de estrés · backtest · en dólares</span></div>
         <div class="nota" style="margin:0 0 12px">Simula miles de futuros posibles para cada cartera de destino y te muestra, en dólares, cuánto podrías tener, cuánto podrías perder y qué pasaría en una crisis. Todas las carteras se prueban contra <b>los mismos</b> futuros, así la comparación es justa.</div>
         <div class="fila" style="grid-template-columns:repeat(6,1fr);align-items:end;gap:10px">
           <div><label for="sMonto">Monto (US$)</label><input id="sMonto" type="number" step="100" placeholder="tu cartera"></div>
@@ -597,11 +1459,11 @@ Todas las carteras se prueban contra <b>los mismos</b> futuros, como si corriera
           <div class="fila" style="grid-template-columns:2fr 1fr;align-items:end;gap:12px">
             <div><label for="oLim">¿Cuánto aceptás perder, en promedio, en el peor 5 % de los futuros a 5 años?</label>
               <select id="oLim"><option value="10">10 % — muy conservador</option><option value="15">15 % — conservador</option><option value="20">20 %</option><option value="25" selected>25 % — moderado</option><option value="30">30 %</option><option value="40">40 % — agresivo</option><option value="50">50 % — muy agresivo</option><option value="60">60 %</option><option value="70">70 %</option></select></div>
-            <button class="btn" style="margin:0;padding:12px 18px" id="oBtn" onclick="pfOptima()">Calcular cartera óptima</button>
+            <button class="btn" style="margin:0;padding:12px 18px" id="osBtn" onclick="pfOptima()">Calcular cartera óptima</button>
           </div>
           <div id="oCargando" class="sub oculto" style="margin-top:12px"><span class="spin"></span> Buscando la mejor combinación entre miles de futuros… (puede tardar hasta un minuto en el servidor gratis)</div>
-          <div class="err" id="oErr"></div>
-          <div id="oRes"></div>
+          <div class="err" id="osErr"></div>
+          <div id="osRes"></div>
           <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Las otras carteras (Máximo Sharpe, Mínima varianza…) se calculan con un promedio y una volatilidad. Esta se calcula <b>directamente con los futuros simulados</b>: el programa prueba combinaciones de pesos y se queda con la que <b>más hace crecer tu plata a 5 años</b> (en el futuro típico), con una sola condición: que <b>en el 5 % de los futuros más feos no pierdas en promedio más de lo que elegiste arriba</b>.<br><br>
 Para que sea robusta, la condición se tiene que cumplir <b>en los 3 modelos a la vez</b> (historia por bloques, normal y colas pesadas): no alcanza con que funcione en el modelo más optimista. Respeta tus mínimos ("conservar al menos…") y el peso máximo por activo.<br><br>
 Después de elegirla, se la controla con <b>futuros nuevos que el programa nunca vio</b>: así se evita que la cartera esté "hecha a medida" de unos futuros en particular.<br><br>
@@ -643,7 +1505,7 @@ Es una estimación con supuestos, no una promesa: nadie sabe lo que va a pasar. 
           <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Imaginá 2.000 versiones del futuro dibujadas una encima de otra. La <b>línea del medio</b> es el camino típico. La <b>banda oscura</b> es donde cae la mitad de los futuros; la <b>clara</b>, donde caen 9 de cada 10. Si la banda clara baja de la línea punteada, hay futuros en los que perdés plata. Que el abanico se abra con los años es normal: cuanto más lejos, más incierto.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
-          <div class="ctit"><h4>🌪️ Pruebas de estrés</h4><span class="sub">crisis reales e hipotéticas, aplicadas a la cartera de hoy</span></div>
+          <div class="ctit"><h4>🌪️ Pruebas de estrés <button type="button" class="edu-help" data-edu-topic="riesgo" aria-label="Abrir tutorial">?</button></h4><span class="sub">crisis reales e hipotéticas, aplicadas a la cartera de hoy</span></div>
           <div class="scroll"><table class="tbl" id="sEstres"></table></div>
           <div class="nota" id="sEstresNota"></div>
           <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Toma crisis que <b>ya pasaron</b> y se pregunta: <b>"si mañana pasara algo así, ¿cuánto perdería mi cartera de hoy?"</b>. No dice que se vayan a repetir igual, pero las crisis se parecen entre sí (suben las tasas, cae la tecnología, se desploma el cripto), así que sirven para medir qué tan frágil es tu cartera frente a cada tipo de golpe.<br>
@@ -651,7 +1513,7 @@ El número grande es cómo terminó el período; "fondo" es lo peor que llegó a
 La pregunta clave: <b>¿aguantarías ver ese número sin vender?</b> Si no, conviene una cartera que en estas filas pierda menos.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
-          <div class="ctit"><h4>🎯 Peor escenario creíble y riesgo de cola</h4><span class="sub">a 1 mes · Breuer et al. (2009) · Glasserman et al. (2000, 2002)</span></div>
+          <div class="ctit"><h4>🎯 Peor escenario creíble y riesgo de cola <button type="button" class="edu-help" data-edu-topic="riesgo" aria-label="Abrir tutorial">?</button></h4><span class="sub">a 1 mes · Breuer et al. (2009) · Glasserman et al. (2000, 2002)</span></div>
           <div class="subtabs" id="sColaDest"></div>
           <div id="sCola"></div>
           <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Acá se busca el <b>peor mes razonable</b>, no un desastre imposible.<br>
@@ -660,7 +1522,7 @@ La pregunta clave: <b>¿aguantarías ver ese número sin vender?</b> Si no, conv
 • <b>Para perder 20 % en un mes</b> (estrés inverso): la pregunta al revés. ¿Qué es lo más probable que tenga que pasar para que pierdas 20 %? Si hacen falta muchos "desvíos" (más de 3), es un escenario muy lejano.</div></details>
         </div>
         <div class="card" style="margin-bottom:14px">
-          <div class="ctit"><h4>⏪ Backtest: si lo hubieras hecho antes</h4><span class="sub" id="sBtInfo"></span></div>
+          <div class="ctit"><h4>⏪ Backtest: si lo hubieras hecho antes <button type="button" class="edu-help" data-edu-topic="backtest" aria-label="Abrir tutorial">?</button></h4><span class="sub" id="sBtInfo"></span></div>
           <div style="height:320px"><canvas id="chSimBt"></canvas></div>
           <div class="scroll" style="margin-top:10px"><table class="tbl" id="sBt"></table></div>
           <div class="nota" id="sBtNota"></div>
@@ -686,7 +1548,7 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
       <div class="card vacio" id="anaVacio"><span class="ic">🔬</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
       <div id="anaRes" class="oculto">
       <div class="card" style="margin-bottom:14px">
-        <div class="ctit"><h4>📐 Frontera eficiente y pesos óptimos</h4><span class="sub">Markowitz · retornos en dólares CCL · 2 años</span></div>
+        <div class="ctit"><h4>📐 Frontera eficiente y pesos óptimos <button type="button" class="edu-help" data-edu-topic="optimizacion" aria-label="Abrir tutorial">?</button></h4><span class="sub">Markowitz · retornos en dólares CCL · 2 años</span></div>
         <div class="fila" style="grid-template-columns:1fr 1fr auto;align-items:end;gap:10px">
           <div><label for="oTasa">Tasa libre de riesgo (USD, % anual)</label><input id="oTasa" type="number" step="0.5" value="4"></div>
           <div><label for="oMax">Peso máximo por activo (%)</label><input id="oMax" type="number" step="5" value="40" min="10" max="100"></div>
@@ -749,8 +1611,9 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
 
 
   <div class="vista" id="v-mercado">
+    <div class="workspace-title"><h2>Mejor cartera</h2><p>Compará alternativas de inversión para tu perfil.</p></div>
     <div class="card" style="margin-bottom:14px">
-      <div class="ctit"><h4>🇦🇷 La mejor cartera con todo el mercado argentino</h4><span class="sub">pesos, plazo fijo, bonos CER, dólar MEP, bonos en dólares, CEDEARs, acciones, oro y cripto</span></div>
+      <div class="ctit"><h4>🇦🇷 La mejor cartera con todo el mercado argentino <button type="button" class="edu-help" data-edu-topic="mercado" aria-label="Abrir tutorial">?</button></h4><span class="sub">pesos, plazo fijo, bonos CER, dólar MEP, bonos en dólares, CEDEARs, acciones, oro y cripto</span></div>
       <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Contanos tu situación y el programa mira <b>todo lo que se puede comprar hoy en Argentina</b>, estima cuánto puede rendir y cuánto riesgo tiene cada opción con datos de hoy (tasas, TIR de los bonos, riesgo país, inflación y dólar esperados por el relevamiento del BCRA), y arma la combinación que <b>más rinde para el riesgo que aceptás</b>. Después te dice exactamente qué comprar con tu presupuesto.</p>
       <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div><b>Cómo decide:</b> cada tipo de inversión tiene un retorno esperado y un riesgo. Por defecto busca la mezcla que <b>más rinde sin pasarse del riesgo que acepta tu perfil</b> (método de Markowitz, premio Nobel de Economía 1990), y además te muestra otras 5 formas de armarla (paridad de riesgo, HRP, partes iguales, CVaR y filtro de tendencia) para que compares y elijas.<br><br>
 <b>De dónde salen los retornos esperados</b> (no se inventan):<br>
@@ -764,7 +1627,7 @@ Por ejemplo, en 185 semanas tendría que haber unas 9 semanas peores que X. Si h
     </div>
     <div class="g2" style="align-items:start">
       <div class="card">
-        <div class="ctit"><h4>1. Tu perfil de riesgo</h4><span class="sub" id="mPerfilTxt"></span></div>
+        <div class="ctit"><h4>1. Tu perfil de riesgo <button type="button" class="edu-help" data-edu-topic="perfil" aria-label="Entender mi perfil de riesgo">?</button></h4><span class="sub" id="mPerfilTxt"></span></div>
         <div class="qpreg"><div class="qtit">1. ¿Para cuándo podrías necesitar esta plata?</div><label class="qopt"><input type="radio" name="m_horizonte" value="1"> En menos de 1 año</label><label class="qopt"><input type="radio" name="m_horizonte" value="2"> En 1 a 3 años</label><label class="qopt"><input type="radio" name="m_horizonte" value="3"> En 3 a 7 años</label><label class="qopt"><input type="radio" name="m_horizonte" value="4"> En más de 7 años</label></div><div class="qpreg"><div class="qtit">2. Si tu cartera cae 25 % en dos meses, ¿qué hacés?</div><label class="qopt"><input type="radio" name="m_caida" value="1"> Vendo todo para no perder más</label><label class="qopt"><input type="radio" name="m_caida" value="2"> Vendo una parte</label><label class="qopt"><input type="radio" name="m_caida" value="3"> No toco nada y espero</label><label class="qopt"><input type="radio" name="m_caida" value="4"> Compro más aprovechando</label></div><div class="qpreg"><div class="qtit">3. ¿Qué buscás principalmente?</div><label class="qopt"><input type="radio" name="m_objetivo" value="1"> No perder plata (aunque gane poco)</label><label class="qopt"><input type="radio" name="m_objetivo" value="2"> Ganarle a la inflación o al dólar con poco riesgo</label><label class="qopt"><input type="radio" name="m_objetivo" value="3"> Crecer bastante aceptando bajones</label><label class="qopt"><input type="radio" name="m_objetivo" value="4"> El máximo retorno posible</label></div><div class="qpreg"><div class="qtit">4. ¿Cuánta experiencia tenés invirtiendo?</div><label class="qopt"><input type="radio" name="m_experiencia" value="1"> Ninguna</label><label class="qopt"><input type="radio" name="m_experiencia" value="2"> Poca (menos de 1 año)</label><label class="qopt"><input type="radio" name="m_experiencia" value="3"> Algo (1 a 3 años)</label><label class="qopt"><input type="radio" name="m_experiencia" value="4"> Bastante (más de 3 años y pasé alguna crisis)</label></div><div class="qpreg"><div class="qtit">5. ¿Qué parte de tus ahorros es esta plata?</div><label class="qopt"><input type="radio" name="m_proporcion" value="1"> Casi todos</label><label class="qopt"><input type="radio" name="m_proporcion" value="2"> Más de la mitad</label><label class="qopt"><input type="radio" name="m_proporcion" value="3"> Menos de la mitad</label><label class="qopt"><input type="radio" name="m_proporcion" value="4"> Una parte chica que podría perder</label></div>
         <div class="nota" id="mPerfilRes" style="margin-top:10px"></div>
       </div>
@@ -833,8 +1696,9 @@ En los <b>mismos futuros</b> se simula qué pasaría si pusieras todo en <b>plaz
     </div>
   </div>
   <div class="vista" id="v-quant">
+    <div class="workspace-title"><h2>Analista cuantitativo</h2><p>Cartera modelo, seguimiento y pruebas históricas.</p></div>
     <div class="card" style="margin-bottom:14px">
-      <div class="ctit"><h4>🤖 Tu analista quant</h4><span class="sub">estrategias de papers académicos · backtest honesto · te avisa qué comprar y qué vender</span></div>
+      <div class="ctit"><h4>🤖 Tu analista quant <button type="button" class="edu-help" data-edu-topic="quant" aria-label="Abrir tutorial">?</button></h4><span class="sub">estrategias de papers académicos · backtest honesto · te avisa qué comprar y qué vender</span></div>
       <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Un analista automático que cada semana, quincena o mes mira entre ~80 CEDEARs y acciones argentinas, aplica estrategias publicadas en revistas académicas (momentum, tendencia, value), arma una cartera según tu perfil de riesgo y te manda <b>qué comprar y qué vender</b> por mail o WhatsApp. No opera por vos: las órdenes las ejecutás vos en tu broker.</p>
       <details class="que"><summary>🤔 ¿Qué es esto y cómo lo leo?</summary><div>Un "analista quant" (cuantitativo) no opina: sigue <b>reglas fijas</b> que se probaron con datos en estudios académicos. Por ejemplo: "comprá lo que subió en los últimos 12 meses" (momentum) funciona desde hace más de 100 años en casi todos los mercados, según Hurst, Ooi y Pedersen.<br><br>
 Este analista combina varias de esas reglas, las prueba con la historia (backtest) <b>pagando las comisiones de BYMA</b>, y te dice cuáles funcionaron y cuáles no. Las que no demostraron funcionar en los últimos 3 años (que se guardaron aparte para controlar) aparecen marcadas.<br><br>
@@ -842,7 +1706,7 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
     </div>
     <div class="g2" style="align-items:start">
       <div class="card">
-        <div class="ctit"><h4>1. Tu perfil de riesgo</h4><span class="sub" id="qPerfilTxt"></span></div>
+        <div class="ctit"><h4>1. Tu perfil de riesgo <button type="button" class="edu-help" data-edu-topic="perfil" aria-label="Entender mi perfil de riesgo">?</button></h4><span class="sub" id="qPerfilTxt"></span></div>
         <p class="sub" style="margin-top:0">Respondé con sinceridad: no hay respuestas correctas. Define cuánto riesgo toma tu cartera.</p>
         <div class="qpreg"><div class="qtit">1. ¿Para cuándo podrías necesitar esta plata?</div><label class="qopt"><input type="radio" name="q_horizonte" value="1"> En menos de 1 año</label><label class="qopt"><input type="radio" name="q_horizonte" value="2"> En 1 a 3 años</label><label class="qopt"><input type="radio" name="q_horizonte" value="3"> En 3 a 7 años</label><label class="qopt"><input type="radio" name="q_horizonte" value="4"> En más de 7 años</label></div><div class="qpreg"><div class="qtit">2. Si tu cartera cae 25 % en dos meses, ¿qué hacés?</div><label class="qopt"><input type="radio" name="q_caida" value="1"> Vendo todo para no perder más</label><label class="qopt"><input type="radio" name="q_caida" value="2"> Vendo una parte</label><label class="qopt"><input type="radio" name="q_caida" value="3"> No toco nada y espero</label><label class="qopt"><input type="radio" name="q_caida" value="4"> Compro más aprovechando</label></div><div class="qpreg"><div class="qtit">3. ¿Qué buscás principalmente?</div><label class="qopt"><input type="radio" name="q_objetivo" value="1"> No perder plata (aunque gane poco)</label><label class="qopt"><input type="radio" name="q_objetivo" value="2"> Ganarle a la inflación en dólares con poco riesgo</label><label class="qopt"><input type="radio" name="q_objetivo" value="3"> Crecer bastante aceptando bajones</label><label class="qopt"><input type="radio" name="q_objetivo" value="4"> El máximo retorno posible</label></div><div class="qpreg"><div class="qtit">4. ¿Cuánta experiencia tenés invirtiendo en acciones o CEDEARs?</div><label class="qopt"><input type="radio" name="q_experiencia" value="1"> Ninguna</label><label class="qopt"><input type="radio" name="q_experiencia" value="2"> Poca (menos de 1 año)</label><label class="qopt"><input type="radio" name="q_experiencia" value="3"> Algo (1 a 3 años)</label><label class="qopt"><input type="radio" name="q_experiencia" value="4"> Bastante (más de 3 años y pasé alguna crisis)</label></div><div class="qpreg"><div class="qtit">5. ¿Qué parte de tus ahorros es esta cartera?</div><label class="qopt"><input type="radio" name="q_proporcion" value="1"> Casi todos</label><label class="qopt"><input type="radio" name="q_proporcion" value="2"> Más de la mitad</label><label class="qopt"><input type="radio" name="q_proporcion" value="3"> Menos de la mitad</label><label class="qopt"><input type="radio" name="q_proporcion" value="4"> Una parte chica que podría perder</label></div>
         <div class="nota" id="qPerfilRes" style="margin-top:10px"></div>
@@ -891,7 +1755,7 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
 • <b>Volatilidad</b>: cuánto se mueve por año. Los más volátiles reciben menos peso.</div></details>
       </div>
       <div class="card" style="margin-bottom:14px">
-        <div class="ctit"><h4>📖 Qué estrategias usa, explicado fácil</h4><span class="sub">cada una sale de un estudio académico publicado</span></div>
+        <div class="ctit"><h4>📖 Qué estrategias usa, explicado fácil <button type="button" class="edu-help" data-edu-topic="quant" aria-label="Abrir tutorial">?</button></h4><span class="sub">cada una sale de un estudio académico publicado</span></div>
         <div class="qestr">
           <div><b>1. Momentum: "lo que viene subiendo, sigue subiendo"</b><span class="sub">Moskowitz, Ooi y Pedersen (2012)</span>
           <p>Mira cada activo por separado: si en el último año subió, lo compra; si bajó, no. Es como subirse a un tren que ya está en marcha. Los investigadores encontraron que esto funcionó en más de 50 mercados durante décadas, porque la gente tarda en reaccionar a las buenas noticias. A los activos que se mueven mucho les pone menos plata, para que ninguno domine la cartera.</p>
@@ -930,7 +1794,7 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
         <div class="nota">Diferencia con los papers: en los originales, además de comprar lo bueno, <b>apuestan a la baja</b> (venden en corto) lo malo. En BYMA eso no es práctico para una persona, así que acá <b>solo se compra</b>. Por eso los resultados pueden ser distintos a los del paper, y por eso cada estrategia se vuelve a probar abajo con datos reales y comisiones.</div>
       </div>
       <div class="card" style="margin-bottom:14px;border-color:rgba(99,102,241,.4)">
-        <div class="ctit"><h4>🎲 ¿Es rentable? Simulá tu cartera desde cero</h4><span class="sub">miles de futuros posibles con los resultados reales de la estrategia</span></div>
+        <div class="ctit"><h4>🎲 ¿Es rentable? Simulá tu cartera desde cero <button type="button" class="edu-help" data-edu-topic="simulacion" aria-label="Abrir tutorial">?</button></h4><span class="sub">miles de futuros posibles con los resultados reales de la estrategia</span></div>
         <div class="fila" style="grid-template-columns:repeat(5,1fr);align-items:end;gap:10px">
           <div><label for="qsIni">Arrancás con (US$)</label><input id="qsIni" type="number" min="0" step="100" value="0"></div>
           <div><label for="qsAp">Aporte por mes (US$)</label><input id="qsAp" type="number" min="0" step="50" value="100"></div>
@@ -965,14 +1829,14 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
 <b>Fiel o adaptada</b>: los papers originales también venden en corto (apuestan a la baja), que en Argentina solo se puede hacer con futuros y opciones. Acá todas solo compran, así que son <b>adaptaciones</b> y pueden rendir distinto que en el paper.</div></details>
       </div>
       <div class="card" style="margin-bottom:14px;border-color:rgba(167,139,250,.4)" id="qLabCard">
-        <div class="ctit"><h4>🧪 Laboratorio de investigación</h4><span class="sub" id="qLabInfo"></span></div>
+        <div class="ctit"><h4>🧪 Laboratorio de investigación <button type="button" class="edu-help" data-edu-topic="backtest" aria-label="Abrir tutorial">?</button></h4><span class="sub" id="qLabInfo"></span></div>
         <p class="sub" style="margin-top:0;line-height:1.6;color:var(--txt)">Acá está todo lo que hace falta para decidir si una estrategia <b>funciona de verdad</b> o solo tuvo un buen backtest: ranking con 8 criterios, costos, pruebas estadísticas, crisis, comparación con lo que publicaron los papers y las oportunidades de hoy. Las que fracasan no se esconden.</p>
         <div class="subtabs" id="qLabTabs" style="margin:10px 0 12px"></div>
         <div id="qLab"></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="quantExportar()">⬇️ Descargar el experimento (resultados + parámetros)</button><span class="sub" style="align-self:center">Un archivo JSON con todo lo calculado y cada parámetro usado, para poder reproducirlo.</span></div>
       </div>
       <div class="card" style="margin-bottom:14px" id="qPapelCard">
-        <div class="ctit"><h4>📈 Cómo viene la cartera del analista</h4><span class="sub">valor de la cartera en cada revisión, contra el S&P 500, con comisiones incluidas</span></div>
+        <div class="ctit"><h4>📈 Cómo viene la cartera del analista <button type="button" class="edu-help" data-edu-topic="quant" aria-label="Abrir tutorial">?</button></h4><span class="sub">valor de la cartera en cada revisión, contra el S&P 500, con comisiones incluidas</span></div>
         <div id="qPapel"></div><div style="height:240px;margin-top:10px" id="qEvoBox"><canvas id="chQEvo"></canvas></div>
       </div>
       <div class="card" style="margin-bottom:14px">
@@ -983,18 +1847,19 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     </div>
   </div>
   <div class="vista" id="v-estrategias">
+    <div class="workspace-title"><h2>Mis estrategias</h2><p>Seguí tus activos y consultá la evolución de tus análisis.</p></div>
     <div class="g3">
       <div class="card">
-        <div class="ctit"><h4>⭐ Seguir un activo</h4></div>
+        <div class="ctit"><h4>⭐ Seguir un activo <button type="button" class="edu-help" data-edu-topic="seguimiento" aria-label="Abrir tutorial">?</button></h4></div>
         <p class="sub" style="margin-top:0;line-height:1.55">Anotá tu estrategia y cada semana los agentes vuelven a analizar el activo teniéndola en cuenta, comparan con el análisis anterior y te mandan el avance por mail.</p>
         <div class="fila"><div><label for="sTk">Ticker</label><input id="sTk" list="lista" placeholder="AAPL" style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div><div><label for="sTipo">Tipo</label><select id="sTipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div></div>
         <label for="sEst">Tu estrategia (opcional)</label>
         <textarea id="sEst" rows="3" placeholder="Ej.: Compré a $27.000, quiero sumar si baja de $25.000 y tomar ganancia arriba de $33.000. Horizonte 6 meses."></textarea>
-        <button class="btn" id="sBtn" onclick="seguirNuevo()">⭐ Seguir</button>
-        <div class="err" id="sErr"></div>
+        <button class="btn" id="segBtn" onclick="seguirNuevo()">⭐ Seguir</button>
+        <div class="err" id="segErr"></div>
       </div>
       <div class="card">
-        <div class="ctit"><h4>✉️ Mail semanal</h4></div>
+        <div class="ctit"><h4>✉️ Mail semanal <button type="button" class="edu-help" data-edu-topic="seguimiento" aria-label="Abrir tutorial">?</button></h4></div>
         <label class="switch"><input type="checkbox" id="prefSem" onchange="guardarPrefs()"> Mandarme cada semana el avance de mis estrategias</label>
         <label for="prefDia">Día</label>
         <select id="prefDia" onchange="guardarPrefs()"><option value="0">Lunes</option><option value="1">Martes</option><option value="2">Miércoles</option><option value="3">Jueves</option><option value="4">Viernes</option><option value="5">Sábado</option><option value="6">Domingo</option></select>
@@ -1005,6 +1870,54 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     <div id="estLista"></div>
     <div class="card oculto" id="buscBox"><div class="ctit"><h4>🕘 Buscaste hace poco</h4><span class="sub">quedan guardados en tu historial</span></div><div class="linea" id="buscados"></div></div>
   </div>
+
+  <!-- ================= ACADEMIA ================= -->
+  <div class="vista" id="v-academia">
+    <section class="card edu-hero" aria-labelledby="edu-title">
+      <div>
+        <p class="edu-kicker">Aprendé a usar TradingAgents-AR</p>
+        <h2 id="edu-title">Entendé tus inversiones,<br>paso a paso.</h2>
+        <p class="edu-lead">Guías prácticas de cada herramienta, desde tu primer análisis hasta las simulaciones, la investigación cuantitativa y la gestión de riesgo.</p>
+        <div class="edu-actions">
+          <button type="button" class="btn edu-primary" id="edu-start">Empezar recorrido</button>
+          <button type="button" class="btn2" id="edu-gloss-link">Ver glosario</button>
+        </div>
+      </div>
+      <div class="edu-progress-panel">
+        <strong id="edu-progress-text">0 de 12</strong>
+        <p>Tutoriales completados en este navegador</p>
+        <progress id="edu-progress" value="0" max="12" aria-label="Progreso de aprendizaje"></progress>
+      </div>
+    </section>
+    <section aria-labelledby="edu-lessons-title">
+      <div class="edu-top"><div><h3 id="edu-lessons-title">Explorá los tutoriales</h3><p>Elegí un tema o buscá una herramienta.</p></div>
+        <div class="edu-search"><label for="edu-search">Buscar en la Academia</label><input type="search" id="edu-search" placeholder="Ej.: Monte Carlo, Sharpe, CEDEAR"></div>
+      </div>
+      <div class="edu-filter" role="group" aria-label="Filtrar tutoriales" id="edu-filters">
+        <button type="button" class="btn2" data-edu-filter="Todos" aria-pressed="true">Todos</button>
+        <button type="button" class="btn2" data-edu-filter="Básico" aria-pressed="false">Básico</button>
+        <button type="button" class="btn2" data-edu-filter="Intermedio" aria-pressed="false">Intermedio</button>
+        <button type="button" class="btn2" data-edu-filter="Avanzado" aria-pressed="false">Avanzado</button>
+      </div>
+      <div class="edu-grid" id="edu-lessons"></div>
+      <p class="edu-empty" id="edu-empty" hidden>No encontramos tutoriales con esa búsqueda.</p>
+    </section>
+    <section class="edu-gloss" id="edu-gloss" aria-labelledby="edu-gloss-title">
+      <h3 id="edu-gloss-title" tabindex="-1">Glosario financiero</h3>
+      <p>Conceptos y métricas que vas a encontrar en los análisis. Abrí cada término para leer su explicación.</p>
+      <div class="edu-gloss-grid" id="edu-glossary"></div>
+    </section>
+    <p class="edu-note">La Academia tiene fines educativos. Los ejemplos son ilustrativos; las simulaciones y el rendimiento histórico no predicen rendimientos futuros. La plataforma no ejecuta operaciones de compra o venta por vos.</p>
+  </div>
+  <dialog class="edu-dialog" id="edu-dialog" aria-labelledby="edu-dtitle">
+    <div class="edu-dbody">
+      <div class="edu-dtop"><span id="edu-dmeta"></span><button type="button" class="btn2" id="edu-close" aria-label="Cerrar tutorial">✕</button></div>
+      <div class="edu-tourbar" id="edu-tourbar" hidden aria-hidden="true"></div>
+      <div class="edu-tour-visual"><span class="edu-icon" id="edu-dicon" aria-hidden="true"></span><h2 class="edu-dtitle" id="edu-dtitle" tabindex="-1"></h2></div>
+      <div id="edu-dcontent"></div>
+    </div>
+    <div class="edu-dfooter" id="edu-dfooter"></div>
+  </dialog>
 
   <!-- ================= LOGIN ================= -->
   <div id="login" class="modal login oculto" onclick="if(event.target===this)cerrarLogin()">
@@ -1053,13 +1966,13 @@ function comp1n(C){
 
 const $ = s => document.querySelector(s);
 const ETAPAS = [["datos","📥","Datos"],["analistas","📊","Analistas"],["debate","🐂","Debate"],["trader","💼","Trader"],["riesgo","🛡️","Riesgo"],["gestor","🎯","Gestor"],["mail","✉️","Mail"]];
-const C = {ind:"#818cf8",cian:"#22d3ee",verde:"#22c55e",rojo:"#f43f5e",amb:"#f59e0b",vio:"#a78bfa",rosa:"#ec4899",gris:"#64748b",txt:"#e6e9f5",mut:"#8b93b5",grid:"rgba(148,163,255,.07)"};
+const C = {ind:"#818cf8",cian:"#22d3ee",verde:"#34d399",rojo:"#fb7185",amb:"#f59e0b",vio:"#a78bfa",rosa:"#ec4899",gris:"#8b9bb5",txt:"#e6e9f5",mut:"#aab1cf",grid:"rgba(154,176,215,.10)"};
 let CFG = {}, RES = null, ID = null, charts = {}, rango = 126, moneda = "ars", nPasos = 0, timer = null, t0 = 0;
 
 Chart.defaults.color = C.mut; Chart.defaults.font.family = "Inter"; Chart.defaults.font.size = 11;
-Chart.defaults.borderColor = C.grid; Chart.defaults.animation.duration = 500;
+Chart.defaults.borderColor = C.grid; Chart.defaults.animation.duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220;
 Chart.defaults.plugins.legend.labels.boxWidth = 10; Chart.defaults.plugins.legend.labels.boxHeight = 10;
-Chart.defaults.plugins.tooltip.backgroundColor = "rgba(12,18,36,.95)"; Chart.defaults.plugins.tooltip.borderColor = "rgba(129,140,248,.4)"; Chart.defaults.plugins.tooltip.borderWidth = 1;
+Chart.defaults.plugins.tooltip.backgroundColor = "rgba(25,34,28,.97)"; Chart.defaults.plugins.tooltip.borderColor = "rgba(188,213,171,.30)"; Chart.defaults.plugins.tooltip.borderWidth = 1;
 Chart.defaults.interaction = {mode: "index", intersect: false};
 
 const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
@@ -1077,11 +1990,15 @@ function escalas(extra={}){ return {x:{grid:{display:false}, ticks:{maxTicksLimi
 async function init(){
   ["ticker","email"].forEach(k => { const v = store.get("ta_"+k); if(v && k==="email") $("#"+k).value = v; });
   initExtra();
+  // Abrir el informe directamente, o la vista pública solicitada. Se mantiene la ruta privada tras login.
+  const inicioQ = new URLSearchParams(location.search);
+  const destinoInicial = inicioQ.has("r") || inicioQ.has("demo") ? "analizar" : inicioQ.get("v") || "inicio";
+  if(["inicio","analizar","academia"].includes(destinoInicial)) vista(destinoInicial);
   CFG = await esperarServidor();
   cargarMercado(); await cargarUsuario(); refrescarLista();
   try {
-    $("#modoPill").textContent = CFG.mock ? "modo prueba (sin IA)" : "en línea";
-    if(CFG.mock) $("#modoPill").classList.add("warn");
+    $("#modoPill").textContent = CFG.mock ? "Modo de prueba" : "En línea";
+    $("#modoPill").classList.toggle("warn", !!CFG.mock);
     if(CFG.requiere_clave){ $("#claveBox").classList.remove("oculto"); const c = store.get("ta_clave"); if(c) $("#clave").value = c; }
     armarSelector();
     $("#lista").innerHTML = CFG.sugerencias.map(s => `<option value="${s.ticker}">${esc(s.nombre)} · ${s.tipo}</option>`).join("");
@@ -1093,27 +2010,41 @@ async function init(){
   document.querySelectorAll("#segRango button").forEach(b => b.onclick = () => { rango = +b.dataset.n; document.querySelectorAll("#segRango button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); });
   document.querySelectorAll("#chkOv input").forEach(i => i.onchange = graficoPrecio);
   const q = new URLSearchParams(location.search);
-  if(q.get("v")) vista(q.get("v"));
+  if(q.get("v") && !q.has("r") && !q.has("demo")) vista(q.get("v"));
   if(q.get("r")) cargarReporte(q.get("r"));
   else if(q.get("demo")) { const r = await fetch("static/demo.json"); if(r.ok) mostrar(await r.json()); }
 }
 
 // El servidor gratis se duerme tras 15 min sin uso: esperamos a que despierte (~1 min)
+// Estado visible también fuera de la pantalla de análisis.
+function conexionAviso(mensaje){
+  const el = $("#conexionAviso");
+  el.textContent = mensaje || "";
+  el.hidden = !mensaje;
+}
+const temporalHTTP = status => [502,503,504].includes(status);
+const pausaRed = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function esperarServidor(){
   const t0 = Date.now(); let intento = 0;
   while(true){
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 15000);
-      const r = await fetch("api/config", {cache:"no-store", signal: ctrl.signal}); clearTimeout(to);
+      const r = await fetch("api/config", {cache:"no-store", signal: ctrl.signal});
+      if(!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
-      if(j && j.sugerencias){ $("#btn").disabled = false; $("#btn").textContent = "Analizar"; $("#err").textContent = ""; return j; }
-    } catch(e){}
+      if(j && Array.isArray(j.sugerencias)){
+        $("#btn").disabled = false; $("#btn").textContent = "Analizar"; $("#err").textContent = "";
+        conexionAviso(""); return j;
+      }
+    } catch(e){} finally { clearTimeout(to); }
     intento++;
     const seg = Math.round((Date.now() - t0) / 1000);
-    $("#modoPill").textContent = "despertando el servidor…"; $("#modoPill").classList.add("warn");
-    $("#btn").disabled = true; $("#btn").innerHTML = `<span class="spin"></span>Despertando el servidor… ${seg}s`;
-    $("#err").textContent = seg > 150 ? "El servidor tarda más de lo normal. Si sigue así, recargá la página." : "El servidor gratis se duerme cuando nadie lo usa. Tarda alrededor de un minuto en despertar.";
-    await new Promise(r => setTimeout(r, Math.min(5000, 1500 + intento * 500)));
+    $("#modoPill").textContent = "Reconectando…"; $("#modoPill").classList.add("warn");
+    $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Conectando…';
+    const msg = seg > 150 ? "La conexión tarda más de lo normal. Seguimos intentando; si persiste, recargá la página." : "El servidor está iniciándose o actualizándose. Retomaremos la conexión automáticamente.";
+    conexionAviso(msg); $("#err").textContent = msg;
+    await pausaRed(Math.min(5000, 1500 + intento * 500));
   }
 }
 
@@ -1198,12 +2129,9 @@ async function enviar(ev){
   $("#err").textContent = ""; $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…';
   store.set("ta_email", body.email); if(body.clave) store.set("ta_clave", body.clave);
   try {
-    let r, j;
-    for(let k = 0; k < 2; k++){
-      try { r = await fetch("api/analizar", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)}); j = await r.json(); break; }
-      catch(e){ if(k) throw new Error("No hay conexión con el servidor. Probá de nuevo en un minuto."); CFG = await esperarServidor(); $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…'; }
-    }
-    if(!r.ok) throw new Error(j.detail || "Error");
+    // Una caída después de recibir el POST no demuestra que el servidor no lo haya procesado.
+    const j = await api("analizar", {method:"POST", body});
+    if(!j || !j.id) throw new Error("No se pudo confirmar el análisis. Revisá tu historial o mail antes de pedirlo otra vez.");
     ID = j.id; nPasos = 0; arrancarProgreso(j.ticker, body.email);
     if(USR.email) setTimeout(refrescarLista, 1000);
   } catch(e){ $("#err").textContent = e.message; }
@@ -1222,7 +2150,10 @@ function arrancarProgreso(tk, mail){
 
 async function sondear(){
   try {
-    const r = await fetch(`api/estado/${ID}?desde=${nPasos}`); const j = await r.json();
+    const r = await fetch(`api/estado/${ID}?desde=${nPasos}`);
+    if(temporalHTTP(r.status)){ conexionAviso("Conexión interrumpida. Seguimos consultando el estado del análisis…"); setTimeout(sondear,5000); return; }
+    const j = await r.json();
+    if(r.ok) conexionAviso("");
     if(!r.ok) throw new Error(j.detail);
     j.pasos.forEach(p => { $("#log").insertAdjacentHTML("beforeend", `<div>${esc(p.texto)} <span style="color:var(--dim)">· ${p.t}s</span></div>`); });
     nPasos = j.n_pasos; $("#log").scrollTop = 1e6;
@@ -1237,7 +2168,7 @@ async function sondear(){
   setTimeout(sondear, 1500);
 }
 
-function nuevo(){ history.replaceState(null, "", location.pathname); $("#resultado").style.display = "none"; $("#progreso").style.display = "none"; $("#formSec").style.display = ""; $("#nuevoBtn").style.display = "none"; window.scrollTo(0,0); }
+function nuevo(){ vista("analizar"); history.replaceState(null, "", location.pathname + "?v=analizar"); $("#resultado").style.display = "none"; $("#progreso").style.display = "none"; $("#formSec").style.display = ""; $("#nuevoBtn").style.display = "none"; window.scrollTo(0,0); }
 function copiarLink(){ const u = location.origin + location.pathname + "?r=" + ID; navigator.clipboard?.writeText(u); $("#linkBtn").textContent = "✓ Link copiado"; setTimeout(() => $("#linkBtn").textContent = "🔗 Copiar link del informe", 2000); }
 
 // ---------- mostrar resultado
@@ -1407,17 +2338,31 @@ function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("on
 async function api(ruta, opt={}){
   const o = {...opt, headers:{...(opt.body && !(opt.body instanceof FormData) ? {"content-type":"application/json"} : {}), ...(opt.headers||{})}};
   if(o.body && typeof o.body === "object" && !(o.body instanceof FormData)) o.body = JSON.stringify(o.body);
-  // Render gratis a veces devuelve 502/503/504 mientras el servidor se reinicia o despierta: reintenta solo
-  const reintentable = ruta !== "analizar" && !ruta.startsWith("login");
+  const metodo = String(o.method || "GET").toUpperCase();
+  // Los pedidos de lectura pueden reintentarse. No repetir operaciones que puedan haber sido procesadas.
+  const lectura = metodo === "GET" || metodo === "HEAD";
   let r = null;
-  for(let i = 0; i < (reintentable ? 4 : 1); i++){
+  for(let i = 0; i < (lectura ? 4 : 1); i++){
     try { r = await fetch("api/" + ruta, o); } catch(e){ r = null; }
-    if(r && ![502,503,504].includes(r.status)) break;
-    if(i < 3 && reintentable) await new Promise(ok => setTimeout(ok, 5000 * (i + 1)));
+    if(r && !temporalHTTP(r.status)) break;
+    if(lectura && i < 3){
+      conexionAviso("Conexión temporalmente interrumpida. Reintentando la consulta…");
+      await pausaRed(5000 * (i + 1));
+    }
   }
-  if(!r) throw new Error("No hay conexión con el servidor. Probá de nuevo en un minuto.");
-  let j = {}; try { j = await r.json(); } catch(e){}
-  if([502,503,504].includes(r.status)) throw Object.assign(new Error("El servidor se estaba reiniciando (error " + r.status + "). Esperá un minuto y recargá la página."), {status: r.status});
+  if(!r || temporalHTTP(r.status)){
+    const msg = lectura
+      ? "El servidor no responde por el momento. Esperá un minuto y volvé a consultar."
+      : "No pudimos confirmar la operación. Revisá su estado antes de volver a intentarla.";
+    conexionAviso(msg);
+    throw Object.assign(new Error(msg), {status:r?.status});
+  }
+  conexionAviso("");
+  let j = {}; try { j = await r.json(); } catch(e){
+    if(r.ok){
+      throw new Error(lectura ? "El servidor devolvió una respuesta inesperada." : "No pudimos confirmar la operación. Revisá su estado antes de volver a intentarla.");
+    }
+  }
   if(r.status === 401 && ruta !== "login/verificar"){ USR = {email:null}; pintarUsuario(); }
   if(!r.ok) throw Object.assign(new Error(j.detail || "Error " + r.status), {status: r.status});
   return j;
@@ -1473,18 +2418,19 @@ async function verificarCodigo(){
 }
 
 function vista(v){
-  if(v !== "analizar" && !USR.email){
+  if(!["inicio","analizar","academia","portafolio","estrategias","mercado","quant"].includes(v)) v="inicio";
+  if(!["inicio","analizar","academia"].includes(v) && !USR.email){
     abrirLogin(v === "mercado" ? "Entrá para que el programa arme tu mejor cartera con todo el mercado argentino." : v === "quant" ? "Entrá para que el analista quant arme tu cartera y te avise qué comprar y qué vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
     return;
   }
-  document.querySelectorAll(".vistas button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  document.querySelectorAll(".vistas button").forEach(b => { const activa=b.dataset.v===v; b.classList.toggle("on",activa); if(activa)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current"); });
   document.querySelectorAll(".vista").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
   if(v === "portafolio") cargarPortafolio();
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
-  const q = new URLSearchParams(location.search); if(v === "analizar") q.delete("v"); else q.set("v", v);
+  const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v);
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
 }
 
@@ -1498,7 +2444,7 @@ async function cargarMercado(){
     if(m.inflacion) it.push(["Inflación " + (m.inflacion.mes || ""), nf(m.inflacion.valor,1) + "%", "mensual"]);
     (m.indices || []).forEach(x => it.push([x.nombre, nf(x.valor, x.valor > 10000 ? 0 : 2), `<span class="${cls(x.var)}">${pc(x.var)}</span>`]));
     $("#mercado").innerHTML = it.map(([k,v,s]) => `<div class="mk"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
-  } catch(e){ $("#mercado").innerHTML = ""; }
+  } catch(e){ $("#mercado").replaceChildren(Object.assign(document.createElement("div"),{className:"market-empty",textContent:"Cotizaciones no disponibles por el momento."})); }
 }
 
 // ================================================================ SEGUIR DESDE UN ANÁLISIS
@@ -1534,7 +2480,7 @@ async function cargarPortafolio(){
 async function pfEnviar(promesa, btn){
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; OPT_SIM = null; if($("#oRes")) $("#oRes").innerHTML = ""; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; OPT_SIM = null; if($("#osRes")) $("#osRes").innerHTML = ""; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
   catch(e){ $("#pfErr").textContent = e.message; }
   finally { if(b){ b.disabled = false; b.textContent = txt; } }
 }
@@ -1663,10 +2609,10 @@ async function cargarEstrategias(){
   $("#buscados").innerHTML = ESTR.buscados.map(b => `<span class="p ${esc(b.decision)}" style="display:inline-flex;gap:6px;align-items:center"><a href="?r=${esc(b.id)}" style="color:var(--txt);text-decoration:none;font-weight:700">${esc(b.ticker)}</a> ${fc(b.fecha)}<b>${esc(b.decision)}</b> <button class="mini" onclick="seguirTk('${esc(b.ticker)}').then(cargarEstrategias)">☆ Seguir</button></span>`).join("");
 }
 async function seguirNuevo(){
-  const t = $("#sTk").value.trim().toUpperCase(); $("#sErr").textContent = "";
-  if(!t){ $("#sErr").textContent = "Escribí un ticker."; return; }
+  const t = $("#sTk").value.trim().toUpperCase(); $("#segErr").textContent = "";
+  if(!t){ $("#segErr").textContent = "Escribí un ticker."; return; }
   try { await api("seguir", {method:"POST", body:{ticker:t, tipo: $("#sTipo").value || null, estrategia: $("#sEst").value}}); $("#sTk").value = ""; $("#sEst").value = ""; toast(`⭐ Ahora seguís ${t}`); cargarEstrategias(); }
-  catch(e){ $("#sErr").textContent = e.message; }
+  catch(e){ $("#segErr").textContent = e.message; }
 }
 async function guardarEstrategia(el){ try { await api("estrategia", {method:"POST", body:{ticker: el.dataset.tk, estrategia: el.value}}); toast("Estrategia guardada"); } catch(e){ toast(e.message); } }
 async function dejarSeguir(t){ if(!confirm(`¿Dejar de seguir ${t}? El historial de análisis queda guardado.`)) return; try { await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); cargarEstrategias(); } catch(e){ toast(e.message); } }
@@ -1679,6 +2625,14 @@ async function enviarAhora(){
 }
 
 function initExtra(){
+  document.querySelectorAll('[data-enter]').forEach(a=>a.addEventListener('click',e=>{
+    e.preventDefault(); if(USR.email){vista('analizar');window.scrollTo(0,0)}
+    else abrirLogin(undefined,()=>{vista('analizar');window.scrollTo(0,0)});
+  }));
+  document.querySelectorAll("[data-ir]").forEach(b=>b.addEventListener("click",e=>{
+    e.preventDefault(); vista(b.dataset.ir);
+    if(document.querySelector(".vista.on")?.id === "v-"+b.dataset.ir) window.scrollTo({top:0,behavior:"auto"});
+  }));
   document.querySelectorAll(".vistas button").forEach(b => b.onclick = () => vista(b.dataset.v));
   document.querySelectorAll("#pfModos button").forEach(b => b.onclick = () => pfModo(b.dataset.m));
   enganchar();
@@ -2129,14 +3083,14 @@ function pintarVeredicto(){
 
 let OPT_SIM = null;
 async function pfOptima(){
-  $("#oCargando").classList.remove("oculto"); $("#oErr").textContent = ""; $("#oBtn").disabled = true;
+  $("#oCargando").classList.remove("oculto"); $("#osErr").textContent = ""; $("#osBtn").disabled = true;
   try {
     OPT_SIM = await api("portafolio/optima", {method:"POST", body:{tasa_libre: +$("#oTasa").value, peso_max: +$("#oMax").value,
       conservar: +$("#plCons").value, monto_usd: +$("#sMonto").value || null, aporte_mensual: +$("#sAporte").value || 0,
       supuesto: "expectativas", modelo: "bootstrap", limite: +$("#oLim").value}});
     pintarOptima();
-  } catch(e){ $("#oErr").textContent = e.message; }
-  $("#oCargando").classList.add("oculto"); $("#oBtn").disabled = false;
+  } catch(e){ $("#osErr").textContent = e.message; }
+  $("#oCargando").classList.add("oculto"); $("#osBtn").disabled = false;
 }
 function pintarOptima(){
   const O = OPT_SIM, V = O.veredicto, c = V.carteras["Óptima por simulación"], a = V.carteras["Tu cartera actual"];
@@ -2154,7 +3108,7 @@ function pintarOptima(){
   <div class="scroll"><table class="tbl"><tr><th>Modelo</th><th>Pérdida promedio en el peor 5 %</th><th>Tu límite</th><th>Retorno anual típico</th><th>Prob. de perder</th></tr>
   ${O.fuera_de_muestra.map(f => `<tr><td>${f.modelo}</td><td>${f.cvar <= O.limite + 0.5 ? "✅" : "⚠️"} ${nf(f.cvar,1)}%</td><td>${nf(O.limite,0)}%</td><td class="${cls(f.cagr)}">${pc(f.cagr,1)}</td><td>${nf(f.prob_perder,0)}%</td></tr>`).join("")}</table></div>
   <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn" style="margin:0;width:auto;padding:10px 16px" onclick="PLAN_OBJ='Óptima por simulación'; pfVista('hacer'); pfPlan();">Cómo llegar a esta cartera →</button></div>`;
-  $("#oRes").innerHTML = h;
+  $("#osRes").innerHTML = h;
 }
 
 // ================================================================== ANALISTA QUANT
@@ -2576,6 +3530,238 @@ function pintarFrontera(){
     ${tope ? `• Aun aceptando mucho riesgo, el máximo razonable ronda <b>${pc(tope.ret,1)} por año</b>: con datos de hoy, ${usd ? `el S&P 500 se espera que rinda ${pc(sp.esperado,1)} por año y las acciones argentinas ${pc(mer.esperado,1)}` : `el plazo fijo rinde ${pc(pf.esperado,1)} por encima de la inflación y el S&P 500 ${pc(sp.esperado,1)}`}. Para esperar mucho más habría que poner casi todo en uno o dos activos muy riesgosos, y eso no es una cartera: es una apuesta.<br>` : ""}
     • Cuidado con comparar con lo que rindió algo en el pasado: el S&P 500 rindió alrededor de 13 % anual en los últimos 15 años, pero eso no es lo que se espera para adelante: aquella racha arrancó con precios bajos después de la crisis de 2008, y hoy los precios están altos.`;
 }
+</script>
+<script>
+/* Academia y recorrido inicial. Todo el estado de aprendizaje es local al navegador. */
+(() => {
+  "use strict";
+  const $e = id => document.getElementById(id);
+  const lessons = [
+    {id:"inicio",level:"Básico",icon:"🧭",minutes:2,title:"Primeros pasos",desc:"Ubicá cada herramienta y elegí por dónde empezar.",view:"analizar",steps:[
+      "Analizar estudia un activo individual con datos de mercado, indicadores y agentes de IA.",
+      "Mi portafolio permite cargar tus tenencias, valorarlas, simularlas y comparar alternativas de asignación.",
+      "Mejor cartera compara clases de activos del mercado argentino; Analista quant construye y sigue una cartera modelo.",
+      "Mis estrategias guarda tus ideas de seguimiento y permite configurar los informes por correo."
+    ],example:"Si todavía no tenés una cartera, podés explorar la Academia y hacer un análisis individual antes de configurar un portafolio.",caution:"Ingresá con tu correo solo cuando una herramienta necesite guardar tus datos. No es necesario iniciar sesión para aprender."},
+    {id:"perfil",level:"Básico",icon:"🛡️",minutes:3,title:"Tu perfil de riesgo",desc:"Entendé el horizonte, la capacidad de soportar pérdidas y las diferencias entre perfiles.",view:"quant",steps:[
+      "Respondé las cinco preguntas sobre horizonte, caída tolerada, objetivo, experiencia y proporción del patrimonio.",
+      "El horizonte corto puede limitar el perfil aunque tengas alta tolerancia emocional al riesgo.",
+      "Los perfiles conservador, moderado, agresivo y muy agresivo tienen restricciones diferentes. Mayor riesgo no garantiza más rendimiento.",
+      "Revisá el perfil calculado antes de generar una cartera; modificá tus respuestas si cambió tu situación."
+    ],example:"Necesitar dinero pronto reduce la capacidad de esperar una recuperación después de una caída.",caution:"El cuestionario es una herramienta orientativa, no una evaluación profesional integral de idoneidad."},
+    {id:"ia",level:"Básico",icon:"🤖",minutes:4,title:"Analizar activos con IA",desc:"Leé precios, indicadores, fundamentales, noticias, debate y gestión de riesgo.",view:"analizar",steps:[
+      "Escribí el ticker y elegí o detectá el tipo: CEDEAR, acción local o futuro Rofex. Indicá el correo y seleccioná el modo de análisis.",
+      "Esperá que los agentes completen las etapas. El modo completo realiza más debate y puede tardar más.",
+      "Revisá el resumen, precio y exposición; después abrí las pestañas de análisis técnico, informes, debate, macro, noticias y fundamentos.",
+      "Contrastá el argumento alcista con el bajista y el plan de riesgo. Guardá el activo en Mis estrategias si querés seguirlo."
+    ],example:"En un CEDEAR, su precio en pesos puede variar por el activo extranjero y por el dólar CCL. Mirá las dos referencias.",caution:"Los agentes pueden equivocarse, discrepar o depender de información incompleta. Una etiqueta de compra o venta no garantiza un resultado."},
+    {id:"portafolio",level:"Básico",icon:"💼",minutes:4,title:"Cargar y valuar tu cartera",desc:"Importá tenencias, efectivo, costos y revisá la composición.",view:"portafolio",steps:[
+      "Entrá con tu correo y abrí Mi portafolio → Mi cartera hoy.",
+      "Importá el Excel o CSV de tu broker, escribí ticker y cantidad por línea, o usá la conexión de lectura de IOL si la tenés habilitada.",
+      "Verificá cantidades, efectivo y activos reconocidos. Completá los precios de compra si querés estimar el resultado individual.",
+      "Compará el valor en pesos y en dólares CCL, la composición y las posiciones. Actualizá la tenencia cuando hagas cambios reales."
+    ],example:"Una tenencia escrita puede incluir AAPL 10, GGAL 200 y US$ 500 en líneas separadas.",caution:"La valuación depende de los precios disponibles. La importación no ejecuta operaciones; no compartas contraseñas fuera de los campos previstos."},
+    {id:"seguimiento",level:"Básico",icon:"⭐",minutes:3,title:"Mis estrategias y alertas",desc:"Guardá ideas de seguimiento y configurá el informe semanal.",view:"estrategias",steps:[
+      "Seleccioná un ticker y su tipo de instrumento.",
+      "Escribí tus criterios de seguimiento, horizonte o condiciones que querés revisar.",
+      "Guardá la estrategia y activá el correo semanal en el día que prefieras, o solicitá el informe ahora.",
+      "Compará los análisis sucesivos y editá o dejá de seguir una estrategia si cambia tu interés."
+    ],example:"Podés guardar una tesis para revisarla cada semana sin tener que ejecutar una operación.",caution:"Un recordatorio o informe puede llegar con demora; no es una orden automática ni una alerta de mercado en tiempo real."},
+    {id:"mercado",level:"Intermedio",icon:"🌐",minutes:4,title:"Mejor cartera argentina",desc:"Compará alternativas de inversión locales y su riesgo en pesos o dólares.",view:"mercado",steps:[
+      "Respondé el cuestionario del perfil e indicá monto, moneda, aporte mensual y horizonte.",
+      "Elegí cómo medir el resultado, por ejemplo en dólares o respecto de inflación, y generá la cartera.",
+      "Revisá la mezcla de clases de activos, retorno estimado, volatilidad, escenarios y frontera eficiente.",
+      "Compará métodos de asignación y sus supuestos. Contrastá los resultados con el plazo y la moneda que elegiste."
+    ],example:"Una tasa nominal en pesos no equivale a retorno real: la inflación y el tipo de cambio cambian el poder de compra.",caution:"Los retornos esperados son estimaciones sujetas a datos y supuestos; no son tasas garantizadas."},
+    {id:"quant",level:"Intermedio",icon:"🧮",minutes:5,title:"Analista cuantitativo 1/N",desc:"Entendé la combinación de estrategias, el núcleo y la cartera en papel.",view:"quant",steps:[
+      "Configurá tu perfil, universo con o sin cripto, capital ficticio, banda operativa y frecuencia de avisos.",
+      "Generá el análisis. En la versión auditada, las estrategias satélite elegibles se combinan en partes iguales (1/N). El núcleo y los límites dependen del perfil.",
+      "Leé Qué hacer hoy, composición, pesos y costos. La banda y la fracción operativa pueden hacer que la ejecución difiera del objetivo.",
+      "Consultá la cartera en papel y comparala con el S&P 500. La señal se basa en el último mes cerrado; las revisiones valorizan o rebalancean según las reglas."
+    ],example:"Con cuatro estrategias satélite elegibles, partes iguales asigna 25% de la porción satélite a cada una antes de aplicar restricciones; no significa que todos los activos pesen igual.",caution:"No hay alfa futuro demostrado. Las estrategias son adaptaciones de investigación y las operaciones de la cartera modelo son simuladas."},
+    {id:"optimizacion",level:"Intermedio",icon:"📐",minutes:5,title:"Optimización y rebalanceo",desc:"Aprendé a leer pesos objetivo, frontera eficiente y métodos de asignación.",view:"portafolio",sub:"hacer",steps:[
+      "Cargá tu cartera y entrá a Qué hacer o Análisis para consultar propuestas y frontera eficiente.",
+      "Compará objetivos como máximo Sharpe, menor riesgo y mismo riesgo. Cada uno responde a una pregunta distinta.",
+      "Markowitz utiliza retornos y covarianzas; HRP agrupa activos relacionados; paridad de riesgo busca distribuir contribuciones al riesgo.",
+      "CVaR busca reducir pérdidas de cola y 1/N evita estimar pesos complejos. Compará costos, rotación y restricciones antes de interpretar el resultado."
+    ],example:"Dos activos con igual peso pueden aportar cantidades distintas al riesgo si sus volatilidades y correlaciones difieren.",caution:"Un óptimo matemático depende de estimaciones y restricciones. No garantiza que sea la mejor cartera futura ni ordena operaciones reales."},
+    {id:"simulacion",level:"Intermedio",icon:"🎲",minutes:5,title:"Simulaciones Monte Carlo",desc:"Interpretá escenarios, percentiles, aportes y resultados a distintos horizontes.",view:"portafolio",sub:"simular",steps:[
+      "Cargá una cartera y abrí Simular. Revisá el horizonte, capital, aportes y demás controles disponibles.",
+      "La simulación genera muchas trayectorias posibles bajo un modelo; el abanico resume cómo podrían distribuirse.",
+      "Compará mediana y percentiles, no solo el retorno promedio. Observá la probabilidad estimada de perder dinero y las pérdidas de cola.",
+      "Cambiar el horizonte o el límite de pérdida cambia la pregunta. Contrastá también escenarios de estrés y backtests."
+    ],example:"Un percentil 5 de US$ 8.000 significa que en el conjunto simulado aproximadamente 5% de los resultados quedan por debajo de ese valor.",caution:"Un percentil simulado no es un piso de patrimonio garantizado. La distribución futura puede ser distinta y ocurrir eventos no modelados."},
+    {id:"riesgo",level:"Intermedio",icon:"🌪️",minutes:5,title:"Riesgo y pruebas de estrés",desc:"Diferenciá volatilidad, VaR, CVaR, drawdown, correlación y escenarios de crisis.",view:"portafolio",sub:"simular",steps:[
+      "La volatilidad mide dispersión de retornos y la correlación mide el co-movimiento entre activos.",
+      "El VaR indica un umbral de pérdida a un nivel de confianza; el CVaR estima la pérdida media en la cola más desfavorable.",
+      "Las pruebas de estrés aplican shocks históricos o hipotéticos. El máximo drawdown describe la caída de una trayectoria desde un pico.",
+      "Revisá horizontes y unidades de las métricas. Usá las pruebas de validación del VaR para entender los límites de la estimación."
+    ],example:"VaR mensual al 95% de US$ 500 significa que el modelo estima aproximadamente 5% de meses con pérdida superior a US$ 500, no que perder más sea imposible.",caution:"Las métricas basadas en el pasado pueden subestimar crisis, iliquidez, spreads y cambios de régimen."},
+    {id:"backtest",level:"Avanzado",icon:"📊",minutes:6,title:"Backtests e investigación",desc:"Evaluá retornos históricos, comparadores, incertidumbre y sesgos.",view:"quant",steps:[
+      "Abrí las estrategias y el laboratorio de investigación. Revisá CAGR, Sharpe, drawdown, volatilidad y costos.",
+      "Distinguí entrenamiento de evaluación histórica. Los últimos 36 meses del backtest ya se han visto durante auditorías y no constituyen una prueba ciega nueva.",
+      "El Sharpe deflactado (DSR), PBO y pruebas de múltiples modelos ayudan a detectar sobreajuste; intervalos y p-valores informan incertidumbre.",
+      "Compará frente al S&P 500 y un benchmark de riesgo equivalente. Descargá el experimento para examinar sus parámetros."
+    ],example:"Un CAGR más alto acompañado de mucha más volatilidad puede tener menor Sharpe. Un p-valor elevado no prueba que dos métodos sean equivalentes.",caution:"La rentabilidad pasada no garantiza resultados futuros. El registro prospectivo con datos nuevos es necesario para evaluar el desempeño futuro."},
+    {id:"datos",level:"Avanzado",icon:"🔎",minutes:4,title:"Datos, monedas y límites",desc:"Conocé el alcance de los precios, las comisiones, la liquidez y las estimaciones.",view:"analizar",steps:[
+      "Consultá la fecha de datos y la moneda de cada resultado. No mezcles precios en pesos, dólares CCL y resultados ajustados por inflación.",
+      "Los precios pueden venir de fuentes externas con retrasos o faltantes; cuando se señala un activo sin precio reciente, no lo interpretes como precio actual.",
+      "El motor cuant incluye costos simplificados; la ejecución real puede incluir impuestos, spread, deslizamiento y restricciones de liquidez.",
+      "La cartera modelo cuant sigue unidades fraccionarias en dólares; la conversión a unidades locales enteras es una simulación distinta."
+    ],example:"Una posición modelo de US$ 150 puede no corresponder exactamente a unidades enteras negociables de un CEDEAR.",caution:"Verificá datos y condiciones reales con el broker y fuentes independientes. La plataforma es una herramienta de investigación y simulación."}
+  ];
+  const glossary = [
+    ["CCL","Dólar contado con liquidación. Tipo de cambio implícito a partir de activos negociados localmente y en el exterior; sirve como referencia para convertir valores."],
+    ["CEDEAR","Certificado negociado localmente que representa un activo extranjero según una relación de conversión. Su valor en pesos puede moverse por el subyacente y el tipo de cambio."],
+    ["CAGR","Tasa de crecimiento anual compuesta. Resume el crecimiento entre capital inicial y final durante varios años; no muestra las caídas intermedias."],
+    ["Sharpe","Retorno excedente respecto de la tasa libre de riesgo, dividido por su volatilidad. Compara compensación histórica por unidad de riesgo; no garantiza resultados."],
+    ["Volatilidad","Dispersión de los retornos. Se suele expresar anualizada; no mide solamente pérdidas y no es una pérdida máxima."],
+    ["Drawdown","Caída porcentual desde un máximo previo de patrimonio. El máximo drawdown es la peor caída de la trayectoria observada."],
+    ["VaR","Umbral de pérdida estimado para un horizonte y nivel de confianza. No es la pérdida máxima posible."],
+    ["CVaR","Expected Shortfall: pérdida media estimada en la cola extrema más allá del VaR, según el modelo y horizonte."],
+    ["Correlación","Medida entre −1 y 1 de la relación lineal entre dos series. Diversificar puede reducir concentración, pero las correlaciones cambian."],
+    ["Frontera eficiente","Conjunto de carteras que optimizan el retorno esperado para un nivel de riesgo bajo determinados supuestos y restricciones."],
+    ["Markowitz","Optimización media-varianza basada en estimaciones de retornos, varianzas y covarianzas."],
+    ["HRP","Hierarchical Risk Parity: agrupa activos según dependencia y distribuye riesgo de forma jerárquica."],
+    ["Paridad de riesgo","Asigna pesos buscando equilibrar las contribuciones al riesgo, no necesariamente los montos invertidos."],
+    ["1/N","Reparte en partes iguales entre N alternativas elegibles. En el quant actual se aplica a estrategias satélite, no directamente a todos los activos."],
+    ["Momentum","Familia de señales basadas en persistencia de tendencias o desempeño relativo pasado. Puede fallar cuando el mercado revierte."],
+    ["Monte Carlo","Simulación de numerosas trayectorias bajo supuestos estadísticos; describe una distribución hipotética, no el futuro exacto."],
+    ["Percentil","Punto de la distribución por debajo del cual cae una proporción de observaciones o simulaciones."],
+    ["Backtest","Simulación histórica de reglas usando datos pasados. Puede padecer sobreajuste, sesgos y costos subestimados."],
+    ["Benchmark","Cartera o índice de referencia. Para juzgar una estrategia conviene considerar riesgo, moneda, horizonte y comisiones comparables."],
+    ["Alfa","Exceso de rendimiento no explicado por el modelo de referencia. Un alfa estimado sin significancia no demuestra superioridad."],
+    ["DSR","Deflated Sharpe Ratio: ajusta la lectura del Sharpe por múltiples comparaciones y características de la distribución de retornos."],
+    ["PBO","Probability of Backtest Overfitting: estima el riesgo de que una variante seleccionada por su backtest parezca buena dentro de muestra y falle fuera de ella."],
+    ["Rebalanceo","Ajuste de posiciones hacia pesos objetivo conforme a reglas, costos y restricciones. Puede ser total o parcial."],
+    ["Banda operativa","Umbral de desviación que ayuda a evitar operaciones pequeñas o innecesarias. No limita por sí sola las pérdidas."],
+    ["Rotación","Volumen relativo de compras y ventas de una cartera durante un período; suele incrementar los costos de ejecución."],
+    ["Cartera en papel","Registro simulado de posiciones y operaciones, sin invertir dinero real automáticamente."]
+  ];
+  const tour = [
+    {icon:"👋",title:"Bienvenido a TradingAgents-AR",text:"Encontrá todas las herramientas de análisis de activos, construcción de carteras y evaluación de riesgo en un solo lugar.",bullets:["Explorá sin iniciar sesión.","Volvé a este recorrido desde Academia."]},
+    {icon:"🔍",title:"Analizá un activo",text:"Empezá por un ticker. Los agentes reúnen información, contrastan hipótesis y explican riesgos.",bullets:["Leé el informe y el debate.","Consultá indicadores, precios y contexto."]},
+    {icon:"💼",title:"Conocé tu cartera y tu riesgo",text:"Importá posiciones, evaluá el perfil de riesgo y compará posibles asignaciones.",bullets:["Mi portafolio: tenencias y simulaciones.","Mejor cartera: clases de activos argentinas."]},
+    {icon:"🧮",title:"Explorá el Analista quant",text:"Construí una cartera modelo con reglas cuantitativas, combiná estrategias y seguí su evolución simulada.",bullets:["Revisá el modelo 1/N y las restricciones.","Usá el laboratorio para conocer la evidencia."]},
+    {icon:"🎓",title:"Aprendé a interpretar los resultados",text:"La Academia explica los conceptos a medida que los necesitás. El botón de ayuda en cada herramienta abre su tutorial.",bullets:["Compará escenarios, riesgo y costos.","Recordá: ninguna simulación garantiza rendimientos."]}
+  ];
+  const storageKey = "ta_academia_v1";
+  const tourKey = "ta_onboarding_v1";
+  const get = k => {try{return localStorage.getItem(k)}catch(_){return null}};
+  const set = (k,v) => {try{localStorage.setItem(k,v)}catch(_){}};
+  let completed = new Set();
+  try {const a=JSON.parse(get(storageKey)||"[]"); if(Array.isArray(a))completed=new Set(a.filter(k=>lessons.some(l=>l.id===k)));} catch(_){}
+  let filter="Todos",mode="",step=0,returnFocus=null;
+  const norm = s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n};
+  const button=(text,cls,fn)=>{const n=el("button",cls,text);n.type="button";n.addEventListener("click",fn);return n};
+  const dialog=$e("edu-dialog");
+  const footer=$e("edu-dfooter"),content=$e("edu-dcontent");
+  function render(){
+    const q=norm($e("edu-search").value.trim());
+    const shown=lessons.filter(l=>(filter==="Todos"||l.level===filter)&&(!q||norm([l.title,l.desc,l.level,...l.steps,l.example].join(" ")).includes(q)));
+    const box=$e("edu-lessons");box.replaceChildren();
+    for(const l of shown){
+      const card=el("article","card edu-lesson");card.dataset.eduLesson=l.id;const top=el("div","edu-lesson-top");
+      const icon=el("span","edu-icon",l.icon);icon.setAttribute("aria-hidden","true");top.append(icon,el("span",completed.has(l.id)?"edu-complete":"edu-level",completed.has(l.id)?"✓ Completado":l.level+" · "+l.minutes+" min"));
+      card.append(top,el("h4","",l.title),el("p","",l.desc),button(completed.has(l.id)?"Volver a leer":"Abrir tutorial","btn2",()=>openLesson(l.id)));
+      box.append(card);
+    }
+    $e("edu-empty").hidden=!!shown.length;
+    $e("edu-progress").max=lessons.length;$e("edu-progress").value=completed.size;
+    $e("edu-progress-text").textContent=completed.size+" de "+lessons.length;
+    const gloss=$e("edu-glossary");gloss.replaceChildren();
+    for(const [term,desc] of glossary){if(q&&!norm(term+" "+desc).includes(q))continue;const d=el("details");d.append(el("summary","",term),el("p","",desc));gloss.append(d)}
+    if(!gloss.childElementCount)gloss.append(el("p","edu-empty","No hay términos que coincidan."));
+  }
+  function showDialog(){
+    if(!dialog.open){returnFocus=document.activeElement;dialog.showModal()}
+    $e("edu-dtitle").focus({preventScroll:true});dialog.querySelector(".edu-dbody").scrollTop=0;
+  }
+  function closeDialog(){if(dialog.open)dialog.close()}
+  dialog.addEventListener("close",()=>{
+    if(mode==="tour")set(tourKey,"visto");
+    mode="";
+    if(returnFocus&&returnFocus.isConnected&&returnFocus.getClientRects().length)returnFocus.focus({preventScroll:true});
+  });
+  $e("edu-close").addEventListener("click",closeDialog);
+  function go(v,sub){
+    returnFocus=null;
+    closeDialog();
+    const nav=document.querySelector('.vistas button[data-v="'+v+'"]');
+    if(nav){nav.click();window.scrollTo({top:0,behavior:"auto"});}
+    // La navegación privada mantiene el login existente. El usuario elige después la subpestaña para evitar cálculos automáticos.
+  }
+  function openTour(n=0){mode="tour";step=n;drawTour()}
+  function drawTour(){
+    const t=tour[step];$e("edu-dmeta").textContent="Recorrido · "+(step+1)+" de "+tour.length;
+    $e("edu-dicon").textContent=t.icon;$e("edu-dtitle").textContent=t.title;
+    const bar=$e("edu-tourbar");bar.hidden=false;bar.replaceChildren(...tour.map((_,i)=>el("span",i<=step?"active":"")));
+    const ul=el("ul","edu-tour-bullets");t.bullets.forEach(s=>ul.append(el("li","",s)));
+    content.replaceChildren(el("p","edu-dtext",t.text),ul);
+    const group=el("div","edu-actions");
+    const prev=button("Anterior","btn2",()=>{if(step>0){step--;drawTour()}});prev.disabled=step===0;
+    const next=button(step===tour.length-1?"Ir a la Academia":"Continuar","btn edu-primary",()=>{if(step<tour.length-1){step++;drawTour()}else{set(tourKey,"visto");go("academia")}});
+    group.append(prev,next);footer.replaceChildren(button("Saltar","btn2",()=>{set(tourKey,"visto");closeDialog()}),group);
+    showDialog();
+  }
+  function openLesson(id){
+    const l=lessons.find(v=>v.id===id);if(!l)return;
+    mode="lesson";$e("edu-dmeta").textContent=l.level+" · "+l.minutes+" min";
+    $e("edu-dicon").textContent=l.icon;$e("edu-dtitle").textContent=l.title;$e("edu-tourbar").hidden=true;
+    const list=el("div","edu-dsteps");
+    l.steps.forEach((s,i)=>{const row=el("div","edu-dstep");row.append(el("span","",String(i+1)),el("span","",s));list.append(row)});
+    const example=el("div","edu-dexample");example.append(el("strong","","Ejemplo: "),document.createTextNode(l.example));
+    content.replaceChildren(el("p","edu-dtext",l.desc),list,example,el("p","edu-dcaution",l.caution));
+    const complete=button(completed.has(id)?"✓ Completado":"Marcar como completado","btn2",()=>{
+      completed.add(id);set(storageKey,JSON.stringify([...completed]));complete.textContent="✓ Completado";complete.disabled=true;render();if(returnFocus&&!returnFocus.isConnected)returnFocus=document.querySelector('[data-edu-lesson="'+id+'"] button');
+    });
+    complete.disabled=completed.has(id);
+    const group=el("div","edu-actions");group.append(button("Ir a la herramienta","btn edu-primary",()=>go(l.view,l.sub)));
+    footer.replaceChildren(complete,group);showDialog();
+  }
+  function openTerm(term){
+    const entry=glossary.find(x=>x[0]===term);if(!entry)return;
+    mode="term";$e("edu-dmeta").textContent="Glosario financiero";$e("edu-dicon").textContent="ℹ️";
+    $e("edu-dtitle").textContent=entry[0];$e("edu-tourbar").hidden=true;
+    content.replaceChildren(el("p","edu-dtext",entry[1]));
+    footer.replaceChildren(button("Cerrar","btn2",closeDialog),button("Ver glosario completo","btn edu-primary",()=>{go("academia");$e("edu-gloss-title").focus();$e("edu-gloss").scrollIntoView({block:"start"})}));
+    showDialog();
+  }
+  const metricTerms=[
+    [/^(ratio (de )?)?sharpe( anual)?( ratio)?$/,"Sharpe"],[/^cagr( anual)?$/,"CAGR"],
+    [/^(m[aá]x(imo|ima)?\.? |peor )?(drawdown|ca[ií]da)( m[aá]x(ima)?\.?| \(hist\.\))?$/,"Drawdown"],
+    [/^(var)(95| 95| 95%| 95 %| 99%| 99 %)?( (mensual|del mes|anual))?$/,"VaR"],
+    [/^cvar(95| 95| 95%| 95 %)?( (mensual|del mes|anual))?$/,"CVaR"],
+    [/^volatilidad( anual)?$/,"Volatilidad"],[/^correlaci[oó]n$/,"Correlación"],[/^dsr$/,"DSR"],[/^pbo$/,"PBO"],[/^rotaci[oó]n( anual)?$/,"Rotación"],[/^alfa$/,"Alfa"]
+  ];
+  function contextualMetrics(){
+    for(const t of document.querySelectorAll(".vista:not(#v-academia) th,.vista:not(#v-academia) .param .k,.vista:not(#v-academia) .kpis .k")){
+      if(t.querySelector(".edu-help"))continue;
+      const label=t.textContent.trim().toLowerCase();const term=metricTerms.find(([re])=>re.test(label));
+      if(term){const b=el("button","edu-help","?");b.type="button";b.dataset.eduTerm=term[1];b.setAttribute("aria-label","Explicación de "+term[1]);t.append(b)}
+    }
+  }
+  let metricPending=false;
+  const observer=new MutationObserver(records=>{
+    if(metricPending||!records.some(r=>r.target.closest?.(".vista:not(#v-academia)")&&r.addedNodes.length))return;
+    metricPending=true;requestAnimationFrame(()=>{metricPending=false;contextualMetrics()});
+  });
+  observer.observe(document.querySelector(".wrap"),{childList:true,subtree:true});
+  contextualMetrics();
+  document.addEventListener("click",e=>{const help=e.target.closest("[data-edu-term]");if(help){e.preventDefault();e.stopPropagation();openTerm(help.dataset.eduTerm)}});
+  $e("edu-start").addEventListener("click",()=>openTour());
+  $e("edu-gloss-link").addEventListener("click",()=>{$e("edu-gloss-title").focus();$e("edu-gloss").scrollIntoView({block:"start",behavior:"smooth"})});
+  $e("edu-search").addEventListener("input",render);
+  $e("edu-filters").addEventListener("click",e=>{const b=e.target.closest("[data-edu-filter]");if(!b)return;filter=b.dataset.eduFilter;document.querySelectorAll("[data-edu-filter]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()});
+  document.addEventListener("click",e=>{const help=e.target.closest("[data-edu-topic]");if(help){e.preventDefault();openLesson(help.dataset.eduTopic)}});
+  render();
+  if(!get(tourKey)){
+    const q=new URLSearchParams(location.search);
+    document.addEventListener("click",e=>{const b=e.target.closest('[data-ir="analizar"]');if(!b||get(tourKey))return;setTimeout(()=>{if(!get(tourKey)&&!dialog.open&&document.getElementById("v-analizar").classList.contains("on")&&!document.querySelector(".modal:not(.oculto)"))openTour()},350);});
+  }
+})();
+
 </script>
 </body>
 </html>
