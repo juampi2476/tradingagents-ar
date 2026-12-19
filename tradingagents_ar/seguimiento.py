@@ -96,7 +96,7 @@ def analizar_para(email: str | None, ticker: str, tipo: str | None, hoy: str, pr
                      contexto_usuario=contexto_usuario(email, ticker), modo=modo)
     res["proveedor"] = ta.llm.proveedor
     res["avance"] = avance(previo, res)
-    res["id"] = uuid.uuid4().hex[:14]
+    res["id"] = uuid.uuid4().hex       # 128 bits (enlace para compartir el informe)
     db.guardar_analisis(res["id"], email, res, semanal=semanal)
     return res
 
