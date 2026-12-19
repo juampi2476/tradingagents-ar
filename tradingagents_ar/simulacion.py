@@ -119,7 +119,7 @@ def montecarlo(Rc: pd.DataFrame, destinos: dict, monto: float, aporte_mensual: f
             res[str(a)] = r_
         # recuperación: en cada futuro, cuánto tardó en volver a su máximo previo la peor caída (en meses)
         ind5 = indice
-        mx = np.maximum.accumulate(ind5, axis=1)
+        mx = np.maximum.accumulate(np.maximum(ind5, 1.0), axis=1)     # el capital inicial cuenta como pico
         dd5 = 1 - ind5 / mx
         fondo = dd5.argmax(axis=1)
         recup = []
@@ -303,9 +303,10 @@ def backtest(series: dict, w_actual: np.ndarray, tasa: float, peso_max: float, c
         a = len(r) / SEM
         cagr = float(eq.iloc[-1] ** (1 / a) - 1)
         vol = float(r.std() * np.sqrt(SEM))
+        sh = R.sharpe_exceso(r, tasa, SEM)          # misma definición de Sharpe que el analista quant
         out.append({"nombre": k, "retorno": round(cagr * 100, 1), "vol": round(vol * 100, 1),
-                    "sharpe": round((cagr - tasa) / vol, 2) if vol else None,
-                    "max_dd": round(float((eq / eq.cummax() - 1).min()) * 100, 1),
+                    "sharpe": round(sh, 2) if sh is not None else None,
+                    "max_dd": round(-R.max_drawdown(r) * 100, 1),
                     "total": round(float(eq.iloc[-1] - 1) * 100, 1),
                     "peor_año": round(float((eq / eq.shift(SEM) - 1).min()) * 100, 1) if len(eq) > SEM else None,
                     "curva": [round(float(x) * 100, 1) for x in eq.values]})
