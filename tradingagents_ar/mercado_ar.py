@@ -260,6 +260,10 @@ def _historia_usd(desde: str) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
 
 # ------------------------------------------------------------------ retornos esperados
 
+PD_SOBERANO = 3 / 36          # defaults de deuda soberana en dólares 1990-2026 (2001, 2014, 2020)
+RECUPERO_SOBERANO = 0.45      # recupero promedio aproximado de los canjes 2005 y 2020
+
+
 def esperados(t: dict, r: dict, us: dict, mep_hoy: float, mayorista_hoy: float | None, meses: int = 12) -> tuple[dict, dict]:
     """Retorno esperado anual EN DÓLARES de cada clase, con la explicación de dónde sale.
     El REM da el dólar esperado a 12 meses. Lo que el dólar suba POR ENCIMA de la inflación en ese año se
@@ -272,27 +276,33 @@ def esperados(t: dict, r: dict, us: dict, mep_hoy: float, mayorista_hoy: float |
     dev = (1 + infl) * real12 ** min(1.0, 12 / max(1, meses)) - 1
     rp = t.get("riesgo_pais", 800) / 10000
     ust5, tbill = us["ust5"], us["tbill"]
+    # El rendimiento de un bono soberano es lo que paga SI se cumple. El retorno esperado descuenta la
+    # pérdida esperada por default: probabilidad anual × (1 − recupero). Supuestos explícitos (escenario,
+    # no estimación): PD = 3 defaults de deuda en dólares (2001, 2014, 2020) en 36 años ≈ 8,3 % anual;
+    # recupero ≈ 45 % (canjes 2005 ~30 % y 2020 ~55 %, cálculo propio). Nunca más que el spread.
+    perdida = min(rp, PD_SOBERANO * (1 - RECUPERO_SOBERANO))
     a_usd = lambda r_ars: (1 + r_ars) / (1 + dev) - 1  # noqa: E731
     cau = t.get("caucion_efectiva", infl)
     pf = t.get("pf_efectiva", infl)
     cer_nom = (1 + t.get("cer_tir", 0.0)) * (1 + infl) - 1
     E = {"tasa_pesos": a_usd(cau), "plazo_fijo": a_usd(pf), "cer": a_usd(cer_nom), "mep": 0.0,
-         "sob_corto": ust5 + rp, "sob_largo": ust5 + rp, "sp500": ust5 + ERP, "nasdaq": ust5 + ERP,
+         "sob_corto": ust5 + rp - perdida, "sob_largo": ust5 + rp - perdida, "sp500": ust5 + ERP, "nasdaq": ust5 + ERP,
          "merval": ust5 + ERP + rp, "oro": tbill, "cripto": ust5 + ERP}
     fuente = {
         "tasa_pesos": f"Caución a {t.get('caucion_plazo', '?')} días: TNA {t.get('caucion_tna', 0) * 100:.1f} % ({cau * 100:.1f} % efectivo anual en pesos), menos la devaluación esperada.",
         "plazo_fijo": f"TNA mediana de los bancos: {t.get('pf_tna', 0) * 100:.1f} % (la mejor: {t.get('pf_mejor', '?')}, {t.get('pf_mejor_tna', 0) * 100:.1f} %), menos la devaluación esperada.",
         "cer": f"TIR real mediana de los bonos CER más operados: {t.get('cer_tir', 0) * 100:.1f} % + inflación esperada {infl * 100:.1f} %, menos la devaluación esperada.",
         "mep": "Un dólar sigue siendo un dólar: 0 % en dólares (en pesos gana la devaluación).",
-        "sob_corto": f"Tasa del Tesoro de EE.UU. a 5 años {ust5 * 100:.1f} % + riesgo país {rp * 10000:.0f} puntos. Es lo que paga el bono si Argentina cumple.",
-        "sob_largo": f"Igual que los cortos ({(ust5 + rp) * 100:.1f} %), con mucho más riesgo de precio.",
+        "sob_corto": f"Tasa del Tesoro de EE.UU. a 5 años {ust5 * 100:.1f} % + riesgo país {rp * 10000:.0f} puntos = {(ust5 + rp) * 100:.1f} % si Argentina cumple, menos la pérdida esperada por default ({perdida * 100:.1f} % anual: probabilidad {PD_SOBERANO * 100:.1f} % × pérdida {(1 - RECUPERO_SOBERANO) * 100:.0f} %, supuesto histórico).",
+        "sob_largo": f"Igual que los cortos ({(ust5 + rp - perdida) * 100:.1f} % esperado), con mucho más riesgo de precio y de tasa (duración más larga).",
         "sp500": f"Tasa del Tesoro {ust5 * 100:.1f} % + prima por invertir en acciones 5 %.",
         "nasdaq": f"Tasa del Tesoro {ust5 * 100:.1f} % + prima por invertir en acciones 5 %.",
         "merval": f"Tasa del Tesoro + prima de acciones 5 % + riesgo país {rp * 10000:.0f} puntos.",
         "oro": f"El oro no paga intereses: se supone que rinde como una letra del Tesoro de EE.UU. ({tbill * 100:.1f} %).",
         "cripto": "Sin forma confiable de estimarlo: se le pone el mismo retorno que a las acciones; lo que limita cuánto entra es su riesgo y tu perfil.",
     }
-    supuestos = {"inflacion": infl, "devaluacion": dev, "devaluacion_12m": dev12, "riesgo_pais": rp * 10000, "ust5": ust5, "tbill": tbill,
+    supuestos = {"pd_soberano": PD_SOBERANO, "recupero_soberano": RECUPERO_SOBERANO, "perdida_esperada_soberano": perdida,
+                 "inflacion": infl, "devaluacion": dev, "devaluacion_12m": dev12, "riesgo_pais": rp * 10000, "ust5": ust5, "tbill": tbill,
                  "rem_fecha": r.get("fecha"), "rem_referencia": r.get("referencia"), "tc_esperado": r.get("tc"),
                  "mep_hoy": mep_hoy, "mayorista_hoy": mayorista_hoy}
     return E, {"fuente": fuente, "supuestos": supuestos}
@@ -310,6 +320,27 @@ def a_moneda(E_usd: dict, H_usd: pd.DataFrame, mep_m: pd.Series, infl_m: pd.Seri
 # ------------------------------------------------------------------ optimización
 
 VOL_OBJETIVO = {"conservador": 0.08, "moderado": 0.12, "agresivo": 0.18, "muy_agresivo": 0.25}  # igual que el analista quant
+
+
+def _factible(w: np.ndarray, cons: list, bounds: list, tol: float = 1e-6) -> bool:
+    return (all(c["fun"](w) >= -tol for c in cons if c["type"] == "ineq")
+            and all(abs(c["fun"](w)) < tol for c in cons if c["type"] == "eq")
+            and all(lo - 1e-9 <= x <= hi + 1e-9 for x, (lo, hi) in zip(w, bounds)))
+
+
+def _podar(w: np.ndarray, cons: list, bounds: list, liq: int, minimo: float = 0.01) -> np.ndarray:
+    """Las posiciones de menos de 1 % no valen la comisión: su peso pasa a la mejor clase de liquidez
+    (no se renormaliza todo, que podía violar los topes). Si la cartera podada no cumple las restricciones,
+    se devuelve la original sin podar."""
+    w = np.clip(np.asarray(w, float), 0, None)
+    w = w / w.sum()
+    chico = (w < minimo) & (np.arange(len(w)) != liq)
+    if not chico.any():
+        return w
+    p = w.copy()
+    p[liq] += p[chico].sum()
+    p[chico] = 0
+    return p if _factible(p, cons, bounds) else w
 
 
 def _resolver(mu: np.ndarray, S: np.ndarray, vol_max: float, cons_base: list, bounds: list) -> np.ndarray | None:
@@ -361,12 +392,17 @@ def optimizar(E: dict, H: pd.DataFrame, perfil: str, meses: int, sin_cripto: boo
     cons, bounds = restricciones(riesgo_max, acc_max, P["arg_max"], cripto_max, min(P["merval_max"], acc_max))
     vol_obj = VOL_OBJETIVO[perfil]
     w = _resolver(mu, S, vol_obj, cons, bounds)
-    if w is None:  # sin solución con el tope de riesgo: la de menor riesgo posible
-        r = minimize(lambda w: w @ S @ w, np.full(len(IDS), 1 / len(IDS)), method="SLSQP", bounds=bounds, constraints=cons)
+    aviso = None
+    if w is None:  # sin solución con el tope de riesgo: la de menor riesgo posible, verificada
+        r = minimize(lambda w: w @ S @ w, np.full(len(IDS), 1 / len(IDS)), method="SLSQP", bounds=bounds, constraints=cons,
+                     options={"maxiter": 600, "ftol": 1e-12})
+        if not _factible(r.x, cons, bounds):
+            return {"ok": False, "error": "No hay ninguna cartera que cumpla a la vez todos los topes de tu perfil y horizonte."}
         w = r.x
-    w = np.clip(w, 0, None)
-    w[w < 0.01] = 0
-    w = w / w.sum()
+        aviso = (f"Con los topes de tu perfil y horizonte no se puede llegar a tu volatilidad objetivo ({vol_obj * 100:.0f} %): "
+                 "se muestra la de menor riesgo posible, que la supera.")
+    liq_i = max((IDS.index(k) for k in LIQUIDEZ if bounds[IDS.index(k)][1] > 0), key=lambda i: mu[i])
+    w = _podar(w, cons, bounds, liq_i)
     ret = float((1 + w @ mu) ** 12 - 1)
     vol = float(np.sqrt(w @ S @ w * 12))
     # frontera: con los topes de tu horizonte, pero con los del perfil más agresivo, para ver el trade-off
@@ -400,7 +436,8 @@ def optimizar(E: dict, H: pd.DataFrame, perfil: str, meses: int, sin_cripto: boo
             "metodos": metodos,
             "limites": {"riesgo_max": riesgo_max, "acciones_max": acc_max, "cripto_max": cripto_max, "liquidez_min": liq_min,
                         "argentina_max": P["arg_max"], "merval_max": min(P["merval_max"], acc_max)},
-            "frontera": frontera, "perfiles": perfiles, "ok": True}
+            "frontera": frontera, "perfiles": perfiles, "ok": True, "aviso": aviso,
+            "supera_objetivo": bool(vol > vol_obj + 1e-4)}
 
 
 METODOS_CARTERA = {
@@ -499,15 +536,14 @@ def comparar_metodos(mu: np.ndarray, S: np.ndarray, H: pd.DataFrame, w_mv: np.nd
     out["iguales"] = _proyectar(w0 / w0.sum(), S, cons, bounds, vol_obj)
     res = {}
     for k, w in out.items():
-        w = np.clip(w, 0, None) / np.clip(w, 0, None).sum()
-        chico = w < 0.01                     # lo que no vale la comisión se junta en la mejor liquidez
-        w[liq] += w[chico & (np.arange(len(w)) != liq)].sum()
-        w[chico & (np.arange(len(w)) != liq)] = 0
+        w = _podar(np.clip(w, 0, None) / np.clip(w, 0, None).sum(), cons, bounds, liq)
         hist = Hv @ w
         res[k] = {**METODOS_CARTERA[k], "pesos": {IDS[i]: round(float(w[i]) * 100, 1) for i in range(len(IDS)) if w[i] > 0},
                   "ret": round(float((1 + w @ mu) ** 12 - 1) * 100, 1), "vol": round(float(np.sqrt(w @ S @ w * 12)) * 100, 1),
                   "cvar_mes": round(asignacion.cvar_hist(hist) * 100, 1), "max_caida": round(asignacion.max_caida(hist) * 100, 1),
-                  "peor_mes": round(float(hist.min()) * 100, 1), "n_efectivo": round(float(1 / (w ** 2).sum()), 1)}
+                  "peor_mes": round(float(hist.min()) * 100, 1), "n_efectivo": round(float(1 / (w ** 2).sum()), 1),
+                  "cumple_topes": _factible(w, cons, bounds),
+                  "supera_vol_objetivo": bool(np.sqrt(w @ S @ w * 12) > vol_obj + 1e-4)}
     return res
 
 
@@ -591,20 +627,52 @@ def instrumentos(pesos: dict, presupuesto_ars: float, t: dict, meses: int) -> di
                               "unidades": int(m / p) if p else None})
         clase = next(c for c in CLASES if c["id"] == k)
         filas.append({"clase": k, "nombre": clase["nombre"], "peso": w, "monto": monto, "items": items})
+    # Conciliación: cada orden se lleva a lo que se puede comprar de verdad (unidades enteras al precio de
+    # hoy). Lo que no alcanza por redondeo, o lo de un instrumento sin precio vigente (que no se recomienda),
+    # va a la caución. Así la suma de las órdenes es el presupuesto y el peso final es el ejecutable.
+    sin_precio = []
+    for f in filas:
+        nuevos = []
+        for it in f["items"]:
+            if it.get("ticker") and "unidades" in it:
+                p = it.get("precio")
+                if not p:
+                    sin_precio.append(it["ticker"])
+                    sobrante += it["monto"]
+                    continue
+                unit = p / 100 if it.get("por100") else p
+                real = (it["unidades"] or 0) * unit
+                if real <= 0:
+                    sobrante += it["monto"]
+                    continue
+                sobrante += it["monto"] - real
+                it["monto"] = real
+            nuevos.append(it)
+        f["items"] = nuevos
+        f["monto"] = sum(it["monto"] for it in nuevos)
+    filas = [f for f in filas if f["items"]]
     if sobrante > 0:
         f = next((f for f in filas if f["clase"] == "tasa_pesos"), None)
         if f:
             f["monto"] += sobrante
             f["items"][0]["monto"] += sobrante
-            if f["items"][0].get("precio"):
-                f["items"][0]["unidades"] = int(f["items"][0]["monto"] / (f["items"][0]["precio"] / (100 if f["items"][0].get("por100") else 1)))
+            it0 = f["items"][0]
+            if it0.get("precio") and "unidades" in it0:          # LECAP: se recalculan unidades y el resto a caución
+                unit = it0["precio"] / (100 if it0.get("por100") else 1)
+                it0["unidades"] = int(it0["monto"] / unit)
+                resto = it0["monto"] - it0["unidades"] * unit
+                if resto > 0:
+                    it0["monto"] -= resto
+                    f["items"].append({"que": "Caución colocadora a 1–7 días", "ticker": None, "monto": resto,
+                                       "detalle": "Lo que sobra por redondeo de unidades."})
         else:
             filas.append({"clase": "tasa_pesos", "nombre": CLASES[0]["nombre"], "peso": 0, "monto": sobrante,
                           "items": [{"que": "Caución colocadora a 1–7 días", "ticker": None, "monto": sobrante,
                                      "detalle": "Lo que quedó de montos chicos que no valen la comisión."}]})
     for f in filas:
         f["peso_final"] = f["monto"] / presupuesto_ars if presupuesto_ars else 0
-    return {"filas": filas, "sobrante_agrupado": sobrante}
+    return {"filas": filas, "sobrante_agrupado": sobrante, "sin_precio": sin_precio,
+            "total_ordenes": sum(f["monto"] for f in filas)}
 
 
 # ------------------------------------------------------------------ todo junto
@@ -625,6 +693,8 @@ def armar(perfil: str, meses: int, presupuesto: float, moneda_presupuesto: str, 
     s = info["supuestos"]
     E, H = a_moneda(E_usd, H_usd, mep_m, infl_m, moneda_medida, s["devaluacion"], s["inflacion"])
     opt = optimizar(E, H, perfil, meses, sin_cripto)
+    if not opt.get("ok"):
+        return {"error": opt.get("error", "No se pudo armar la cartera.")}
     metodo = metodo if metodo in opt["metodos"] else "markowitz"
     if metodo != "markowitz":   # la cartera con el método que eligió el usuario
         m = opt["metodos"][metodo]
@@ -650,7 +720,7 @@ def armar(perfil: str, meses: int, presupuesto: float, moneda_presupuesto: str, 
                          "series": {k: [round(float(x), 5) for x in H[k].values] for k in IDS}, "mu_mensual": mu_m},
             "desde": H.index[0].strftime("%Y-%m"), "hasta": H.index[-1].strftime("%Y-%m"),
             "limitaciones": [
-                "El retorno de la renta fija es el que se promete hoy (TIR): si el emisor no paga, se pierde. Los bonos del Tesoro argentino ya entraron en default varias veces.",
+                "Los bonos soberanos en dólares se proyectan con lo que prometen (Tesoro de EE.UU. + riesgo país) MENOS una pérdida esperada por default con supuestos históricos (probabilidad y recupero); no incluyen el riesgo de tasa por duración. Las letras y bonos en pesos se toman a su TIR, sin ajuste por default.",
                 "Para medir el riesgo hay pocos años de historia (desde fines de 2021) y no incluyen todas las crisis posibles.",
                 "Los instrumentos en pesos se miden con la tasa ≈ inflación de cada mes y el MEP; la caución y el plazo fijo quedan con el mismo riesgo.",
                 "Las LECAP se estiman con la tasa de caución porque no hay una fuente gratuita con la TIR de cada una: mirá la TIR en tu broker.",

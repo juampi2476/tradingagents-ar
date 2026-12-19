@@ -1,0 +1,26 @@
+# Todos los días a las 00:15 (hora argentina) despierta la página y deja calculado de antemano el análisis
+# del analista quant del día (los 4 perfiles, con y sin cripto). Así nadie espera los ~4 minutos que tarda el
+# servidor gratis. Gratis: GitHub Actions en un repositorio público. Usa el mismo secreto TAREA_TOKEN.
+name: Precalcular analisis
+on:
+  schedule:
+    - cron: "15 3 * * *"     # 03:15 UTC = 00:15 Argentina
+  workflow_dispatch: {}
+jobs:
+  precalcular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Despertar y precalcular
+        env:
+          URL: ${{ vars.PAGINA_URL || 'https://tradingagents-ar.onrender.com' }}
+          TOKEN: ${{ secrets.TAREA_TOKEN }}
+        run: |
+          for i in $(seq 1 30); do curl -fsS -m 30 "$URL/salud" && break; echo "despertando..."; sleep 10; done
+          curl -fsS -m 60 -X POST "$URL/api/tareas/precalcular?token=$TOKEN"; echo
+          for i in $(seq 1 110); do
+            E=$(curl -fsS -m 60 "$URL/api/tareas/precalcular" || echo '{}')
+            echo "$E" | head -c 300; echo
+            echo "$E" | grep -q '"corriendo":false' && break
+            sleep 60
+          done

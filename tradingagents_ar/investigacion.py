@@ -50,15 +50,16 @@ COSTOS_NO_INCLUIDOS = [
 
 
 def _sh(x: pd.Series) -> float | None:
-    x = x.dropna()
-    return float(x.mean() / x.std() * math.sqrt(12)) if len(x) > 11 and x.std() > 0 else None
+    """Mismo Sharpe que en todo el sistema (quant.sharpe_anual): x debe ser un EXCESO sobre la tasa libre."""
+    from .quant import sharpe_anual
+    return sharpe_anual(x)
 
 
 def costos(det: pd.DataFrame, bench: pd.Series | None, esc: dict) -> dict:
     """Sharpe (sobre la tasa libre) y retorno anual con cada escenario, y costos de equilibrio."""
     out = {}
     for k, e in esc.items():
-        neto = det["bruto"] - det["turn"] * e["valor"]
+        neto = det["bruto"] - det["turn"] * e["valor"] * (1 + det["rf"])   # el costo sale de la liquidez
         ex = neto - det["rf"]
         cagr = float((1 + neto).prod() ** (12 / len(neto)) - 1) if len(neto) else None
         out[k] = {"sharpe": _sh(ex), "cagr": None if cagr is None else cagr * 100}
@@ -88,9 +89,41 @@ def t_newey_west(x, lags: int = 6) -> float | None:
     return float(x.mean() / math.sqrt(v / n)) if v > 0 else None
 
 
+def cov_newey_west(L: np.ndarray, lags: int = 6) -> np.ndarray:
+    """Covarianza HAC (Newey-West, pesos de Bartlett) de la MEDIA de las filas de L (T x k)."""
+    L = np.asarray(L, float)
+    T = len(L)
+    E = L - L.mean(0)
+    V = E.T @ E / T
+    for l in range(1, min(lags, T - 1) + 1):
+        G = E[l:].T @ E[:-l] / T
+        V += (1 - l / (lags + 1)) * (G + G.T)
+    return V / T
+
+
+def alfa_capm(ex: pd.Series, bench_ex: pd.Series, lags: int = 6) -> dict:
+    """Alfa de Jensen (anual, %) y beta contra el S&P 500, ambos en exceso de la tasa libre, con t de
+    Newey-West. Separa el valor agregado de la simple exposición al mercado."""
+    d = pd.concat([ex, bench_ex], axis=1).dropna()
+    if len(d) < 24 or d.iloc[:, 1].std() <= 1e-12 or d.iloc[:, 0].std() <= 1e-12:
+        return {"alfa": None, "beta": None, "t": None}
+    y, x = d.iloc[:, 0].values, d.iloc[:, 1].values
+    X = np.column_stack([np.ones(len(x)), x])
+    b = np.linalg.lstsq(X, y, rcond=None)[0]
+    e = y - X @ b
+    T = len(y)
+    Sx = (X * e[:, None]).T @ (X * e[:, None]) / T
+    for l in range(1, min(lags, T - 1) + 1):
+        G = (X[l:] * e[l:, None]).T @ (X[:-l] * e[:-l, None]) / T
+        Sx += (1 - l / (lags + 1)) * (G + G.T)
+    Q = np.linalg.inv(X.T @ X / T)
+    V = Q @ Sx @ Q / T
+    return {"alfa": float(b[0] * 12 * 100), "beta": float(b[1]), "t": float(b[0] / math.sqrt(V[0, 0])) if V[0, 0] > 0 else None}
+
+
 def ajustes_multiples(p: dict) -> dict:
-    """p-valores ajustados por Holm (controla que no haya NI UN falso positivo) y Benjamini-Hochberg
-    (controla la proporción de falsos descubrimientos)."""
+    """p-valores ajustados por Holm (controla la probabilidad de tener AL MENOS un falso positivo; no la
+    hace cero) y Benjamini-Hochberg (controla la proporción esperada de falsos descubrimientos)."""
     ks = [k for k in p if p[k] is not None]
     m = len(ks)
     if not m:
@@ -139,6 +172,10 @@ def analisis_señales(S: dict, desde_i: int, corte) -> dict:
     sig = matrices_señales(S)
     fwd = {h: P.shift(-h) / P - 1 for h in (1, 3, 6, 12)}
     usar = [f for f in fechas[desde_i - 24 if desde_i > 24 else 0:] if f < corte]
+    # Purga por horizonte (López de Prado 2018, cap. 7): una observación de entrenamiento con horizonte h
+    # solo vale si su retorno futuro TERMINA antes del corte; si no, su etiqueta usa precios reservados.
+    pos = {f: i for i, f in enumerate(fechas)}
+    valida = {h: np.array([pos[f] + h < len(fechas) and fechas[pos[f] + h] < corte for f in usar]) for h in fwd}
     filas, ics = {}, {}
     for nombre, M in sig.items():
         ic, ric, dec = [], [], {h: [] for h in fwd}
@@ -146,6 +183,8 @@ def analisis_señales(S: dict, desde_i: int, corte) -> dict:
         Fv = {h: F.loc[usar].values.astype(float) for h, F in fwd.items()}
         for j in range(len(usar)):
             for h in fwd:
+                if not valida[h][j]:
+                    continue
                 rc = _rho(Mv[j], Fv[h][j])
                 if rc is None:
                     continue
@@ -175,7 +214,9 @@ def analisis_señales(S: dict, desde_i: int, corte) -> dict:
             corr.loc[a, b] = corr.loc[b, a] = float(np.mean(vals)) if vals else np.nan
     # Fama-MacBeth: retorno del mes siguiente contra todas las señales juntas (estandarizadas por rango)
     lam = []
-    for f in usar:
+    for j, f in enumerate(usar):
+        if not valida[1][j]:          # purga: el retorno del mes siguiente tiene que terminar antes del corte
+            continue
         Z = pd.DataFrame({n: _z(sig[n].loc[f]) for n in nombres})
         y = fwd[1].loc[f]
         d = pd.concat([Z, y.rename("_y")], axis=1).dropna()
@@ -187,7 +228,8 @@ def analisis_señales(S: dict, desde_i: int, corte) -> dict:
     if len(lam) >= 24:
         L = pd.DataFrame(lam, columns=nombres)
         fm = {"lambda": L.mean().to_dict(), "t": {n: t_newey_west(L[n], 6) for n in nombres},
-              "cov": (L.cov() / len(L)).values.tolist(), "meses": len(L), "nombres": nombres}
+              "cov": cov_newey_west(L.values, 6).tolist(),       # misma corrección HAC que los t individuales
+              "meses": len(L), "nombres": nombres}
         for n in nombres:
             filas[n]["fm_lambda"] = float(L[n].mean() * 100)
             filas[n]["fm_t"] = fm["t"][n]
@@ -205,9 +247,12 @@ def analisis_señales(S: dict, desde_i: int, corte) -> dict:
                                                                 for fila in corr.values]}, "fm": fm}
 
 
-def oportunidades(S: dict, fm: dict | None, f, costo: float, votos: dict, vol: pd.Series) -> dict:
-    """Para cada activo: retorno esperado relativo al promedio del universo para el mes que viene,
-    según Fama-MacBeth (Σ λ̄ · z), con su incertidumbre. Se abstiene si |t| < 1,65."""
+def oportunidades(S: dict, fm: dict | None, f, costo: float, votos: dict, vol: pd.Series, q_max: float = 0.10) -> dict:
+    """Para cada activo: retorno esperado RELATIVO al promedio del universo para el MES que viene, según
+    Fama-MacBeth (Σ λ̄ · z), con el error de la media estimada (covarianza HAC). No es un pronóstico del
+    retorno absoluto ni incluye la incertidumbre del mes en sí (error de predicción, mucho mayor).
+    Decisión: p-valor de una cola ajustado por Benjamini-Hochberg entre TODOS los activos (q ≤ 10 %), y el
+    retorno esperado del mes debe superar el costo de ida y vuelta (mismo horizonte: un mes)."""
     if not fm:
         return {"filas": [], "nota": "No hay historia suficiente para estimar el modelo de señales."}
     nombres = fm["nombres"]
@@ -215,27 +260,38 @@ def oportunidades(S: dict, fm: dict | None, f, costo: float, votos: dict, vol: p
     Z = pd.DataFrame({n: _z(sig[n].loc[f]) for n in nombres}).dropna()
     lam = np.array([fm["lambda"][n] for n in nombres])
     V = np.array(fm["cov"])
-    filas = []
+    base, p = [], {}
     for t, z in Z.iterrows():
         zv = z.values
         mu = float(zv @ lam)
         se = float(math.sqrt(max(zv @ V @ zv, 1e-16)))
         tt = mu / se
-        if abs(tt) < 1.65:
+        p[t] = float(2 * (1 - stats.norm.cdf(abs(tt))))       # dos colas: a favor o en contra
+        aporte = sorted(((n, float(zv[i] * lam[i])) for i, n in enumerate(nombres)), key=lambda x: -abs(x[1]))
+        base.append((t, mu, se, tt, aporte))
+    aj = ajustes_multiples(p)
+    ida_vuelta = 2 * costo
+    filas = []
+    for t, mu, se, tt, aporte in base:
+        q = aj.get(t, {}).get("bh", 1.0)
+        if q > q_max:
             dec = "abstenerse"
         elif mu > 0:
-            dec = "a favor" if mu * 12 > 2 * costo else "a favor, pero no cubre costos"
+            dec = "a favor" if mu > ida_vuelta else "a favor, pero no cubre costos"
         else:
             dec = "no comprar"   # long-only: una señal negativa significa no comprar (o vender lo que tengas), nunca vender en corto
-        aporte = sorted(((n, float(zv[i] * lam[i])) for i, n in enumerate(nombres)), key=lambda x: -abs(x[1]))
         filas.append({"ticker": t, "esperado_mes": round(mu * 100, 2), "error": round(se * 100, 2), "t": round(tt, 2),
+                      "p": round(p[t], 4), "q_bh": round(q, 4),
                       "decision": dec, "vol": None if pd.isna(vol.get(t)) else round(float(vol[t]) * 100, 1),
-                      "costo_ida_vuelta": round(2 * costo * 100, 2), "estrategias": votos.get(t, []),
+                      "costo_ida_vuelta": round(ida_vuelta * 100, 2), "estrategias": votos.get(t, []),
                       "principal": aporte[0][0] if aporte else None})
     filas.sort(key=lambda x: -x["t"])
     return {"filas": filas, "horizonte": "1 mes",
-            "nota": "Retorno esperado del mes que viene POR ENCIMA del promedio del universo (no incluye lo que haga el mercado). "
-                    "Si la estimación no es al menos 1,65 veces su error (≈ 90 % de confianza de una cola), el sistema se abstiene. "
+            "nota": "Retorno esperado del mes que viene POR ENCIMA del promedio del universo (relativo: no incluye lo que haga el mercado) "
+                    "y su error como estimación de una media; el resultado de un mes concreto es mucho más incierto. "
+                    f"Para opinar, el p-valor ajustado por Benjamini-Hochberg entre los {len(filas)} activos tiene que ser ≤ {int(q_max * 100)} % "
+                    "(tasa esperada de falsos descubrimientos, no probabilidad de que sea azar); si no, el sistema se abstiene. "
+                    "\"A favor\" exige además que el esperado del mes supere el costo de comprar y vender (ida y vuelta). "
                     "Todo es solo de compra: \"no comprar\" quiere decir no comprarlo (o vender lo que tengas de ese activo), nunca venderlo en corto."}
 
 
@@ -256,10 +312,12 @@ def regimenes(r: pd.Series, S: dict) -> dict:
         out["alcista"] = _sh(r[prev >= 0])
         out["bajista"] = _sh(r[prev < 0])
     if "var_m" in S:
-        v = S["var_m"].shift(1).reindex(idx)
-        med = v.median()
-        out["vol_baja"] = _sh(r[v <= med])
-        out["vol_alta"] = _sh(r[v > med])
+        vm = S["var_m"]
+        # umbral con la mediana EXPANDIBLE conocida al decidir (antes: mediana de toda la muestra, retrospectiva)
+        med = vm.expanding(min_periods=24).median()
+        alta = (vm > med).where(med.notna()).shift(1).reindex(idx)
+        out["vol_baja"] = _sh(r[alta == 0])
+        out["vol_alta"] = _sh(r[alta == 1])
     return out
 
 
@@ -272,6 +330,8 @@ def crisis(series: dict) -> list:
             x = r[(r.index >= pd.Timestamp(a)) & (r.index <= pd.Timestamp(b) + pd.offsets.MonthEnd(0))]
             if len(x):
                 fila[k] = round(float((1 + x).prod() - 1) * 100, 1)
+                total = len(pd.period_range(a, b, freq="M"))
+                fila["cobertura"] = f"{len(x)} de {total} meses" if len(x) < total else "completa"
                 ok = True
         if ok:
             filas.append(fila)
@@ -293,10 +353,13 @@ CRITERIOS = {
     "descartada": "Sharpe de la prueba final ≤ 0, o el costo de equilibrio contra la liquidez es menor que el costo medio, o la probabilidad de que el Sharpe sea positivo (PSR) es menor a 50 %.",
     "prometedora": "Sharpe deflactado ≥ 80 %, Sharpe de la prueba final ≥ 0,3, soporta el costo alto, Sharpe positivo en al menos 2 de los 3 tercios de la historia y p-valor ajustado por Benjamini-Hochberg ≤ 10 %.",
     "inconclusa": "Todo lo que no es ni descartada ni prometedora: no se puede afirmar que funcione ni que no.",
+    "no evaluable": "La estrategia no operó en el backtest (quedó en liquidez): no hay evidencia a favor ni en contra.",
 }
 
 
 def clasificar(x: dict, esc: dict) -> str:
+    if not x.get("activa", True):
+        return "no evaluable"          # no operó (quedó en liquidez): no hay nada que evaluar
     pf, be, psr = x.get("sharpe_oos"), x.get("breakeven"), x.get("psr")
     if (pf is not None and pf <= 0) or (be is not None and be < esc["medio"]["valor"] * 100) or (psr is not None and psr < 0.5):
         return "descartada"
@@ -309,10 +372,14 @@ def clasificar(x: dict, esc: dict) -> str:
 def puntaje(filas: list) -> None:
     """Promedio de percentiles en 8 dimensiones (más alto = mejor). No es 'el que más ganó'."""
     dims = {"sharpe_oos": 1, "sortino": 1, "max_dd": -1, "cvar": -1, "dsr": 1, "min_tercio": 1, "breakeven": 1, "min_regimen": 1}
-    df = pd.DataFrame([{k: f.get(k) for k in dims} for f in filas], dtype=float)
+    df = pd.DataFrame([{k: f.get(k) for k in dims} for f in filas], dtype=float).reset_index(drop=True)
+    act = [bool(f.get("activa", True)) for f in filas]
+    df = df[act] if any(act) else df.iloc[0:0]
     pct = pd.DataFrame({k: (df[k] * s).rank(pct=True) for k, s in dims.items()})
-    sc = pct.mean(axis=1, skipna=True)
-    for f, s in zip(filas, sc):
+    # sin dimensiones faltantes: una estrategia con un dato N/A no recibe puntaje (antes se omitía la
+    # dimensión y la liquidez llegaba a 82/100)
+    sc = pct.mean(axis=1, skipna=False).reindex(range(len(filas)))
+    for f, s in zip(filas, sc.values):
         f["puntaje"] = None if pd.isna(s) else round(float(s) * 100, 0)
 
 
@@ -345,7 +412,7 @@ PAPERS_ESTADO = [
     {"paper": "A Century of Evidence on Trend-Following (Hurst, Ooi y Pedersen 2017)", "estado": "implementado", "detalle": "Señales 1-3-12 meses, long-only."},
     {"paper": "Dynamic Trading with Predictable Returns and Transaction Costs (Gârleanu y Pedersen 2013)", "estado": "implementado", "detalle": "Operar una fracción hacia el objetivo; la fracción se elige solo con el período de entrenamiento."},
     {"paper": "Trading Costs of Asset Pricing Anomalies (Frazzini, Israel y Moskowitz 2018)", "estado": "usado", "detalle": "Escenarios de costos, costo de equilibrio y forma del impacto de mercado."},
-    {"paper": "Does Academic Research Destroy Stock Return Predictability? (McLean y Pontiff 2016)", "estado": "usado", "detalle": "Expectativa realista = Sharpe publicado × (1 − 0,58)."},
+    {"paper": "Does Academic Research Destroy Stock Return Predictability? (McLean y Pontiff 2016)", "estado": "usado", "detalle": "Escenario heurístico: Sharpe publicado × (1 − 0,58). El paper mide la caída del retorno, no del Sharpe."},
     {"paper": "The Probability of Backtest Overfitting (Bailey, Borwein, López de Prado y Zhu 2017)", "estado": "usado", "detalle": "PBO por CSCV sobre todas las variantes probadas."},
     {"paper": "Replicating Anomalies (Hou, Xue y Zhang 2020)", "estado": "usado como criterio", "detalle": "La mayoría de las anomalías publicadas no se replican con criterios estrictos: por eso la corrección por pruebas múltiples."},
     {"paper": "Empirical Asset Pricing via Machine Learning (Gu, Kelly y Xiu 2020)", "estado": "adaptación lineal", "detalle": "Se usa la versión lineal (Fama-MacBeth) con 6 señales; el paper usa 94 características de empresas de CRSP/Compustat (pagas). Redes y árboles: fase 3."},
@@ -364,6 +431,8 @@ def comparar_publicados(filas: list) -> list:
         p = PUBLICADOS.get(f["id"])
         if not p:
             continue
+        # Escenario heurístico: McLean y Pontiff miden la caída del RETORNO; aplicarlo al Sharpe supone que la
+        # volatilidad no cambia. Se informa como referencia, no como predicción ni corrección.
         esperable = p["sharpe"] * (1 - DECAIMIENTO_MP) if p["sharpe"] else None
         out.append({"id": f["id"], "nombre": f["nombre"], "muestra_paper": p["muestra"], "sharpe_paper": p["sharpe"],
                     "otro": p["otro"], "esperable_hoy": esperable, "sharpe_nuestro": f.get("sharpe_todo"),
@@ -374,9 +443,9 @@ def comparar_publicados(filas: list) -> list:
 
 
 def investigar(S: dict, bt: dict, corte, perfil: dict, costo_medio: float, srs_probados: list, variantes: dict,
-               desde_i: int, votos: dict, f_hoy) -> dict:
+               desde_i: int, votos: dict, f_hoy, n_efectivo: int | None = None) -> dict:
     """Arma todo el laboratorio a partir de los backtests ya corridos."""
-    from .quant import ESTRATEGIAS, metricas, sharpe_deflactado, sharpe_probabilistico
+    from .quant import ESTRATEGIAS, TOL_VAR, metricas, sharpe_deflactado, sharpe_probabilistico
     esc = escenarios_costo(costo_medio)
     det = bt["detalle"]
     nombres = list(ESTRATEGIAS) + ["cartera"]
@@ -385,10 +454,11 @@ def investigar(S: dict, bt: dict, corte, perfil: dict, costo_medio: float, srs_p
         d = det[n]
         ex = d["r"] - d["rf"]
         tt = t_newey_west(ex, 6)
-        p_raw[n] = float(1 - stats.norm.cdf(tt)) if tt is not None else None
+        p_raw[n] = float(1 - stats.norm.cdf(tt)) if tt is not None and d["r"].std() > 1e-12 else None
         co = costos(d, bt["bench"], esc)
         oos = ex[ex.index >= corte]
-        m = metricas(d["r"])
+        activa = bool(d["turn"].sum() > 0 and d["r"].std() > TOL_VAR)
+        m = metricas(d["r"], rf=d["rf"])
         reg = regimenes(ex, S)
         est = estabilidad(ex)
         info = ESTRATEGIAS.get(n, {})
@@ -399,12 +469,37 @@ def investigar(S: dict, bt: dict, corte, perfil: dict, costo_medio: float, srs_p
                       "sortino": m.get("sortino"), "max_dd": m.get("max_dd"), "cvar": m.get("cvar95_mes"),
                       "cagr": m.get("cagr"), "cagr_bruto": co["bruto_cagr"], "vol": m.get("vol"),
                       "arit": float(d["r"].mean() * 12 * 100), "t_nw": tt, "psr": sharpe_probabilistico(ex),
-                      "dsr": sharpe_deflactado(ex, srs_probados), "costos": co, "breakeven": co["breakeven_liquidez"],
+                      "dsr": sharpe_deflactado(ex[ex.index < corte], srs_probados, n_efectivo) if activa else None,
+                      "activa": activa, "costos": co, "breakeven": co["breakeven_liquidez"],
                       "regimenes": reg, "min_regimen": min([v for v in reg.values() if v is not None], default=None),
                       "tercios": est["tercios"], "tercios_positivos": est["positivos"],
                       "min_tercio": min([v for v in est["tercios"] if v is not None], default=None),
                       "p_cambio": est["p_cambio"], "post_publicacion": post, "rotacion": co["rotacion_anual"]})
     aj = ajustes_multiples(p_raw)
+    # Valor agregado sobre el S&P 500 (alfa CAPM): informativo, NO cambia la clasificación (que se fijó antes).
+    p_alfa, p_alfa_pf = {}, {}
+    if bt["bench"] is not None:
+        for f in filas:
+            d = det[f["id"]]
+            bx = bt["bench"].reindex(d.index).fillna(0) - d["rf"]
+            ex = d["r"] - d["rf"]
+            a_ent, a_pf = alfa_capm(ex[ex.index < corte], bx[bx.index < corte]), alfa_capm(ex[ex.index >= corte], bx[bx.index >= corte])
+            a_todo = alfa_capm(ex, bx)
+            f.update(alfa=a_todo["alfa"], beta=a_todo["beta"], t_alfa=a_todo["t"], alfa_ent=a_ent["alfa"], t_alfa_ent=a_ent["t"],
+                     alfa_pf=a_pf["alfa"], t_alfa_pf=a_pf["t"])
+            if a_ent["t"] is not None and f.get("activa", True):
+                p_alfa[f["id"]] = float(1 - stats.norm.cdf(a_ent["t"]))
+            if a_pf["t"] is not None and f.get("activa", True):
+                p_alfa_pf[f["id"]] = float(1 - stats.norm.cdf(a_pf["t"]))
+    aj_alfa, aj_pf = ajustes_multiples(p_alfa), ajustes_multiples(p_alfa_pf)
+    for f in filas:
+        f["p_alfa_holm"] = aj_alfa.get(f["id"], {}).get("holm")
+        # Holm dentro de la prueba final: EXPLORATORIO, esa muestra ya fue vista al corregir el sistema
+        f["p_alfa_pf_holm_exploratorio"] = aj_pf.get(f["id"], {}).get("holm")
+        f["valor_agregado"] = ("evidencia de alfa (entrenamiento, Holm ≤ 5 %) y alfa positivo en la prueba final"
+                               if (f["p_alfa_holm"] or 1) <= 0.05 and (f.get("alfa_pf") or 0) > 0 else
+                               "alfa en entrenamiento que NO se sostuvo en la prueba final" if (f["p_alfa_holm"] or 1) <= 0.05 else
+                               "sin evidencia de alfa sobre el S&P 500: el retorno se explica por la exposición al mercado")
     for f in filas:
         a = aj.get(f["id"], {})
         f.update(p=a.get("p"), p_holm=a.get("holm"), p_bh=a.get("bh"))
@@ -425,7 +520,13 @@ def investigar(S: dict, bt: dict, corte, perfil: dict, costo_medio: float, srs_p
             "costos_no_incluidos": COSTOS_NO_INCLUIDOS, "señales": señ,
             "oportunidades": oportunidades(S, señ["fm"], f_hoy, costo_medio, votos, S["vol"].loc[f_hoy]),
             "crisis": crisis(ser_crisis), "publicados": comparar_publicados(filas), "papers": PAPERS_ESTADO,
-            "variantes": variantes, "n_pruebas": len(srs_probados),
+            "variantes": variantes, "n_pruebas": len(srs_probados), "n_pruebas_efectivas": n_efectivo,
+            "notas_metricas": {
+                "psr": "Descriptivo, muestra completa: probabilidad de que el Sharpe del exceso sea > 0 dados asimetría y curtosis. No corrige por las variantes probadas.",
+                "dsr": "Período de entrenamiento: PSR contra el mejor Sharpe esperable por azar entre las pruebas independientes equivalentes.",
+                "pbo": "Período de entrenamiento y condicionado a las variantes que se probaron: no cubre las que no se probaron.",
+                "alfa_prueba_final": "Exploratorio: la prueba final ya fue vista al corregir el sistema; no es una confirmación.",
+                "ninguna": "Ninguna de estas métricas garantiza resultados futuros."},
             "mercado_hoy": {"panico": panico, "bajista_24m": None if bear is None or pd.isna(bear) else bool(bear),
                             "exposicion_momentum": round(float(S["dyn_exp"].get(f_hoy, 1.0)) * 100, 0)},
             "metodos_combo": asignacion.METODOS}

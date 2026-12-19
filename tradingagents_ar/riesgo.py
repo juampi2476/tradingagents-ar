@@ -101,8 +101,41 @@ def cdar(dd: np.ndarray, alfa: float = 0.95) -> float:
     return var_cvar(x, alfa)[1]
 
 
+# ------------------------------------------------------------------ métricas comunes a todo el sistema
+
+TOL_VAR = 1e-12
+
+
+def max_drawdown(r) -> float:
+    """Máxima caída de una serie de retornos simples, con el capital inicial (1) como primer pico."""
+    r = np.asarray(pd.Series(r).dropna(), float)
+    if len(r) == 0:
+        return float("nan")
+    eq = np.concatenate([[1.0], np.cumprod(1 + r)])
+    return float((1 - eq / np.maximum.accumulate(eq)).max())
+
+
+def sharpe_exceso(r, tasa_anual: float, periodos: int) -> float | None:
+    """Sharpe anualizado con la MISMA definición que el analista quant: media / desvío (ddof=1) del retorno
+    en exceso de la tasa libre del período, × √periodos. Serie constante: None."""
+    r = np.asarray(pd.Series(r).dropna(), float)
+    if len(r) < 2:
+        return None
+    rf = (1 + tasa_anual) ** (1 / periodos) - 1
+    x = r - rf
+    sd = x.std(ddof=1)
+    return float(x.mean() / sd * np.sqrt(periodos)) if sd > TOL_VAR else None
+
+
 def drawdowns(indice: np.ndarray) -> np.ndarray:
-    return 1 - indice / np.maximum.accumulate(indice, axis=-1)
+    """Caída desde el máximo previo de un índice que arrancó en 1 (el capital inicial cuenta como pico):
+    un índice [0,8; 0,8] tiene caídas [20 %, 20 %]."""
+    indice = np.asarray(indice, float)
+    pico = np.maximum.accumulate(np.maximum(indice, 1.0) if indice.ndim == 1 else
+                                 np.concatenate([np.ones(indice.shape[:-1] + (1,)), indice], axis=-1), axis=-1)
+    if indice.ndim > 1:
+        pico = pico[..., 1:]
+    return 1 - indice / pico
 
 
 # ------------------------------------------------------------------ importance sampling para VaR (cartera lineal)

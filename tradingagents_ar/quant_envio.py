@@ -1,7 +1,9 @@
 """Analista quant: genera la recomendación periódica de cada usuario y la manda por mail y WhatsApp."""
 from __future__ import annotations
 
+import copy
 import datetime as dt
+import threading
 import traceback
 from urllib.parse import quote
 
@@ -10,6 +12,7 @@ import requests
 from . import cartera_modelo as cm
 from . import db, notificar, quant
 from .datos import mercado
+from .datos.cache import cacheado
 
 FRECUENCIAS = {"diaria": 1, "semanal": 7, "quincenal": 14, "mensual": 28}
 
@@ -36,6 +39,45 @@ def _registros_modelo(email: str, cfg: dict) -> list:
     return [h for h in db.quant_historial(email, 400) if h.get("modelo") and (h.get("creado") or "") >= desde]
 
 
+_LOCKS_ANALISIS: dict = {}
+_LOCK_DICT = threading.Lock()
+
+
+def clave_analisis(hoy: str, perfil: str, uni: str, banda: float) -> str:
+    return f"quant|analisis|{quant.VERSION_MODELO}|{hoy}|{perfil}|{uni}|{round(float(banda), 4)}"
+
+
+def analisis_compartido(hoy: str, perfil: str, uni: str, banda: float) -> dict:
+    """quant.analizar depende solo de (día, perfil, universo, banda): no del usuario. Se calcula una vez y se guarda
+    (disco y base de datos, con firma) para todos los usuarios con esos datos, y lo puede dejar listo de antemano
+    el precálculo en segundo plano. Es exactamente el mismo resultado: solo cambia CUÁNDO se calcula.
+    Devuelve una copia (generar le agrega la parte del usuario). Un candado por clave evita calcular dos veces
+    lo mismo a la vez (el precálculo y un usuario)."""
+    clave = clave_analisis(hoy, perfil, uni, banda)
+    with _LOCK_DICT:
+        candado = _LOCKS_ANALISIS.setdefault(clave, threading.Lock())
+    def calcular():
+        r = quant.analizar(hoy, perfil, uni, None, banda=banda)
+        if r.get("error"):                       # un error (por ejemplo, sin precios) no se guarda
+            raise _SinAnalisis(r)
+        return r
+    with candado:
+        try:
+            res = cacheado(clave, calcular, ttl_horas=30)
+        except _SinAnalisis as e:
+            return e.args[0]
+        except Exception:  # noqa: BLE001  - si falla la caché (disco o base), se calcula igual sin guardar
+            try:
+                res = calcular()
+            except _SinAnalisis as e:
+                return e.args[0]
+    return copy.deepcopy(res)
+
+
+class _SinAnalisis(Exception):
+    pass
+
+
 def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True) -> dict:
     """Arma la cartera del analista desde cero con todo el mercado (sin mirar la cartera del usuario),
     la valoriza desde la última revisión y dice qué comprar y qué vender para seguir a los papers."""
@@ -43,12 +85,11 @@ def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True)
     uni = cfg.get("universo", "con_cripto")
     uni = uni if uni in ("con_cripto", "sin_cripto") else "con_cripto"
     banda = float(cfg.get("banda", 3)) / 100
-    res = quant.analizar(hoy, cfg.get("perfil", "moderado"), uni, None, banda=banda)
+    res = analisis_compartido(hoy, cfg.get("perfil", "moderado"), uni, banda)
     if res.get("error"):
         return res
     nuc = quant.nucleo(hoy, uni, None, banda)
     diario, rf = (nuc[0], nuc[1]) if nuc else (quant.diario_universo(hoy, uni), None)
-    rf_hoy = float(rf.iloc[-1]) if rf is not None and len(rf) else 0.0
     fecha_px = diario.index[-1].strftime("%Y-%m-%d")
     capital = float(cfg.get("capital") or cm.CAPITAL_INICIAL)
 
@@ -63,22 +104,22 @@ def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True)
         antes, inicio = previos[0]["modelo"], previos[0]["modelo"]["inicio"]
     else:
         antes, inicio = None, None
-    if antes:
-        actual = cm.valuar(antes, diario, rf_hoy, quant.BENCH)
-        tasa = float((res.get("metodo_combo") or {}).get("tasa", 1.0))
-        b = banda
-    else:                                       # cartera nueva: se compra todo de una
-        actual = cm.nueva(capital, fecha_px, inicio)
-        actual["fecha_precios"] = fecha_px
-        tasa, b = 1.0, 0.0
-    valor_antes = cm.total(actual)
-    nuevo, ops = cm.rebalancear(actual, res["pesos"], b, tasa, quant.COSTO, fecha_px)
-    nuevo["fecha_precios"] = fecha_px
+    señal = res["fecha_señal"]                  # último mes CERRADO (igual que el backtest)
+    tasa = float((res.get("metodo_combo") or {}).get("tasa", 1.0))
+    # La MISMA función que reproduce el backtest en las pruebas (cartera_modelo.revision): valoriza, opera
+    # solo con una señal mensual nueva y aplica el motor con todas las restricciones netas de comisiones.
+    nuevo, ops, info = cm.revision(antes, hoy, diario, rf if rf is not None else 0.0, señal, res["pesos_ejecucion"],
+                                   res["perfil"], banda, tasa, quant.COSTO, capital,
+                                   dh_ret=quant._habiles(diario).pct_change(fill_method=None), inicio=inicio)
+    operar, valor_antes = info["opera"], info["valor_antes"]
+    actual = {"spy": nuevo["spy"], "sin_precio": info["sin_precio"]}
     try:
         ccl = float(mercado.serie_ccl(hoy).dropna().iloc[-1])
     except Exception:  # noqa: BLE001
         ccl = None
-    cm.unidades(ops, precios_ars([o["ticker"] for o in ops], hoy) if ops else {}, ccl)
+    px = precios_ars(sorted(set(nuevo["posiciones"]) | {o["ticker"] for o in ops}), hoy) if (ops or nuevo["posiciones"]) else {}
+    cm.unidades(ops, px, ccl)
+    local = cm.local_discreta(nuevo["posiciones"], px, ccl)      # simulación en BYMA, separada del registro en US$
 
     evol = [{"fecha": r["fecha"], "valor": round(cm.total(r["modelo"]), 2), "sp500": round(float(r["modelo"]["spy"]), 2)}
             for r in reversed(previos)]
@@ -91,12 +132,14 @@ def generar(email: str, cfg: dict, hoy: str | None = None, guardar: bool = True)
                      "sp500": round((float(actual["spy"]) / s0 - 1) * 100, 2) if s0 else None}
     res["modelo"] = {"resumen": cm.resumen(nuevo), "ordenes": ops, "composicion": cm.composicion(nuevo),
                      "evolucion": evol[-60:], "nueva": antes is None, "desde_ultima": desde_ult, "ccl": ccl,
-                     "revisiones": len(previos) + 1}
+                     "revisiones": len(previos) + 1, "opera": operar, "señal": señal,
+                     "sin_precio": actual.get("sin_precio", []), "local_discreta": local,
+                     "registro": "US$ fraccionarios al precio del subyacente (igual que el backtest); las unidades en BYMA son una simulación aparte"}
     res["ordenes"] = None
     res["papel"] = None
     if guardar or (antes is None and not ya_hoy):
         db.guardar_quant_historial(email, hoy, {
-            "pesos": res["pesos"], "perfil": cfg.get("perfil"), "exposicion": res["exposicion"],
+            "pesos": res["pesos_ejecucion"], "perfil": cfg.get("perfil"), "exposicion": res["exposicion"],
             "modelo": nuevo, "antes": antes, "ordenes": ops,
             "creado": dt.datetime.now(dt.timezone.utc).isoformat()})
     return res
@@ -133,7 +176,8 @@ def texto_whatsapp(res: dict, url: str) -> str:
             lineas.append(f"Desde la revisión anterior ({_fecha(du['fecha'])}): {_n(du['cartera'])}% vs S&P {_n(du['sp500'])}%.")
     ops = m["ordenes"]
     if not ops:
-        lineas.append("✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias.")
+        lineas.append("✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias." if m.get("opera", True)
+                      else "⏸️ Sin órdenes: las estrategias operan una vez por mes, con el mes cerrado. Esta revisión solo informa cómo va.")
     for o in sorted(ops, key=lambda o: o["accion"] != "vender")[:15]:
         lineas.append(_linea_orden(o))
     comp = [c for c in m["composicion"] if c["ticker"] != "LIQUIDEZ"][:10]
@@ -164,7 +208,8 @@ def html_mail(res: dict, url: str) -> tuple[str, str]:
                   f"<td style='padding:6px 10px;text-align:right'>{_n(o['peso_antes'])}% → <b>{_n(o['peso_despues'])}%</b></td></tr>")
     tabla = ("<table style='border-collapse:collapse;font-size:14px'><tr style='background:#f3f4f6'><th>Acción</th>"
              "<th>Activo</th><th>Unidades aprox.</th><th>Monto</th><th>Peso antes → después</th></tr>" + filas + "</table>"
-             if ops else "<p>✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias.</p>")
+             if ops else ("<p>✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias.</p>" if m.get("opera", True)
+                          else "<p>⏸️ Sin órdenes: las estrategias operan una vez por mes, con el mes cerrado (igual que en el backtest). Esta revisión solo informa cómo va la cartera.</p>"))
     comp = "".join(f"<tr><td style='padding:4px 10px'><b>{c['ticker']}</b></td><td style='padding:4px 10px;text-align:right'>{_n(c['peso'])}%</td>"
                    f"<td style='padding:4px 10px;text-align:right'>US$ {_n(c['valor_usd'], 0)}</td></tr>" for c in m["composicion"])
     du = m.get("desde_ultima")
