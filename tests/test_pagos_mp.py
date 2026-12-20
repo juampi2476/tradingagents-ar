@@ -107,9 +107,11 @@ class PaymentTest(unittest.TestCase):
                 mp.request("GET",OID)
 
     def test_signature(self):
-        ts="1797724800";rid="some-request"; canonical=f"id:{OID.lower()};request-id:{rid};ts:{ts};"
+        ts="1797724800";rid="some-request"; canonical=f"id:{OID};request-id:{rid};ts:{ts};"
         sig=hmac.new(b"fake-secret",canonical.encode(),hashlib.sha256).hexdigest()
         self.assertTrue(mp.signature_ok(OID,rid,f"ts={ts},v1={sig}"))
+        wrong_case=hmac.new(b"fake-secret",f"id:{OID.lower()};request-id:{rid};ts:{ts};".encode(),hashlib.sha256).hexdigest()
+        self.assertFalse(mp.signature_ok(OID,rid,f"ts={ts},v1={wrong_case}"))
         self.assertFalse(mp.signature_ok(OID,"wrong",f"ts={ts},v1={sig}"))
         self.assertFalse(mp.signature_ok(OID,rid,f"ts={ts},v1={sig},v1={sig}"))
 
@@ -138,7 +140,7 @@ class PaymentTest(unittest.TestCase):
     def webhook(self, c, event="notification-1", **changes):
         # El formato oficial de Orders no siempre contiene un id en la raíz.
         ts="1797724800"
-        canonical=f"id:{OID.lower()};request-id:{event};ts:{ts};"
+        canonical=f"id:{OID};request-id:{event};ts:{ts};"
         sig=hmac.new(b"fake-secret",canonical.encode(),hashlib.sha256).hexdigest()
         body=dict({"action":"order.processed","api_version":"v1","application_id":"123",
                    "type":"order","live_mode":False,
