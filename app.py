@@ -91,6 +91,8 @@ from tradingagents_ar import pagos_mp
 pagos_mp.register(app, _requiere_sesion, BASE)
 
 from tradingagents_ar import whatsapp
+from tradingagents_ar import suscripciones as planes
+planes.register(app, _requiere_sesion, _email_sesion)
 whatsapp.register(app, _requiere_sesion, lambda: _wa_contexto())   # _wa_contexto se define al final del archivo
 
 
@@ -282,6 +284,8 @@ def analizar(ped: Pedido, request: Request):
     email_usuario = _email_sesion(request)
     if APP_CLAVE and not email_usuario and (ped.clave or "") != APP_CLAVE:
         raise HTTPException(401, "Código de acceso incorrecto.")
+    if planes.activas() and not email_usuario:
+        raise HTTPException(401, "Entrá con tu mail para pedir análisis con IA.")
     if email_usuario and not ped.email:
         ped.email = email_usuario
     if not RE_MAIL.match(ped.email or ""):
@@ -304,17 +308,22 @@ def _encolar(ped: Pedido, email_usuario: Optional[str], url_base: str) -> dict:
             raise HTTPException(400, "Esa IA no está configurada en el servidor.")
         if len(validas) == 1:
             raise HTTPException(503, "El servidor no tiene ninguna IA configurada todavía.")
-    with LOCK:
-        hoy = dt.date.today()
-        if CONTADOR["dia"] != hoy:
-            CONTADOR.update(dia=hoy, n=0)
-        if CONTADOR["n"] >= MAX_DIA:
-            raise HTTPException(429, f"Se alcanzó el límite de {MAX_DIA} análisis por día.")
-        CONTADOR["n"] += 1
-        en_curso = sum(1 for t in TRABAJOS.values() if t["estado"] in ("en_cola", "corriendo"))
-        if en_curso >= 6:
-            raise HTTPException(429, "Hay muchos análisis en curso. Probá en unos minutos.")
-    inst = resolver(ped.ticker, ped.tipo or None)
+    planes.consumir_analisis(email_usuario)      # límite mensual del plan (solo con los planes activos)
+    try:
+        with LOCK:
+            hoy = dt.date.today()
+            if CONTADOR["dia"] != hoy:
+                CONTADOR.update(dia=hoy, n=0)
+            if CONTADOR["n"] >= MAX_DIA:
+                raise HTTPException(429, f"Se alcanzó el límite de {MAX_DIA} análisis por día.")
+            CONTADOR["n"] += 1
+            en_curso = sum(1 for t in TRABAJOS.values() if t["estado"] in ("en_cola", "corriendo"))
+            if en_curso >= 6:
+                raise HTTPException(429, "Hay muchos análisis en curso. Probá en unos minutos.")
+        inst = resolver(ped.ticker, ped.tipo or None)
+    except Exception:
+        planes.devolver_analisis(email_usuario)
+        raise
     id_ = uuid.uuid4().hex       # 128 bits: el ID funciona como enlace para compartir, no tiene que ser adivinable
     TRABAJOS[id_] = {"estado": "en_cola", "etapa": None, "pasos": [], "ticker": inst.ticker,
                      "tipo": inst.tipo, "creado": time.time()}
@@ -564,6 +573,7 @@ ULTIMO_ENVIO_MANUAL: dict = {}
 @app.post("/api/estrategias/enviar-ahora")
 def enviar_ahora(request: Request):
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "semanal")
     if time.time() - ULTIMO_ENVIO_MANUAL.get(e, 0) < 3600:
         raise HTTPException(429, "Ya pediste un informe en la última hora.")
     if seguimiento.ESTADO["corriendo"]:
@@ -613,9 +623,17 @@ def _respuesta_portafolio(e, pf, v):
     return {"portafolio": pf, "valuacion": json.loads(json.dumps(v, default=float))}
 
 
+def _limite_cartera(e: str, pos: list) -> None:
+    tope = planes.max_activos_cartera(e)
+    if tope is not None and len(pos) > tope:
+        raise HTTPException(402, f"Con el plan Free podés cargar hasta {tope} activos. Pasate a Investor en «Mi plan» "
+                                 "para gestionar tu cartera completa.")
+
+
 def _guardar_y_valuar(e: str, pos: list, ef: dict, fuente: str):
     if not pos and not ef:
         raise HTTPException(400, "No encontré activos. Revisá el archivo o el formato (ej.: AAPL 10).")
+    _limite_cartera(e, pos)
     v = cartera.valuar(pos, ef, _hoy())
     db.guardar_portafolio(e, pos, ef, fuente)
     return _respuesta_portafolio(e, db.leer_portafolio(e), v)
@@ -624,6 +642,7 @@ def _guardar_y_valuar(e: str, pos: list, ef: dict, fuente: str):
 def _previsualizar(e, pos, ef, fuente, previsualizar):
     if not previsualizar:  # compatibilidad de clientes API que confirman explícitamente su carga
         return _guardar_y_valuar(e, pos, ef, fuente)
+    _limite_cartera(e, pos)
     v = cartera.valuar(pos, ef, _hoy())
     if not ef:
         v["advertencias"].append("No se informó efectivo. El borrador contiene sólo los instrumentos importados.")
@@ -728,6 +747,7 @@ def portafolio_manual(p: PedidoManual, request: Request, previsualizar: bool = T
 @app.post("/api/portafolio/optimizar")
 def portafolio_optimizar(p: PedidoOptim, request: Request):
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "optimizar")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -743,6 +763,7 @@ _ROBUSTEZ: dict = {}
 def portafolio_robustez(p: PedidoOptim, request: Request):
     """Backtest fuera de muestra de todos los métodos y estabilidad de los pesos."""
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "optimizar")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -771,6 +792,7 @@ class PedidoPlan(PedidoBase):
 def portafolio_plan(p: PedidoPlan, request: Request):
     """Cartera objetivo según los dos papers y los pasos para llegar."""
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "plan")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -820,6 +842,7 @@ def portafolio_verificacion(p: PedidoOptim, request: Request):
     """Recalcula las carteras con PyPortfolioOpt y compara."""
     from tradingagents_ar import verificacion
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "optimizar")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -836,6 +859,7 @@ def portafolio_excel(request: Request, tasa_libre: float = 4.0, peso_max: float 
     """Excel con retornos, covarianzas, pesos, backtest y verificación para rehacer las cuentas."""
     from tradingagents_ar import verificacion
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "excel")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -978,6 +1002,7 @@ def portafolio_simular(p: PedidoSimular, request: Request):
     """Monte Carlo, pruebas de estrés y backtest de cada cartera de destino."""
     from tradingagents_ar import simulacion as sim
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "montecarlo")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -1096,6 +1121,7 @@ def portafolio_optima(p: PedidoOptima, request: Request):
     """Cartera óptima por simulación: máximo crecimiento a 5 años con CVaR 95 % ≤ límite en los 3 modelos."""
     from tradingagents_ar import simulacion as sim
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "optima")
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
@@ -1213,6 +1239,7 @@ def mercado_config(request: Request):
 @app.post("/api/mercado/armar")
 def mercado_armar(p: PedidoMercado, request: Request):
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "mercado")
     cfg = db.leer_quant_config(e) or {}
     cfg.pop("actualizado", None)
     cfg.pop("ultimo_envio", None)
@@ -1279,6 +1306,7 @@ def quant_config(request: Request):
 @app.post("/api/quant/config")
 def quant_config_guardar(p: PedidoQuantConfig, request: Request):
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "quant")
     previo = db.leer_quant_config(e) or {}
     if p.respuestas:
         try:
@@ -1344,6 +1372,7 @@ def _quant_resultado(e: str, cfg: dict) -> dict:
 @app.post("/api/quant/analizar")
 def quant_analizar(request: Request):
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "quant")
     cfg = db.leer_quant_config(e)
     if not cfg:
         raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
@@ -1367,6 +1396,7 @@ def quant_reiniciar(request: Request):
 def quant_enviar(request: Request):
     """Manda ahora mismo la recomendación (y la registra para el seguimiento en papel)."""
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "quant")
     cfg = db.leer_quant_config(e)
     if not cfg:
         raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
@@ -1389,6 +1419,10 @@ def tarea_semanal(request: Request, token: str = ""):
     url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
 
     def correr():
+        try:
+            planes.tarea_diaria()     # reconcilia suscripciones por si se perdió algún aviso de Mercado Pago
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
         seguimiento.correr_semanal(url)
         precalentar()
     threading.Thread(target=correr, daemon=True).start()

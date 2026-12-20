@@ -1,0 +1,313 @@
+"""Pruebas de planes y suscripciones, sin red ni credenciales reales (la API de Mercado Pago se simula)."""
+import datetime as dt
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.testclient import TestClient
+
+from tradingagents_ar import db, suscripciones as sus
+
+EMAIL = "cliente@example.invalid"
+UTC = dt.timezone.utc
+
+
+class Respuesta:
+    def __init__(self, status=200, cuerpo=None):
+        self.status_code = status
+        self._j = cuerpo if cuerpo is not None else {}
+
+    def json(self):
+        return self._j
+
+
+class MPFalso:
+    """Simula /preapproval y /authorized_payments de Mercado Pago."""
+
+    def __init__(self):
+        self.subs, self.pagos, self.pedidos, self.n = {}, [], [], 0
+
+    def __call__(self, metodo, url, json=None, headers=None, **kw):
+        self.pedidos.append((metodo, url, json))
+        ruta = url.replace(sus.API, "")
+        if metodo == "POST" and ruta == "/preapproval":
+            self.n += 1
+            pid = f"2c93808{self.n:025d}"
+            self.subs[pid] = {"id": pid, "status": "pending", "auto_recurring": dict(json["auto_recurring"]),
+                              "payer_email": json["payer_email"], "reason": json["reason"]}
+            return Respuesta(201, {**self.subs[pid], "init_point": f"https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_id={pid}"})
+        if ruta.startswith("/preapproval/"):
+            pid = ruta.split("/")[2]
+            if pid not in self.subs:
+                return Respuesta(404, {"message": "not found"})
+            if metodo == "PUT":
+                if "status" in json:
+                    self.subs[pid]["status"] = json["status"]
+                if "auto_recurring" in json:
+                    self.subs[pid]["auto_recurring"].update(json["auto_recurring"])
+            return Respuesta(200, self.subs[pid])
+        if ruta.startswith("/authorized_payments/search"):
+            pid = ruta.split("preapproval_id=")[1].split("&")[0]
+            return Respuesta(200, {"results": [p for p in self.pagos if p["preapproval_id"] == pid]})
+        if ruta.startswith("/authorized_payments/"):
+            aid = ruta.split("/")[2]
+            for p in self.pagos:
+                if str(p["id"]) == aid:
+                    return Respuesta(200, p)
+            return Respuesta(404, {})
+        return Respuesta(400, {"message": "ruta desconocida"})
+
+    def autorizar(self, pid):
+        self.subs[pid]["status"] = "authorized"
+
+    def cobrar(self, pid, dias_atras=0, ok=True):
+        fecha = (dt.datetime.now(UTC) - dt.timedelta(days=dias_atras)).isoformat()
+        self.pagos.append({"id": 9000 + len(self.pagos), "preapproval_id": pid, "status": "processed", "date": fecha,
+                           "payment": {"id": 777 + len(self.pagos), "status": "approved" if ok else "rejected"}})
+
+
+class SuscripcionesTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self._p(patch.dict(os.environ, {"SQLITE_PATH": tmp.name + "/t.sqlite", "SUSCRIPCIONES_ACTIVAS": "1",
+                                        "MP_SUS_ACCESS_TOKEN": "TEST-token-falso", "MP_SUS_WEBHOOK_SECRET": "clave-aviso",
+                                        "PUBLIC_URL": "https://staging.example.invalid"}))
+        for k in ("MP_SUS_PAGADOR_PRUEBA",):
+            os.environ.pop(k, None)
+        self._p(patch.object(db, "ES_PG", False))
+        self._p(patch.object(db, "_conn_sqlite", None))
+        self._p(patch.object(sus, "_INICIADO", False))
+        db.iniciar()
+        self.addCleanup(lambda: db._conn_sqlite and db._conn_sqlite.close())
+        self.mp = MPFalso()
+        self._p(patch.object(sus.requests, "request", side_effect=self.mp))
+        app = FastAPI()
+
+        def sesion(req: Request):
+            e = req.headers.get("x-test-email")
+            if not e:
+                raise HTTPException(401, "sin sesión")
+            return e
+        sus.register(app, sesion, lambda req: req.headers.get("x-test-email"))
+        self.cli = TestClient(app)
+
+    def _p(self, p):
+        r = p.start()
+        self.addCleanup(p.stop)
+        return r
+
+    def _vencer_prueba(self, email=EMAIL):
+        sus._asegurar(email)
+        db.ejecutar("UPDATE suscripciones SET prueba_hasta=? WHERE email=?",
+                    ((dt.datetime.now(UTC) - dt.timedelta(days=1)).isoformat(), email))
+
+    def _suscribir(self, plan="investor", email=EMAIL):
+        r = self.cli.post("/api/suscripcion", json={"plan": plan}, headers={"x-test-email": email})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json(), list(self.mp.subs)[-1]
+
+    # ---------------------------------------------------------------- planes y límites
+
+    def test_sin_planes_activos_todos_tienen_todo(self):
+        with patch.dict(os.environ, {"SUSCRIPCIONES_ACTIVAS": ""}):
+            self.assertEqual(sus.plan_de(EMAIL)["plan"], "quantpro")
+            sus.requiere_plan(EMAIL, "quant")
+            for _ in range(50):
+                sus.consumir_analisis(EMAIL)
+            self.assertIsNone(sus.max_activos_cartera(EMAIL))
+
+    def test_usuario_nuevo_tiene_7_dias_de_quant_pro(self):
+        p = sus.plan_de(EMAIL)
+        self.assertEqual((p["plan"], p["origen"]), ("quantpro", "prueba"))
+        hasta = sus._fecha(p["prueba_hasta"])
+        self.assertAlmostEqual((hasta - dt.datetime.now(UTC)).days, 6, delta=1)
+        sus.requiere_plan(EMAIL, "quant")
+
+    def test_prueba_vencida_pasa_a_free_con_limites(self):
+        self._vencer_prueba()
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+        with self.assertRaises(HTTPException) as c:
+            sus.requiere_plan(EMAIL, "optimizar")
+        self.assertEqual(c.exception.status_code, 402)
+        self.assertIn("Investor", c.exception.detail)
+        self.assertEqual(sus.max_activos_cartera(EMAIL), sus.CARTERA_FREE_MAX)
+        for _ in range(3):
+            sus.consumir_analisis(EMAIL)
+        with self.assertRaises(HTTPException) as c:
+            sus.consumir_analisis(EMAIL)
+        self.assertEqual(c.exception.status_code, 402)
+        self.assertEqual(sus.uso_mes(EMAIL), 3)       # el intento rechazado no cuenta
+
+    def test_analisis_sin_sesion_con_planes_activos(self):
+        with self.assertRaises(HTTPException) as c:
+            sus.consumir_analisis(None)
+        self.assertEqual(c.exception.status_code, 401)
+
+    def test_devolver_analisis(self):
+        sus.consumir_analisis(EMAIL)
+        sus.devolver_analisis(EMAIL)
+        sus.devolver_analisis(EMAIL)
+        self.assertEqual(sus.uso_mes(EMAIL), 0)
+
+    # ---------------------------------------------------------------- suscripción con Mercado Pago
+
+    def test_flujo_completo_investor_fundador(self):
+        self._vencer_prueba()
+        j, pid = self._suscribir("investor")
+        self.assertTrue(j["fundador"])
+        self.assertEqual(j["monto"], 5900)
+        self.assertTrue(j["init_point"].startswith("https://www.mercadopago.com.ar/"))
+        cuerpo = self.mp.pedidos[0][2]
+        self.assertEqual(cuerpo["status"], "pending")
+        self.assertEqual(cuerpo["payer_email"], EMAIL)
+        self.assertEqual(cuerpo["auto_recurring"]["frequency_type"], "months")
+        self.assertEqual(cuerpo["back_url"], "https://staging.example.invalid/api/suscripcion/volver")
+        self.assertNotIn(EMAIL, cuerpo["external_reference"])         # sin datos personales en la referencia
+        # pendiente: todavía Free
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+        # el usuario paga en Mercado Pago → llega el aviso
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        self.assertEqual(self._aviso("subscription_preapproval", pid).status_code, 200)
+        e = sus.estado(EMAIL)
+        self.assertEqual((e["plan"], e["origen"]), ("investor", "suscripcion"))
+        self.assertEqual(e["suscripcion"]["cobros"], 1)
+        self.assertEqual(e["cupos_fundador"], sus.CUPO_FUNDADOR - 1)
+        sus.requiere_plan(EMAIL, "montecarlo")
+        with self.assertRaises(HTTPException):
+            sus.requiere_plan(EMAIL, "quant")
+
+    def test_precio_fundador_pasa_a_normal_despues_de_3_cobros(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        for d in (60, 30, 0):
+            self.mp.cobrar(pid, dias_atras=d)
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(self.mp.subs[pid]["auto_recurring"]["transaction_amount"], 14900)
+        self.assertEqual(sus.estado(EMAIL)["suscripcion"]["monto"], 14900)
+
+    def test_sin_cupo_fundador_cobra_precio_normal(self):
+        with patch.object(sus, "CUPO_FUNDADOR", 0):
+            j, _ = self._suscribir("investor")
+        self.assertFalse(j["fundador"])
+        self.assertEqual(j["monto"], 7900)
+
+    def test_cobro_rechazado_no_da_acceso_y_vence(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid, dias_atras=40)          # el último cobro aprobado fue hace 40 días
+        self.mp.cobrar(pid, dias_atras=5, ok=False)  # y el de este mes fue rechazado
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
+    def test_baja_conserva_el_mes_pago(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid, dias_atras=10)
+        sus.sincronizar(EMAIL, forzar=True)
+        r = self.cli.post("/api/suscripcion/baja", headers={"x-test-email": EMAIL})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.mp.subs[pid]["status"], "cancelled")
+        e = r.json()
+        self.assertEqual(e["suscripcion"]["estado"], "cancelled")
+        self.assertEqual(e["plan"], "investor")        # pagó hace 10 días: sigue hasta fin del período
+        db.ejecutar("UPDATE suscripciones SET pagado_hasta=? WHERE email=?",
+                    ((dt.datetime.now(UTC) - dt.timedelta(hours=1)).isoformat(), EMAIL))
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
+    def test_cambio_de_plan_cancela_la_anterior_al_autorizarse(self):
+        self._vencer_prueba()
+        _, viejo = self._suscribir("investor")
+        self.mp.autorizar(viejo)
+        self.mp.cobrar(viejo, dias_atras=3)
+        sus.sincronizar(EMAIL, forzar=True)
+        _, nuevo = self._suscribir("quantpro")
+        # mientras la nueva está pendiente, sigue con lo que pagó (Investor), no con Quant Pro gratis
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")
+        self.assertEqual(self.mp.subs[viejo]["status"], "authorized")
+        self.mp.autorizar(nuevo)
+        self.mp.cobrar(nuevo)
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(self.mp.subs[viejo]["status"], "cancelled")
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "quantpro")
+
+    def test_mismo_plan_activo_no_se_duplica(self):
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+        self.assertEqual(r.status_code, 409)
+
+    def test_plan_invalido_y_sin_sesion(self):
+        self.assertEqual(self.cli.post("/api/suscripcion", json={"plan": "free"}, headers={"x-test-email": EMAIL}).status_code, 400)
+        self.assertEqual(self.cli.post("/api/suscripcion", json={"plan": "investor"}).status_code, 401)
+
+    def test_sin_token_no_se_puede_suscribir(self):
+        with patch.dict(os.environ, {"MP_SUS_ACCESS_TOKEN": ""}):
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+        self.assertEqual(r.status_code, 503)
+
+    def test_pagador_de_prueba(self):
+        with patch.dict(os.environ, {"MP_SUS_PAGADOR_PRUEBA": "test_user_123@testuser.com"}):
+            self._suscribir("investor")
+        self.assertEqual(self.mp.pedidos[0][2]["payer_email"], "test_user_123@testuser.com")
+
+    # ---------------------------------------------------------------- avisos
+
+    def _aviso(self, tipo, data_id, firma=True, ts="1734700000", request_id="req-1"):
+        headers = {"x-request-id": request_id}
+        if firma:
+            man = f"id:{data_id.lower()};request-id:{request_id};ts:{ts};"
+            v1 = hmac.new(b"clave-aviso", man.encode(), hashlib.sha256).hexdigest()
+            headers["x-signature"] = f"ts={ts},v1={v1}"
+        return self.cli.post(f"/api/suscripcion/webhook?type={tipo}&data.id={data_id}",
+                             content=json.dumps({"type": tipo, "data": {"id": data_id}}), headers=headers)
+
+    def test_aviso_con_firma_falsa_se_rechaza(self):
+        _, pid = self._suscribir("investor")
+        r = self.cli.post(f"/api/suscripcion/webhook?type=subscription_preapproval&data.id={pid}",
+                          headers={"x-request-id": "r", "x-signature": "ts=1734700000,v1=" + "0" * 64})
+        self.assertEqual(r.status_code, 401)
+
+    def test_aviso_no_da_acceso_si_mercado_pago_no_lo_confirma(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("investor")
+        # el aviso llega, pero en Mercado Pago la suscripción sigue pendiente y sin cobros
+        self.assertEqual(self._aviso("subscription_preapproval", pid).status_code, 200)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
+    def test_aviso_de_cuota_cobrada(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        aid = str(self.mp.pagos[-1]["id"])
+        self.assertEqual(self._aviso("subscription_authorized_payment", aid).status_code, 200)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "quantpro")
+
+    def test_vuelta_del_checkout(self):
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        r = self.cli.get("/api/suscripcion/volver", headers={"x-test-email": EMAIL}, follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(r.headers["location"], "https://staging.example.invalid/?v=plan&mp=volver")
+        self.assertEqual(sus._fila(EMAIL)["estado"], "authorized")
+
+    def test_estado_publico_sin_sesion(self):
+        j = self.cli.get("/api/suscripcion").json()
+        self.assertIsNone(j["plan"])
+        self.assertEqual([p["id"] for p in j["planes"]], ["free", "investor", "quantpro"])
+        self.assertEqual(j["cupos_fundador"], 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

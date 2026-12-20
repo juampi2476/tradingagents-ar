@@ -1,0 +1,517 @@
+"""Planes y suscripciones mensuales con Mercado Pago (suscripciones sin plan asociado, «preapproval»).
+
+Planes: Free, Investor y Quant Pro. Cada usuario nuevo (o existente, la primera vez que entra después de activar los
+planes) tiene 7 días de prueba de Quant Pro sin tarjeta. Los primeros 100 suscriptores pagan el precio fundador
+durante sus primeros 3 cobros; después la suscripción pasa sola al precio normal.
+
+Nunca se confía en el contenido de una notificación: cada aviso de Mercado Pago solo dispara una consulta a la API
+(con el token del servidor) y el acceso se calcula con lo que devuelve Mercado Pago.
+
+Variables de entorno:
+  MP_SUS_ACCESS_TOKEN     token de la cuenta que cobra (TEST-… en pruebas, APP_USR-… en producción)
+  MP_SUS_WEBHOOK_SECRET   clave secreta de las notificaciones (panel de Mercado Pago → Webhooks)
+  SUSCRIPCIONES_ACTIVAS   "1" aplica los límites por plan. Sin esto, todos usan todo como hasta ahora.
+  MP_SUS_PAGADOR_PRUEBA   (solo pruebas) mail del usuario de prueba comprador de Mercado Pago
+  PUBLIC_URL / RENDER_EXTERNAL_URL  url pública para la vuelta del checkout y las notificaciones
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import hmac
+import logging
+import os
+import re
+import threading
+
+import requests
+from fastapi import BackgroundTasks, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
+from pydantic import BaseModel
+
+from . import db
+
+LOG = logging.getLogger(__name__)
+API = "https://api.mercadopago.com"
+UTC = dt.timezone.utc
+
+PLANES = {
+    "free": {"nombre": "Free", "precio": 0, "fundador": 0, "analisis_mes": 3, "orden": 0},
+    "investor": {"nombre": "Investor", "precio": 7900, "fundador": 5900, "analisis_mes": 15, "orden": 1},
+    "quantpro": {"nombre": "Quant Pro", "precio": 14900, "fundador": 10900, "analisis_mes": 40, "orden": 2},
+}
+PAGOS = ("investor", "quantpro")
+CUPO_FUNDADOR = 100
+COBROS_FUNDADOR = 3
+DIAS_PRUEBA = 7
+CARTERA_FREE_MAX = 5          # activos que se pueden cargar en la cartera con el plan Free
+
+# Qué plan mínimo necesita cada herramienta (las claves se usan en app.py con requiere_plan)
+FUNCIONES = {
+    "optimizar": ("investor", "la optimización Markowitz"),
+    "montecarlo": ("investor", "Monte Carlo y las pruebas de estrés"),
+    "plan": ("investor", "el plan de rebalanceo"),
+    "semanal": ("investor", "el seguimiento semanal por mail"),
+    "excel": ("investor", "la exportación a Excel"),
+    "mercado": ("quantpro", "la cartera óptima con todo el mercado"),
+    "quant": ("quantpro", "el analista quant"),
+    "optima": ("quantpro", "la cartera óptima por simulación"),
+    "whatsapp": ("quantpro", "los avisos y el bot por WhatsApp"),
+}
+
+RE_ID = re.compile(r"[A-Za-z0-9-]{1,64}\Z")
+_LOCK = threading.Lock()
+_INICIADO = False
+
+
+# ------------------------------------------------------------------ configuración
+
+def activas() -> bool:
+    return os.getenv("SUSCRIPCIONES_ACTIVAS") == "1"
+
+
+def cobro_configurado() -> bool:
+    return bool(os.getenv("MP_SUS_ACCESS_TOKEN"))
+
+
+def modo_prueba() -> bool:
+    return os.getenv("MP_SUS_ACCESS_TOKEN", "").startswith("TEST-") or bool(os.getenv("MP_SUS_PAGADOR_PRUEBA"))
+
+
+def url_base() -> str:
+    return (os.getenv("PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or "https://tradingagents-ar.onrender.com").rstrip("/")
+
+
+def _ahora() -> dt.datetime:
+    return dt.datetime.now(UTC)
+
+
+def _iso(d: dt.datetime | None) -> str | None:
+    return d.astimezone(UTC).isoformat(timespec="seconds") if d else None
+
+
+def _fecha(s) -> dt.datetime | None:
+    if not s:
+        return None
+    try:
+        d = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def iniciar() -> None:
+    global _INICIADO
+    if _INICIADO:
+        return
+    with _LOCK:
+        if _INICIADO:
+            return
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones (
+            email TEXT PRIMARY KEY, prueba_hasta TEXT, plan TEXT, estado TEXT, preapproval_id TEXT UNIQUE,
+            monto REAL, fundador INTEGER NOT NULL DEFAULT 0, cobros INTEGER NOT NULL DEFAULT 0,
+            pagado_hasta TEXT, plan_pagado TEXT, alta TEXT, baja TEXT, init_point TEXT, actualizado TEXT, consultado REAL)""")
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS plan_uso (
+            email TEXT NOT NULL, mes TEXT NOT NULL, analisis INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (email, mes))""")
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_eventos (
+            clave TEXT PRIMARY KEY, recibido TEXT)""")
+        _INICIADO = True
+
+
+def _fila(email: str) -> dict | None:
+    iniciar()
+    return db.ejecutar("SELECT * FROM suscripciones WHERE email=?", (email,), uno=True)
+
+
+def _asegurar(email: str) -> dict:
+    """Crea la fila del usuario con sus 7 días de prueba la primera vez que se lo ve con los planes activos."""
+    f = _fila(email)
+    if f:
+        return f
+    prueba = _iso(_ahora() + dt.timedelta(days=DIAS_PRUEBA)) if activas() else None
+    db.ejecutar("INSERT INTO suscripciones (email, prueba_hasta, actualizado) VALUES (?,?,?) ON CONFLICT (email) DO NOTHING",
+                (email, prueba, _iso(_ahora())))
+    return _fila(email)
+
+
+def _actualizar(email: str, **campos) -> None:
+    campos["actualizado"] = _iso(_ahora())
+    sets = ", ".join(f"{k}=?" for k in campos)
+    db.ejecutar(f"UPDATE suscripciones SET {sets} WHERE email=?", tuple(campos.values()) + (email,))
+
+
+# ------------------------------------------------------------------ plan efectivo y límites
+
+def _suscripcion_vigente(f: dict | None) -> str | None:
+    """Plan pago con acceso hoy: suscripción autorizada con un cobro al día (o recién dada de alta, mientras
+    Mercado Pago procesa el primer cobro), o dada de baja pero con el mes ya pagado."""
+    if not f:
+        return None
+    ahora = _ahora()
+    pagado = _fecha(f.get("pagado_hasta"))
+    if pagado and pagado > ahora and f.get("plan_pagado") in PAGOS:
+        return f["plan_pagado"]
+    if f.get("plan") not in PAGOS:
+        return None
+    alta = _fecha(f.get("alta"))
+    if f.get("estado") == "authorized" and alta and ahora - alta < dt.timedelta(days=3) and not f.get("cobros"):
+        return f["plan"]
+    return None
+
+
+def plan_de(email: str | None) -> dict:
+    """{"plan", "origen": suscripcion|prueba|free|sin_limites, ...}. Con los planes apagados, todos tienen todo."""
+    if not activas():
+        return {"plan": "quantpro", "origen": "sin_limites"}
+    if not email:
+        return {"plan": "free", "origen": "free"}
+    f = _asegurar(email)
+    p = _suscripcion_vigente(f)
+    if p:
+        return {"plan": p, "origen": "suscripcion"}
+    prueba = _fecha(f.get("prueba_hasta"))
+    if prueba and prueba > _ahora():
+        return {"plan": "quantpro", "origen": "prueba", "prueba_hasta": f["prueba_hasta"]}
+    return {"plan": "free", "origen": "free"}
+
+
+def alcanza(email: str | None, minimo: str) -> bool:
+    return PLANES[plan_de(email)["plan"]]["orden"] >= PLANES[minimo]["orden"]
+
+
+def requiere_plan(email: str | None, funcion: str) -> None:
+    """Corta con 402 si el plan del usuario no incluye esa herramienta."""
+    minimo, que = FUNCIONES[funcion]
+    if not alcanza(email, minimo):
+        raise HTTPException(402, f"Para usar {que} necesitás el plan {PLANES[minimo]['nombre']}. "
+                                 "Mirá los planes en «Mi plan».")
+
+
+def _mes() -> str:
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).strftime("%Y-%m")
+
+
+def uso_mes(email: str) -> int:
+    iniciar()
+    f = db.ejecutar("SELECT analisis FROM plan_uso WHERE email=? AND mes=?", (email, _mes()), uno=True)
+    return int(f["analisis"]) if f else 0
+
+
+def consumir_analisis(email: str | None) -> None:
+    """Cuenta un análisis con IA del mes; corta con 402 si ya usó los de su plan."""
+    if not activas():
+        return
+    if not email:
+        raise HTTPException(401, "Entrá con tu mail para pedir análisis con IA.")
+    tope = PLANES[plan_de(email)["plan"]]["analisis_mes"]
+    iniciar()
+    db.ejecutar("INSERT INTO plan_uso (email, mes, analisis) VALUES (?,?,1) "
+                "ON CONFLICT (email, mes) DO UPDATE SET analisis=plan_uso.analisis+1", (email, _mes()))
+    if uso_mes(email) > tope:
+        devolver_analisis(email)
+        raise HTTPException(402, f"Ya usaste los {tope} análisis con IA de este mes de tu plan. "
+                                 "Pasate a un plan superior en «Mi plan» o esperá al mes que viene.")
+
+
+def devolver_analisis(email: str | None) -> None:
+    if activas() and email:
+        db.ejecutar("UPDATE plan_uso SET analisis=analisis-1 WHERE email=? AND mes=? AND analisis>0", (email, _mes()))
+
+
+def max_activos_cartera(email: str | None) -> int | None:
+    return None if alcanza(email, "investor") else CARTERA_FREE_MAX
+
+
+# ------------------------------------------------------------------ Mercado Pago
+
+class ErrorMP(Exception):
+    pass
+
+
+def _mp(metodo: str, ruta: str, **kw) -> dict:
+    token = os.getenv("MP_SUS_ACCESS_TOKEN", "")
+    if not token:
+        raise ErrorMP("cobro no configurado")
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    headers.update(kw.pop("headers", {}))
+    try:
+        r = requests.request(metodo, API + ruta, headers=headers, timeout=(5, 15), allow_redirects=False, **kw)
+    except requests.RequestException as e:
+        raise ErrorMP(f"sin conexión con Mercado Pago ({type(e).__name__})") from None
+    try:
+        j = r.json()
+    except ValueError:
+        j = {}
+    if r.status_code not in (200, 201):
+        msg = j.get("message") if isinstance(j, dict) else ""
+        LOG.warning("Mercado Pago %s %s → %s %s", metodo, ruta.split("?")[0], r.status_code, str(msg)[:200])
+        raise ErrorMP(f"Mercado Pago respondió {r.status_code}: {str(msg)[:200]}")
+    if not isinstance(j, dict):
+        raise ErrorMP("respuesta inesperada de Mercado Pago")
+    return j
+
+
+def cupos_fundador_restantes() -> int:
+    iniciar()
+    f = db.ejecutar("SELECT COUNT(*) AS n FROM suscripciones WHERE fundador=1 AND alta IS NOT NULL", uno=True)
+    return max(0, CUPO_FUNDADOR - int((f or {}).get("n") or 0))
+
+
+def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
+    """Crea la suscripción pendiente en Mercado Pago y devuelve el enlace donde el usuario carga su tarjeta."""
+    if plan not in PAGOS:
+        raise HTTPException(400, "Plan inválido.")
+    if not cobro_configurado():
+        raise HTTPException(503, "Las suscripciones todavía no están habilitadas.")
+    f = _asegurar(email)
+    if f.get("estado") == "authorized" and f.get("plan") == plan:
+        raise HTTPException(409, "Ya tenés ese plan activo.")
+    fundador = cupos_fundador_restantes() > 0 or bool(f.get("fundador"))
+    monto = PLANES[plan]["fundador"] if fundador else PLANES[plan]["precio"]
+    pagador = os.getenv("MP_SUS_PAGADOR_PRUEBA") or (email_mp or email).strip()
+    base = url_base()
+    cuerpo = {
+        "reason": f"TradingAgents AR - Plan {PLANES[plan]['nombre']}" + (" (precio fundador)" if fundador else ""),
+        "external_reference": f"{plan}:{hashlib.sha256(email.encode()).hexdigest()[:24]}",
+        "payer_email": pagador,
+        "auto_recurring": {"frequency": 1, "frequency_type": "months", "transaction_amount": monto, "currency_id": "ARS"},
+        "back_url": f"{base}/api/suscripcion/volver",
+        "status": "pending",
+    }
+    try:
+        j = _mp("POST", "/preapproval", json=cuerpo)
+    except ErrorMP as e:
+        raise HTTPException(502, f"No se pudo crear la suscripción: {e}")
+    pid, link = str(j.get("id") or ""), j.get("init_point") or ""
+    if not RE_ID.fullmatch(pid) or not link.startswith("https://"):
+        raise HTTPException(502, "Mercado Pago no devolvió el enlace de pago.")
+    anterior = f.get("preapproval_id") if f.get("estado") == "authorized" else None
+    _actualizar(email, plan=plan, estado="pending", preapproval_id=pid, monto=monto, fundador=int(fundador),
+                cobros=0, alta=None, baja=None, init_point=link, consultado=0,
+                pagado_hasta=f.get("pagado_hasta"))
+    if anterior:
+        # cambio de plan: la suscripción vieja se cancela cuando la nueva queda autorizada (ver _sincronizar)
+        db.ejecutar("INSERT INTO suscripciones_eventos (clave, recibido) VALUES (?,?) ON CONFLICT (clave) DO NOTHING",
+                    (f"cancelar:{anterior}:{email}", _iso(_ahora())))
+    return {"init_point": link, "monto": monto, "fundador": fundador, "plan": plan}
+
+
+def _cancelar_pendientes(email: str) -> None:
+    for ev in db.ejecutar("SELECT clave FROM suscripciones_eventos WHERE clave LIKE ?", (f"cancelar:%:{email}",), todos=True) or []:
+        pid = ev["clave"].split(":")[1]
+        try:
+            _mp("PUT", f"/preapproval/{pid}", json={"status": "cancelled"})
+            db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (ev["clave"],))
+        except ErrorMP:
+            LOG.warning("no se pudo cancelar la suscripción anterior; se reintenta en la próxima sincronización")
+
+
+def _pagos_aprobados(pid: str) -> list[dt.datetime]:
+    """Fechas de los cobros aprobados de una suscripción (cuotas de Mercado Pago)."""
+    fechas = []
+    try:
+        j = _mp("GET", f"/authorized_payments/search?preapproval_id={pid}&limit=100")
+    except ErrorMP:
+        return fechas
+    for c in j.get("results") or []:
+        pago = c.get("payment") or {}
+        if str(c.get("preapproval_id")) != pid:
+            continue
+        if pago.get("status") == "approved" or (c.get("status") == "processed" and pago.get("status") in (None, "approved")
+                                                  and pago.get("id")):
+            d = _fecha(c.get("date") or c.get("debit_date") or c.get("last_modified"))
+            if d:
+                fechas.append(d)
+    return sorted(fechas)
+
+
+def _sincronizar(f: dict) -> dict:
+    """Consulta la suscripción en Mercado Pago y recalcula estado, cobros y hasta cuándo está pago."""
+    pid = f.get("preapproval_id")
+    if not pid or not RE_ID.fullmatch(pid):
+        return f
+    try:
+        j = _mp("GET", f"/preapproval/{pid}")
+    except ErrorMP:
+        return f
+    if str(j.get("id")) != pid:
+        return f
+    estado = str(j.get("status") or "")
+    ar = j.get("auto_recurring") or {}
+    fechas = _pagos_aprobados(pid)
+    pagado = max(fechas) + dt.timedelta(days=31) if fechas else None
+    anterior = _fecha(f.get("pagado_hasta"))
+    if anterior and (not pagado or anterior > pagado):
+        pagado = anterior          # lo pagado de una suscripción anterior (cambio de plan) no se pierde
+    campos = {"estado": estado, "cobros": len(fechas), "pagado_hasta": _iso(pagado), "consultado": _ahora().timestamp()}
+    if fechas:
+        campos["plan_pagado"] = f.get("plan")
+    if ar.get("transaction_amount") is not None:
+        campos["monto"] = float(ar["transaction_amount"])
+    if estado == "authorized" and not f.get("alta"):
+        campos["alta"] = _iso(_ahora())
+    if estado in ("cancelled", "paused") and not f.get("baja"):
+        campos["baja"] = _iso(_ahora())
+    _actualizar(f["email"], **campos)
+    if estado == "authorized":
+        _cancelar_pendientes(f["email"])
+        normal = PLANES.get(f.get("plan"), {}).get("precio")
+        if f.get("fundador") and normal and len(fechas) >= COBROS_FUNDADOR and float(campos.get("monto") or 0) < normal:
+            try:
+                _mp("PUT", f"/preapproval/{pid}", json={"auto_recurring": {"transaction_amount": normal}})
+                _actualizar(f["email"], monto=normal)
+            except ErrorMP:
+                LOG.warning("no se pudo pasar la suscripción fundadora al precio normal; se reintenta")
+    return _fila(f["email"])
+
+
+def sincronizar(email: str, forzar: bool = False) -> dict | None:
+    f = _fila(email)
+    if not f or not f.get("preapproval_id") or not cobro_configurado():
+        return f
+    viejo = _ahora().timestamp() - float(f.get("consultado") or 0)
+    if forzar or (f.get("estado") in ("pending", "authorized") and viejo > 600):
+        return _sincronizar(f)
+    return f
+
+
+def dar_de_baja(email: str) -> dict:
+    f = _fila(email)
+    if not f or not f.get("preapproval_id") or f.get("estado") in ("cancelled", None):
+        raise HTTPException(400, "No tenés una suscripción activa.")
+    try:
+        _mp("PUT", f"/preapproval/{f['preapproval_id']}", json={"status": "cancelled"})
+    except ErrorMP as e:
+        raise HTTPException(502, f"No se pudo cancelar en Mercado Pago: {e}. Probá de nuevo en unos minutos.")
+    _sincronizar(_fila(email))
+    _actualizar(email, estado="cancelled", baja=_iso(_ahora()))
+    return estado(email)
+
+
+def estado(email: str) -> dict:
+    f = sincronizar(email) if activas() or cobro_configurado() else _fila(email)
+    if activas():
+        f = f or _asegurar(email)
+    p = plan_de(email)
+    f = f or {}
+    plan_actual = p["plan"]
+    return {
+        "activas": activas(), "cobro": cobro_configurado(), "prueba_mp": modo_prueba(),
+        "plan": plan_actual, "plan_nombre": PLANES[plan_actual]["nombre"], "origen": p["origen"],
+        "prueba_hasta": f.get("prueba_hasta") if p["origen"] == "prueba" else None,
+        "suscripcion": {"plan": f.get("plan"), "estado": f.get("estado"), "monto": f.get("monto"),
+                        "fundador": bool(f.get("fundador")), "cobros": f.get("cobros") or 0,
+                        "pagado_hasta": f.get("pagado_hasta"),
+                        "pendiente_link": f.get("init_point") if f.get("estado") == "pending" else None}
+        if f.get("preapproval_id") else None,
+        "uso": {"analisis": uso_mes(email) if activas() else 0, "tope": PLANES[plan_actual]["analisis_mes"]},
+        "planes": [{"id": k, **{c: v[c] for c in ("nombre", "precio", "fundador", "analisis_mes")}} for k, v in PLANES.items()],
+        "cupos_fundador": cupos_fundador_restantes(), "cobros_fundador": COBROS_FUNDADOR,
+    }
+
+
+# ------------------------------------------------------------------ notificaciones
+
+def firma_valida(data_id: str, request_id: str | None, firma: str | None) -> bool:
+    secreto = os.getenv("MP_SUS_WEBHOOK_SECRET", "")
+    if not secreto:
+        return True        # sin clave igual es seguro: solo se dispara una consulta a la API con el token propio
+    try:
+        partes = dict(p.strip().split("=", 1) for p in (firma or "").split(","))
+        ts, v1 = partes.get("ts", ""), partes.get("v1", "")
+        if not (re.fullmatch(r"\d{10,13}", ts) and re.fullmatch(r"[0-9a-fA-F]{64}", v1)):
+            return False
+        for idv in (data_id, data_id.lower()):
+            manifiesto = f"id:{idv};" + (f"request-id:{request_id};" if request_id else "") + f"ts:{ts};"
+            esperado = hmac.new(secreto.encode(), manifiesto.encode(), hashlib.sha256).hexdigest()
+            if hmac.compare_digest(esperado, v1.lower()):
+                return True
+    except (ValueError, TypeError):
+        return False
+    return False
+
+
+def procesar_aviso(tipo: str, data_id: str) -> None:
+    """Un aviso de Mercado Pago: se averigua a qué suscripción corresponde y se la vuelve a consultar."""
+    try:
+        pid = None
+        if tipo in ("subscription_preapproval", "preapproval"):
+            pid = data_id
+        elif tipo in ("subscription_authorized_payment", "authorized_payment"):
+            j = _mp("GET", f"/authorized_payments/{data_id}")
+            pid = str(j.get("preapproval_id") or "")
+        if not pid or not RE_ID.fullmatch(pid):
+            return
+        f = db.ejecutar("SELECT * FROM suscripciones WHERE preapproval_id=?", (pid,), uno=True)
+        if f:
+            _sincronizar(f)
+    except ErrorMP:
+        LOG.warning("aviso de Mercado Pago sin procesar; se reconcilia cuando el usuario entra")
+    except Exception:  # noqa: BLE001
+        LOG.exception("error procesando aviso de Mercado Pago")
+
+
+def tarea_diaria() -> dict:
+    """Reconciliación diaria (la llama el cron semanal/diario): por si se perdió algún aviso."""
+    if not cobro_configurado():
+        return {"ok": True, "revisadas": 0}
+    iniciar()
+    filas = db.ejecutar("SELECT * FROM suscripciones WHERE preapproval_id IS NOT NULL AND estado IN ('pending','authorized')",
+                        todos=True) or []
+    for f in filas:
+        _sincronizar(f)
+    return {"ok": True, "revisadas": len(filas)}
+
+
+# ------------------------------------------------------------------ rutas
+
+class PedidoSuscripcion(BaseModel):
+    plan: str
+    email_mp: str | None = None
+
+
+def register(app, requiere_sesion, email_sesion):
+    @app.get("/api/suscripcion")
+    def ver(request: Request):
+        e = email_sesion(request)
+        if not e:
+            return {"activas": activas(), "cobro": cobro_configurado(), "plan": None,
+                    "planes": [{"id": k, **{c: v[c] for c in ("nombre", "precio", "fundador", "analisis_mes")}}
+                               for k, v in PLANES.items()],
+                    "cupos_fundador": cupos_fundador_restantes()}
+        return estado(e)
+
+    @app.post("/api/suscripcion")
+    def suscribir(p: PedidoSuscripcion, request: Request):
+        e = requiere_sesion(request)
+        if p.email_mp and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", p.email_mp.strip()):
+            raise HTTPException(400, "El mail de Mercado Pago no parece válido.")
+        return crear(e, p.plan, p.email_mp)
+
+    @app.post("/api/suscripcion/baja")
+    def baja(request: Request):
+        return dar_de_baja(requiere_sesion(request))
+
+    @app.get("/api/suscripcion/volver")
+    def volver(request: Request):
+        e = email_sesion(request)
+        if e:
+            sincronizar(e, forzar=True)
+        return RedirectResponse(url_base() + "/?v=plan&mp=volver", status_code=303)
+
+    @app.post("/api/suscripcion/webhook")
+    async def aviso(request: Request, tareas: BackgroundTasks):
+        q = request.query_params
+        try:
+            cuerpo = await request.json()
+        except ValueError:
+            cuerpo = {}
+        cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+        tipo = str(q.get("type") or q.get("topic") or cuerpo.get("type") or "")
+        data_id = str(q.get("data.id") or q.get("id") or (cuerpo.get("data") or {}).get("id") or "")
+        if not RE_ID.fullmatch(data_id):
+            return Response(status_code=200)      # avisos de otros temas: se ignoran sin error
+        if not firma_valida(data_id, request.headers.get("x-request-id"), request.headers.get("x-signature")):
+            raise HTTPException(401, "Firma inválida.")
+        tareas.add_task(procesar_aviso, tipo, data_id)
+        return Response(status_code=200)

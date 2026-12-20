@@ -604,6 +604,8 @@ def register(app, requiere_sesion, ctx_factory):
     @app.post("/api/whatsapp/vincular")
     def vincular(request: Request):
         email = requiere_sesion(request)
+        from . import suscripciones
+        suscripciones.requiere_plan(email, "whatsapp")
         if not habilitado():
             raise HTTPException(503, "WhatsApp todavía no está disponible.")
         return nuevo_codigo(email)

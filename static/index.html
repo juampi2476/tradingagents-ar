@@ -945,6 +945,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     <button data-v="mercado"><span class="nav-icon" aria-hidden="true">▦</span><span>Mejor cartera</span></button>
     <button data-v="quant"><span class="nav-icon" aria-hidden="true">∿</span><span>Analista quant</span></button>
     <button data-v="academia"><span class="nav-icon" aria-hidden="true">▤</span><span>Academia</span></button>
+    <button data-v="plan" id="navPlan" class="oculto"><span class="nav-icon" aria-hidden="true">★</span><span>Mi plan</span></button>
   </nav>
 
     <main class="vista on" id="v-inicio" aria-label="TradingAgents-AR · Inicio"><div class="claude-landing" style="font-family: Inter, system-ui, sans-serif; color: #e6e9f5; background: radial-gradient(900px 520px at 78% 0%, rgba(99,102,241,.22), transparent 62%), radial-gradient(700px 420px at 0% 30%, rgba(34,211,238,.08), transparent 60%), #070b17; min-height: 1200px">
@@ -1094,7 +1095,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
 <section id="lp-planes" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
   <div style="text-align:center">
     <h2 style="margin:14px auto 0;font-size:clamp(32px,3.8vw,48px);line-height:1.08;letter-spacing:-1.4px;font-weight:800;max-width:700px">Elegí el plan que va con vos.</h2>
-    <p style="margin:16px auto 0;max-width:640px;color:#aab1cf;font-size:15px;line-height:1.6">Precios mensuales en pesos argentinos (ARS). Próximamente podrás contratar una suscripción. Mientras tanto, seguí explorando la plataforma.</p>
+    <p style="margin:16px auto 0;max-width:640px;color:#aab1cf;font-size:15px;line-height:1.6" id="lpPlanesTxt">Precios mensuales en pesos argentinos (ARS). Próximamente podrás contratar una suscripción. Mientras tanto, seguí explorando la plataforma.</p>
   </div>
   <div style="margin-top:36px;padding:20px 24px;border:1px solid rgba(34,211,238,.25);border-radius:16px;background:rgba(34,211,238,.055);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px">
     <div><p style="margin:0;font-size:15px;font-weight:700;color:#67e8f9">Oferta para los primeros 100 suscriptores</p><p style="margin:7px 0 0;font-size:14px;color:#aab1cf;line-height:1.6">Precio fundador durante los primeros tres meses y 7 días de prueba sin tarjeta, una vez habilitadas las suscripciones.</p></div>
@@ -1110,16 +1111,16 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3 style="margin:0;font-size:22px">Investor</h3><p style="margin:8px 0 0;font-size:14px;color:#aab1cf">Para gestionar tu propia cartera</p></div></div>
       <div style="min-height:96px"><div style="font-size:clamp(32px,3.5vw,40px);font-weight:800;letter-spacing:-1px;line-height:1.1">$7.900<span style="font-size:15px;font-weight:500;letter-spacing:0;color:#aab1cf"> / mes</span></div><p style="margin:12px 0 0;font-size:14px;color:#67e8f9;font-weight:700">Precio fundador: $5.900 / mes</p></div>
       <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:13px;font-size:14.5px;color:#e6e9f5;flex:1"><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Todo lo de Free</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>15 análisis con IA al mes</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Gestión y valuación de cartera</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Monte Carlo y pruebas de estrés</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Optimización Markowitz</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Seguimiento semanal por email</span></li></ul>
-      <a href="?v=portafolio" data-ir="portafolio" style="text-decoration:none;text-align:center;color:#e6e9f5;font-weight:700;padding:14px;border-radius:12px;border:1px solid rgba(148,163,255,.25)">Explorar herramientas</a>
+      <a href="?v=portafolio" data-ir="portafolio" data-plan-cta="investor" style="text-decoration:none;text-align:center;color:#e6e9f5;font-weight:700;padding:14px;border-radius:12px;border:1px solid rgba(148,163,255,.25)">Explorar herramientas</a>
     </article>
     <article style="padding:clamp(22px,3vw,32px);min-width:0;border-radius:20px;border:1px solid rgba(129,140,248,.65);background:linear-gradient(180deg,#17204a,#0e1430);display:flex;flex-direction:column;gap:20px;box-shadow:0 24px 60px rgba(99,102,241,.18)">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3 style="margin:0;font-size:22px">Quant Pro</h3><p style="margin:8px 0 0;font-size:14px;color:#aab1cf">Para investigación cuantitativa</p></div><span style="font-size:12px;font-weight:700;color:#0b1124;background:#22d3ee;padding:5px 10px;border-radius:999px">Recomendado</span></div>
       <div style="min-height:96px"><div style="font-size:clamp(32px,3.5vw,40px);font-weight:800;letter-spacing:-1px;line-height:1.1">$14.900<span style="font-size:15px;font-weight:500;letter-spacing:0;color:#aab1cf"> / mes</span></div><p style="margin:12px 0 0;font-size:14px;color:#67e8f9;font-weight:700">Precio fundador: $10.900 / mes</p></div>
       <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:13px;font-size:14.5px;color:#e6e9f5;flex:1"><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Todo lo de Investor</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>40 análisis con IA al mes</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Analista quant y carteras modelo</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Seguimiento de estrategias cuantitativas</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Cartera óptima por simulación</span></li><li style="display:flex;align-items:flex-start;gap:10px;line-height:1.5"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="2.4" style="flex-shrink:0;margin-top:2px" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span>Alertas por WhatsApp (pendientes de habilitación)</span></li></ul>
-      <a class="cta" href="?v=quant" data-ir="quant" style="text-decoration:none;text-align:center;color:#fff;font-weight:700;padding:14px;border-radius:12px;background:#6366f1;box-shadow:0 10px 30px rgba(99,102,241,.35)">Explorar el analista quant</a>
+      <a class="cta" href="?v=quant" data-ir="quant" data-plan-cta="quantpro" style="text-decoration:none;text-align:center;color:#fff;font-weight:700;padding:14px;border-radius:12px;background:#6366f1;box-shadow:0 10px 30px rgba(99,102,241,.35)">Explorar el analista quant</a>
     </article>
   </div>
-  <p style="text-align:center;max-width:760px;margin:24px auto 0;color:#aab1cf;font-size:13px;line-height:1.65">La oferta y los cupos se aplicarán al lanzamiento de las suscripciones. Los cobros y las alertas por WhatsApp están en preparación; hoy no se generan cargos ni se restringen las herramientas por plan.</p>
+  <p id="lpPlanesNota" style="text-align:center;max-width:760px;margin:24px auto 0;color:#aab1cf;font-size:13px;line-height:1.65">La oferta y los cupos se aplicarán al lanzamiento de las suscripciones. Los cobros y las alertas por WhatsApp están en preparación; hoy no se generan cargos ni se restringen las herramientas por plan.</p>
 </section>
 
 <section aria-labelledby="lp-faq" style="max-width: 860px; margin: 0 auto; padding: 100px 28px 40px">
@@ -1916,6 +1917,31 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     <div class="card oculto" id="buscBox"><div class="ctit"><h4>🕘 Buscaste hace poco</h4><span class="sub">quedan guardados en tu historial</span></div><div class="linea" id="buscados"></div></div>
   </div>
 
+  <!-- ================= MI PLAN ================= -->
+  <div class="vista" id="v-plan">
+    <div class="card">
+      <div class="ctit"><h4>★ Mi plan</h4><span class="sub" id="plOrigen"></span></div>
+      <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><div style="font-size:28px;font-weight:800" id="plNombre">—</div><div class="sub" id="plDetalle"></div></div>
+      <div class="nota" id="plUso"></div>
+      <div id="plSus" class="oculto" style="margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px">
+        <div id="plSusTxt" style="line-height:1.6"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <a class="btn" style="text-decoration:none" id="plPendiente" target="_self">Completar el pago en Mercado Pago</a>
+          <button class="btn2" id="plBaja" onclick="planBaja()">Cancelar suscripción</button>
+        </div>
+      </div>
+      <div class="err" id="plErr"></div>
+    </div>
+    <div class="card" id="plElegir">
+      <div class="ctit"><h4>Elegí tu plan</h4><span class="sub" id="plCupos"></span></div>
+      <div id="plPlanes" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin-top:6px"></div>
+      <label class="sub" style="display:block;margin-top:14px">Mail de tu cuenta de Mercado Pago (si es distinto del que usás acá)
+        <input id="plMailMp" type="email" placeholder="opcional" style="margin-top:6px;width:100%;max-width:360px"></label>
+      <div class="nota" style="line-height:1.6">El cobro es mensual y automático con Mercado Pago (tarjeta o dinero en cuenta). El precio fundador vale para tus primeros <b id="plCobrosF">3</b> cobros; después pasa solo al precio normal. Podés cancelar cuando quieras desde esta pantalla con el botón «Cancelar suscripción»: no se te vuelve a cobrar y seguís con tu plan hasta el final del mes pago.</div>
+      <div class="nota oculto" id="plNoCobro">Las suscripciones todavía no están habilitadas. Mientras tanto podés usar la plataforma normalmente.</div>
+    </div>
+  </div>
+
   <!-- ================= ACADEMIA ================= -->
   <div class="vista" id="v-academia">
     <section class="card edu-hero" aria-labelledby="edu-title">
@@ -2040,7 +2066,7 @@ async function init(){
   const destinoInicial = inicioQ.has("r") || inicioQ.has("demo") ? "analizar" : inicioQ.get("v") || "inicio";
   if(["inicio","analizar","academia"].includes(destinoInicial)) vista(destinoInicial);
   CFG = await esperarServidor();
-  cargarMercado(); await cargarUsuario(); refrescarLista();
+  cargarMercado(); await cargarUsuario(); refrescarLista(); cargarSuscripcion();
   try {
     $("#modoPill").textContent = CFG.mock ? "Modo de prueba" : "En línea";
     $("#modoPill").classList.toggle("warn", !!CFG.mock);
@@ -2409,6 +2435,7 @@ async function api(ruta, opt={}){
     }
   }
   if(r.status === 401 && ruta !== "login/verificar"){ USR = {email:null}; pintarUsuario(); }
+  if(r.status === 402 && SUS && SUS.cobro) toast("Tu plan no incluye esto · mirá «Mi plan»");
   if(!r.ok) throw Object.assign(new Error(j.detail || "Error " + r.status), {status: r.status});
   return j;
 }
@@ -2456,16 +2483,80 @@ async function verificarCodigo(){
   $("#lBtn2").disabled = true;
   try {
     await api("login/verificar", {method:"POST", body:{email:m, codigo:c}});
-    store.set("ta_email", m); cerrarLogin(); await cargarUsuario(); toast("¡Listo! Entraste como " + m);
+    store.set("ta_email", m); cerrarLogin(); await cargarUsuario(); cargarSuscripcion(); toast("¡Listo! Entraste como " + m);
     const f = tLogin; tLogin = null; if(f) f();
   } catch(e){ $("#lErr").textContent = e.message; $("#lCod").select(); }
   finally { $("#lBtn2").disabled = false; }
 }
 
+var SUS = null;
+const pesos = n => "$" + Number(n || 0).toLocaleString("es-AR", {maximumFractionDigits: 0});
+const fechaCorta = s => s ? new Date(s).toLocaleDateString("es-AR", {day:"numeric", month:"long"}) : "";
+async function cargarSuscripcion(){
+  try { SUS = await api("suscripcion"); } catch(e){ SUS = null; }
+  const visible = !!(SUS && (SUS.activas || SUS.cobro));
+  $("#navPlan").classList.toggle("oculto", !visible);
+  if(SUS && SUS.cobro){
+    $("#lpPlanesTxt").textContent = "Precios mensuales en pesos argentinos (ARS). Suscribite con Mercado Pago y cancelá cuando quieras.";
+    $("#lpPlanesNota").textContent = (SUS.cupos_fundador > 0 ? `Quedan ${SUS.cupos_fundador} lugares con precio fundador. ` : "") + "Al registrarte tenés 7 días de prueba de Quant Pro sin tarjeta.";
+    document.querySelectorAll("[data-plan-cta]").forEach(a => a.textContent = "Suscribirme");
+  }
+  const q = new URLSearchParams(location.search);
+  if(q.get("mp") === "volver"){ q.delete("mp"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+    toast("Estamos confirmando tu suscripción con Mercado Pago…"); if(USR.email) vista("plan"); }
+  return SUS;
+}
+async function cargarPlan(){
+  $("#plErr").textContent = "";
+  const S = await cargarSuscripcion();
+  if(!S || !S.plan){ return; }
+  $("#plNombre").textContent = S.plan_nombre;
+  $("#plOrigen").textContent = S.origen === "prueba" ? "prueba gratis" : S.origen === "suscripcion" ? "suscripción activa" : S.origen === "sin_limites" ? "acceso completo" : "";
+  $("#plDetalle").textContent = S.origen === "prueba" ? `Tu prueba de Quant Pro termina el ${fechaCorta(S.prueba_hasta)}.` :
+    S.origen === "sin_limites" ? "Por ahora todas las herramientas están habilitadas para todos." : "";
+  $("#plUso").textContent = S.activas ? `Análisis con IA este mes: ${S.uso.analisis} de ${S.uso.tope}.` : "";
+  const sus = S.suscripcion;
+  $("#plSus").classList.toggle("oculto", !sus);
+  if(sus){
+    const nombre = (S.planes.find(p => p.id === sus.plan) || {}).nombre || sus.plan;
+    const est = {pending:"pendiente de pago", authorized:"activa", paused:"pausada", cancelled:"cancelada"}[sus.estado] || sus.estado;
+    $("#plSusTxt").innerHTML = `Suscripción <b>${esc(nombre)}</b>: ${esc(est)} · ${pesos(sus.monto)} por mes${sus.fundador ? " (precio fundador)" : ""}.` +
+      (sus.cobros ? `<br>Cobros realizados: ${sus.cobros}.` : "") +
+      (sus.pagado_hasta ? `<br>Pagado hasta el ${fechaCorta(sus.pagado_hasta)}.` : "");
+    $("#plPendiente").classList.toggle("oculto", !sus.pendiente_link); if(sus.pendiente_link) $("#plPendiente").href = sus.pendiente_link;
+    $("#plBaja").classList.toggle("oculto", !["authorized","pending","paused"].includes(sus.estado));
+  }
+  $("#plNoCobro").classList.toggle("oculto", !!S.cobro);
+  $("#plCobrosF").textContent = S.cobros_fundador || 3;
+  $("#plCupos").textContent = S.cobro && S.cupos_fundador > 0 ? `quedan ${S.cupos_fundador} lugares con precio fundador` : "";
+  const fundador = S.cupos_fundador > 0 || (sus && sus.fundador);
+  $("#plPlanes").innerHTML = S.planes.map(p => {
+    const actual = S.plan === p.id && S.origen === "suscripcion";
+    const precio = p.precio ? (fundador ? `<span style="text-decoration:line-through;opacity:.6">${pesos(p.precio)}</span> <b>${pesos(p.fundador)}</b>` : `<b>${pesos(p.precio)}</b>`) + " / mes" : "<b>$0</b>";
+    const boton = !p.precio ? "" : actual ? `<div class="sub" style="margin-top:8px">Tu plan actual</div>` :
+      `<button class="btn" style="margin-top:10px;width:100%" ${S.cobro ? "" : "disabled"} onclick="planSuscribir('${p.id}', this)">Suscribirme a ${esc(p.nombre)}</button>`;
+    return `<div style="padding:14px;border:1px solid var(--line);border-radius:12px"><div style="font-weight:800;font-size:18px">${esc(p.nombre)}</div>
+      <div style="margin:6px 0">${precio}</div><div class="sub">${p.analisis_mes} análisis con IA por mes</div>${boton}</div>`;
+  }).join("");
+}
+async function planSuscribir(plan, btn){
+  $("#plErr").textContent = ""; btn.disabled = true;
+  try {
+    const mp = $("#plMailMp").value.trim();
+    const j = await api("suscripcion", {method:"POST", body:{plan, email_mp: mp || null}});
+    toast("Te llevamos a Mercado Pago…"); location.href = j.init_point;
+  } catch(e){ $("#plErr").textContent = e.message; btn.disabled = false; }
+}
+async function planBaja(){
+  if(!confirm("¿Cancelar tu suscripción? No se te va a volver a cobrar y conservás tu plan hasta el final del mes pago.")) return;
+  try { await api("suscripcion/baja", {method:"POST"}); toast("Suscripción cancelada"); cargarPlan(); }
+  catch(e){ $("#plErr").textContent = e.message; }
+}
+
 function vista(v){
-  if(!["inicio","analizar","academia","portafolio","estrategias","mercado","quant"].includes(v)) v="inicio";
+  if(!["inicio","analizar","academia","portafolio","estrategias","mercado","quant","plan"].includes(v)) v="inicio";
   if(!["inicio","analizar","academia"].includes(v) && !USR.email){
-    abrirLogin(v === "mercado" ? "Entrá para que el programa arme tu mejor cartera con todo el mercado argentino." : v === "quant" ? "Entrá para que el analista quant arme tu cartera y te avise qué comprar y qué vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
+    abrirLogin(v === "mercado" ? "Entrá para que el programa arme tu mejor cartera con todo el mercado argentino." : v === "quant" ? "Entrá para que el analista quant arme tu cartera y te avise qué comprar y qué vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : v === "plan" ? "Entrá para ver tu plan y suscribirte." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
     return;
   }
   document.querySelectorAll(".vistas button").forEach(b => { const activa=b.dataset.v===v; b.classList.toggle("on",activa); if(activa)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current"); });
@@ -2474,6 +2565,7 @@ function vista(v){
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
+  if(v === "plan") cargarPlan();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v);
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
@@ -2756,7 +2848,9 @@ function initExtra(){
     else abrirLogin(undefined,()=>{vista('analizar');window.scrollTo(0,0)});
   }));
   document.querySelectorAll("[data-ir]").forEach(b=>b.addEventListener("click",e=>{
-    e.preventDefault(); vista(b.dataset.ir);
+    e.preventDefault();
+    if(b.dataset.planCta && SUS && SUS.cobro){ vista("plan"); window.scrollTo({top:0,behavior:"auto"}); return; }
+    vista(b.dataset.ir);
     if(document.querySelector(".vista.on")?.id === "v-"+b.dataset.ir) window.scrollTo({top:0,behavior:"auto"});
   }));
   document.querySelectorAll(".vistas button").forEach(b => b.onclick = () => vista(b.dataset.v));

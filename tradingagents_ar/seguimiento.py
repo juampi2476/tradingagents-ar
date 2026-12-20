@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from . import suscripciones
 import datetime as dt
 import html
 import threading
@@ -182,6 +183,9 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
         for u in usuarios:
             email = u["email"]
             if not forzar_email and not ignorar_dia and int(u.get("dia_mail") or 0) != hoy.weekday():
+                continue
+            if not forzar_email and not suscripciones.alcanza(email, "investor"):
+                _log(f"{email}: su plan no incluye el informe semanal")
                 continue
             segs = db.seguimientos(email)
             if not forzar_email:

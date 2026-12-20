@@ -1,6 +1,7 @@
 """Analista quant: genera la recomendación periódica de cada usuario y la manda por mail y WhatsApp."""
 from __future__ import annotations
 
+from . import suscripciones
 import copy
 import datetime as dt
 import threading
@@ -292,6 +293,8 @@ def correr(url: str, log=print, forzar_email: str | None = None) -> int:
             continue
         if not forzar_email and not le_toca(cfg, ahora):
             continue
+        if not forzar_email and not suscripciones.alcanza(email, "quantpro"):
+            continue          # con los planes activos, el envío programado del analista quant es de Quant Pro
         try:
             log(f"{email}: analista quant ({cfg.get('perfil')}, {cfg.get('frecuencia')})")
             res = generar(email, cfg)
