@@ -87,6 +87,10 @@ def _requiere_sesion(request: Request) -> str:
     return e
 
 
+from tradingagents_ar import pagos_mp
+pagos_mp.register(app, _requiere_sesion, BASE)
+
+
 def _hoy() -> str:
     return dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date().isoformat()
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
