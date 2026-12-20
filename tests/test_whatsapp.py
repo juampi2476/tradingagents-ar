@@ -250,5 +250,30 @@ class WhatsAppTest(unittest.TestCase):
         self.assertEqual(self.pedidos, [])
 
 
+    def test_formato_argentino_con_15_se_prueba_y_se_recuerda(self):
+        # Meta identifica al usuario como 549…, pero el número de prueba solo le puede mandar a 54 + característica + 15 + número
+        def post(url, json=None, headers=None, **kw):
+            self._n += 1
+            self.enviados.append({"url": url, "json": json, "headers": headers})
+            if json["to"] != "54351151234567":
+                return Respuesta(400, {"error": {"code": 131030, "message": "Recipient phone number not in allowed list"}})
+            return Respuesta(200, {"messages": [{"id": f"wamid.OUT{self._n}"}]})
+        self.post.side_effect = post
+        self._vincular()
+        self.assertTrue(wa.estado(EMAIL)["vinculado"])
+        self.assertEqual(self.enviados[-1]["json"]["to"], "54351151234567")
+        self.assertIn("vinculado", self.enviados[-1]["json"]["text"]["body"])
+        n = len(self.enviados)
+        ok, _ = wa.aviso_analisis(EMAIL, self._analisis(), "https://x/")
+        self.assertTrue(ok)
+        self.assertEqual(len(self.enviados), n + 1)          # ya va directo al formato que funcionó
+        self.assertEqual(self.enviados[-1]["json"]["to"], "54351151234567")
+
+    def test_variantes_argentinas(self):
+        # 549 + característica (3, 2 o 4 dígitos) + número  →  54 + característica + 15 + número
+        self.assertEqual(wa._variantes_ar("5493511234567"), ["54351151234567", "54351511234567", "54351115234567"])
+        self.assertEqual(wa._variantes_ar("5491112345678"), ["54111152345678", "54111512345678", "54111215345678"])
+        self.assertEqual(wa._variantes_ar("15551234567"), [])
+
 if __name__ == "__main__":
     unittest.main()

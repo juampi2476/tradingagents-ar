@@ -105,6 +105,10 @@ def iniciar():
             codigo_hash TEXT, codigo_expira TEXT, avisos TEXT, alta TEXT, baja TEXT, ultimo_entrante TEXT)""")
         db.ejecutar("CREATE UNIQUE INDEX IF NOT EXISTS wa_vinculos_wa_id ON wa_vinculos (wa_id)")
         db.ejecutar("CREATE INDEX IF NOT EXISTS wa_vinculos_codigo ON wa_vinculos (codigo_hash)")
+        try:
+            db.ejecutar("ALTER TABLE wa_vinculos ADD COLUMN envio_a TEXT")
+        except Exception:  # noqa: BLE001 — ya existía
+            pass
         db.ejecutar("""CREATE TABLE IF NOT EXISTS wa_mensajes (
             wamid TEXT PRIMARY KEY, email TEXT, direccion TEXT, tipo TEXT, estado TEXT,
             creado TEXT, actualizado TEXT, error TEXT)""")
@@ -219,6 +223,34 @@ def _registrar(wamid: str, email: str | None, direccion: str, tipo: str, estado_
         LOG.exception("No se pudo registrar el mensaje de WhatsApp")
 
 
+def _variantes_ar(wa_id: str) -> list[str]:
+    """Celulares de Argentina: Meta identifica al usuario como 549 + característica + número, pero a veces solo acepta
+    enviarle a 54 + característica + 15 + número (pasa con el número de prueba). La característica tiene 2 a 4 dígitos."""
+    d = re.sub(r"\D", "", wa_id)
+    if not (d.startswith("549") and len(d) == 13):
+        return []
+    nac = d[3:]
+    return [f"54{nac[:n]}15{nac[n:]}" for n in (3, 2, 4)]
+
+
+def _enviar(wa_id: str, cuerpo: dict) -> tuple[bool, str, str]:
+    """Envía al destino guardado para ese número (o al wa_id); si Meta dice que el destinatario no está permitido o no
+    existe, prueba las variantes argentinas y recuerda la que funcionó."""
+    fila = db.ejecutar("SELECT envio_a FROM wa_vinculos WHERE wa_id=?", (wa_id,), uno=True) if wa_id else None
+    primero = (fila or {}).get("envio_a") or wa_id
+    ok, wamid, det = _post({**cuerpo, "to": primero})
+    if ok or not any(c in det for c in ("131030", "131026")):
+        return ok, wamid, det
+    for alt in _variantes_ar(wa_id):
+        if alt == primero:
+            continue
+        ok, wamid, det2 = _post({**cuerpo, "to": alt})
+        if ok:
+            db.ejecutar("UPDATE wa_vinculos SET envio_a=? WHERE wa_id=?", (alt, wa_id))
+            return ok, wamid, det2
+    return False, "", det
+
+
 def _post(cuerpo: dict) -> tuple[bool, str, str]:
     """Llama a la API. Devuelve (ok, wamid, detalle). Nunca incluye el token en el detalle."""
     try:
@@ -248,8 +280,8 @@ def enviar_texto(wa_id: str, texto: str, email: str | None = None, tipo: str = "
     motivo = _puede_enviar(email)
     if motivo:
         return False, motivo
-    ok, wamid, det = _post({"messaging_product": "whatsapp", "recipient_type": "individual", "to": wa_id,
-                            "type": "text", "text": {"preview_url": False, "body": texto[:4000]}})
+    ok, wamid, det = _enviar(wa_id, {"messaging_product": "whatsapp", "recipient_type": "individual",
+                                     "type": "text", "text": {"preview_url": False, "body": texto[:4000]}})
     if ok:
         _registrar(wamid, email, "out", tipo, "accepted")
     return ok, det
@@ -266,8 +298,8 @@ def enviar_plantilla(wa_id: str, nombre: str, variables: list, email: str | None
     motivo = _puede_enviar(email)
     if motivo:
         return False, motivo
-    ok, wamid, det = _post({"messaging_product": "whatsapp", "recipient_type": "individual", "to": wa_id,
-                            "type": "template", "template": {
+    ok, wamid, det = _enviar(wa_id, {"messaging_product": "whatsapp", "recipient_type": "individual",
+                                     "type": "template", "template": {
                                 "name": nombre, "language": {"code": _cfg("WA_IDIOMA", "es_AR")},
                                 "components": [{"type": "body", "parameters": [{"type": "text", "text": _var(v)} for v in variables]}]}})
     if ok:
