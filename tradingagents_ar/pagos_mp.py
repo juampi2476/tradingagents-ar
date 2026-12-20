@@ -86,7 +86,9 @@ def validate(obj, local):
         oid = obj["id"]
         stamp = dt.datetime.fromisoformat(obj["last_updated_date"].replace("Z", "+00:00"))
         amount = Decimal(obj["total_amount"])
-        paid = Decimal(obj["total_paid_amount"])
+        status = str(obj["status"])
+        # Checkout Pro Orders omite estos campos en la respuesta real antes de pagar.
+        paid = Decimal(obj.get("total_paid_amount", "0")) if status != "processed" else Decimal(obj["total_paid_amount"])
         if not (ID.fullmatch(oid) and (not local["order_id"] or local["order_id"] == oid)
                 and obj["external_reference"] == local["reference"]
                 and str(obj["integration_data"]["application_id"]) == os.environ["MP_APPLICATION_ID"]
@@ -95,7 +97,7 @@ def validate(obj, local):
                 and amount == Decimal(AMOUNT) and paid.is_finite() and paid >= 0
                 and obj.get("live_mode", False) is False and stamp.tzinfo):
             fail()
-        status, detail = str(obj["status"]), str(obj["status_detail"])
+        detail = str(obj.get("status_detail", "created" if status == "created" else ""))
         if len(status) > 80 or len(detail) > 80:
             fail()
         active = status == "processed" and detail == "accredited" and paid == amount

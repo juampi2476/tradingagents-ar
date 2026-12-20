@@ -80,6 +80,16 @@ class PaymentTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(HTTPException):
                 mp.persist(self.response(row,**changes),row)
 
+    def test_real_created_schema(self):
+        row=self.initial()
+        real=self.response(row)
+        del real["status_detail"],real["total_paid_amount"]
+        real["checkout_url"] += "&pref_id=example"
+        self.assertFalse(mp.view(mp.persist(real,row))["active"])
+        real["status"]="processed"
+        with self.assertRaises(HTTPException):
+            mp.persist(real,row)
+
     def test_inactive_status(self):
         row=self.initial()
         for i,(status,detail,paid) in enumerate([
