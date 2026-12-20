@@ -174,7 +174,9 @@ def signature_ok(oid, request_id, signature):
             return False
         # Accept seconds or milliseconds according to provider format; old retries harmless
         # because authenticated orders are fetched afresh and recorded idempotently.
-        canonical = f"id:{oid.lower()};request-id:{request_id};ts:{ts};"
+        # El SDK actual conserva data.id tal como llega en la URL (incluida
+        # la caja de los IDs alfanuméricos de Orders).
+        canonical = f"id:{oid};request-id:{request_id};ts:{ts};"
         expected = hmac.new(os.environ["MP_TEST_WEBHOOK_SECRET"].encode(),canonical.encode(),hashlib.sha256).hexdigest()
         return hmac.compare_digest(expected, sig.lower())
     except (TypeError, ValueError, KeyError, AttributeError):
@@ -189,7 +191,7 @@ def notification_key(oid, request_id, signature):
     pero persist() no permite activar o extender dos veces el acceso.
     """
     timestamp = dict(p.strip().split("=", 1) for p in signature.split(","))["ts"]
-    return hashlib.sha256(f"{oid.lower()};{request_id};{timestamp}".encode()).hexdigest()
+    return hashlib.sha256(f"{oid};{request_id};{timestamp}".encode()).hexdigest()
 
 
 def process(event):
