@@ -26,7 +26,7 @@ import threading
 
 import requests
 from fastapi import BackgroundTasks, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from . import db
@@ -115,6 +115,9 @@ def iniciar() -> None:
             email TEXT NOT NULL, mes TEXT NOT NULL, analisis INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (email, mes))""")
         db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_eventos (
             clave TEXT PRIMARY KEY, recibido TEXT)""")
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_tramites (
+            numero TEXT PRIMARY KEY, tipo TEXT NOT NULL, email TEXT NOT NULL, token_hash TEXT, creado TEXT NOT NULL,
+            confirmado TEXT, resultado TEXT)""")
         _INICIADO = True
 
 
@@ -410,6 +413,96 @@ def estado(email: str) -> dict:
     }
 
 
+# ------------------------------------------------------------------ botón de baja y de arrepentimiento (sin iniciar sesión)
+
+DIAS_ARREPENTIMIENTO = 10
+
+
+def _hash_token(t: str) -> str:
+    return hashlib.sha256(t.encode()).hexdigest()
+
+
+def pedir_tramite(tipo: str, email: str) -> dict:
+    """Registra el pedido con un número de trámite y manda al mail un enlace para confirmarlo (así nadie puede dar
+    de baja la suscripción de otro). La respuesta es la misma exista o no la suscripción."""
+    import secrets
+    from . import notificar
+    iniciar()
+    email = email.strip().lower()
+    numero = ("B-" if tipo == "baja" else "A-") + _ahora().strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
+    token = secrets.token_urlsafe(32)
+    f = _fila(email)
+    tiene = bool(f and f.get("preapproval_id") and f.get("estado") in ("authorized", "pending", "paused"))
+    db.ejecutar("INSERT INTO suscripciones_tramites (numero, tipo, email, token_hash, creado) VALUES (?,?,?,?,?)",
+                (numero, tipo, email, _hash_token(token) if tiene else None, _iso(_ahora())))
+    if tiene:
+        que = "dar de baja tu suscripción" if tipo == "baja" else "arrepentirte de tu suscripción (revocación)"
+        link = f"{url_base()}/api/suscripcion/tramite/confirmar?t={token}"
+        html = (f"<div style='font-family:Arial,sans-serif;max-width:560px'><h2>TradingAgents AR</h2>"
+                f"<p>Recibimos tu pedido para {que}. Número de trámite: <b>{numero}</b>.</p>"
+                f"<p><a href='{link}' style='display:inline-block;background:#6366f1;color:#fff;padding:12px 18px;"
+                f"border-radius:10px;text-decoration:none;font-weight:700'>Confirmar</a></p>"
+                f"<p style='color:#555;font-size:13px'>Si no lo pediste vos, ignorá este mail: no se cambia nada.</p></div>")
+        notificar.enviar_html(email, f"Confirmá tu pedido {numero} — TradingAgents AR", html)
+    return {"numero": numero, "mensaje": "Registramos tu pedido. Si hay una suscripción con ese mail, te mandamos un enlace "
+                                         "para confirmarlo. Guardá el número de trámite."}
+
+
+def _devolver_cobros(pid: str) -> int:
+    n = 0
+    try:
+        j = _mp("GET", f"/authorized_payments/search?preapproval_id={pid}&limit=100")
+    except ErrorMP:
+        return 0
+    for c in j.get("results") or []:
+        pago = c.get("payment") or {}
+        if str(c.get("preapproval_id")) == pid and pago.get("status") == "approved" and pago.get("id"):
+            try:
+                _mp("POST", f"/v1/payments/{pago['id']}/refunds", json={},
+                    headers={"X-Idempotency-Key": f"arrepentimiento-{pago['id']}"})
+                n += 1
+            except ErrorMP:
+                LOG.warning("no se pudo devolver un cobro del arrepentimiento; revisar a mano en Mercado Pago")
+    return n
+
+
+def confirmar_tramite(token: str) -> str:
+    iniciar()
+    t = db.ejecutar("SELECT * FROM suscripciones_tramites WHERE token_hash=?", (_hash_token(token),), uno=True)
+    if not t:
+        return "Este enlace no es válido."
+    if t.get("confirmado"):
+        return f"El trámite {t['numero']} ya estaba confirmado: {t.get('resultado') or ''}"
+    creado = _fecha(t["creado"])
+    if creado and _ahora() - creado > dt.timedelta(days=2):
+        return "El enlace venció. Volvé a pedir el trámite desde la página."
+    f = _fila(t["email"])
+    if not f or not f.get("preapproval_id"):
+        return "No encontramos una suscripción activa con ese mail."
+    pid = f["preapproval_id"]
+    try:
+        _mp("PUT", f"/preapproval/{pid}", json={"status": "cancelled"})
+    except ErrorMP:
+        return "No pudimos cancelar en Mercado Pago en este momento. Probá de nuevo en unos minutos con el mismo enlace."
+    resultado = "suscripción cancelada; no se te vuelve a cobrar y conservás el plan hasta el final del período pago."
+    alta = _fecha(f.get("alta"))
+    if t["tipo"] == "arrepentimiento":
+        if alta and _ahora() - alta <= dt.timedelta(days=DIAS_ARREPENTIMIENTO):
+            n = _devolver_cobros(pid)
+            resultado = (f"suscripción cancelada y {n} cobro(s) devuelto(s) en Mercado Pago. "
+                         "La devolución puede tardar unos días en verse según tu medio de pago.")
+        else:
+            resultado = ("pasaron más de 10 días desde la contratación, así que corresponde la baja (no la revocación): "
+                         + resultado)
+    _sincronizar(_fila(t["email"]))
+    _actualizar(t["email"], estado="cancelled", baja=_iso(_ahora()))
+    if t["tipo"] == "arrepentimiento" and "devuelto" in resultado:
+        _actualizar(t["email"], pagado_hasta=None, plan_pagado=None)      # se devolvió lo cobrado: sin plan pago
+    db.ejecutar("UPDATE suscripciones_tramites SET confirmado=?, resultado=? WHERE numero=?",
+                (_iso(_ahora()), resultado, t["numero"]))
+    return f"Trámite {t['numero']} confirmado: {resultado}"
+
+
 # ------------------------------------------------------------------ notificaciones
 
 def firma_valida(data_id: str, request_id: str | None, firma: str | None) -> bool:
@@ -465,6 +558,11 @@ def tarea_diaria() -> dict:
 
 # ------------------------------------------------------------------ rutas
 
+class PedidoTramite(BaseModel):
+    tipo: str
+    email: str
+
+
 class PedidoSuscripcion(BaseModel):
     plan: str
     email_mp: str | None = None
@@ -498,6 +596,35 @@ def register(app, requiere_sesion, email_sesion):
         if e:
             sincronizar(e, forzar=True)
         return RedirectResponse(url_base() + "/?v=plan&mp=volver", status_code=303)
+
+    estaticos = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+
+    for ruta, archivo in (("/terminos", "terminos.html"), ("/privacidad", "privacidad.html"),
+                          ("/baja", "tramite.html"), ("/arrepentimiento", "tramite.html")):
+        def pagina(archivo=archivo):
+            return FileResponse(os.path.join(estaticos, archivo), headers={"Cache-Control": "no-cache"})
+        app.add_api_route(ruta, pagina, methods=["GET"], include_in_schema=False)
+
+    @app.post("/api/suscripcion/tramite")
+    def tramite(p: PedidoTramite, request: Request):
+        if p.tipo not in ("baja", "arrepentimiento"):
+            raise HTTPException(400, "Trámite inválido.")
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", p.email.strip()):
+            raise HTTPException(400, "El mail no parece válido.")
+        ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "")
+        if db.contar_intento(f"tramite|{ip}", 3600) > 10 or db.contar_intento(f"tramite|{p.email.strip().lower()}", 3600) > 3:
+            raise HTTPException(429, "Demasiados pedidos. Probá en un rato.")
+        return pedir_tramite(p.tipo, p.email)
+
+    @app.get("/api/suscripcion/tramite/confirmar")
+    def tramite_confirmar(t: str = ""):
+        from fastapi.responses import HTMLResponse
+        import html as H
+        msg = confirmar_tramite(t) if 20 <= len(t) <= 100 else "Este enlace no es válido."
+        return HTMLResponse(f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                            f"<title>TradingAgents AR</title><body style='font-family:system-ui;background:#0b111a;color:#e6e9f5;"
+                            f"padding:40px;max-width:640px;margin:auto'><h2>TradingAgents AR</h2><p style='line-height:1.6'>{H.escape(msg)}</p>"
+                            f"<p><a style='color:#a5b4fc' href='{url_base()}/'>Volver a la página</a></p></body>")
 
     @app.post("/api/suscripcion/webhook")
     async def aviso(request: Request, tareas: BackgroundTasks):

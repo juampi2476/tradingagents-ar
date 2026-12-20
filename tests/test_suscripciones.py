@@ -30,7 +30,7 @@ class MPFalso:
     """Simula /preapproval y /authorized_payments de Mercado Pago."""
 
     def __init__(self):
-        self.subs, self.pagos, self.pedidos, self.n = {}, [], [], 0
+        self.subs, self.pagos, self.pedidos, self.n, self.devoluciones = {}, [], [], 0, []
 
     def __call__(self, metodo, url, json=None, headers=None, **kw):
         self.pedidos.append((metodo, url, json))
@@ -51,6 +51,12 @@ class MPFalso:
                 if "auto_recurring" in json:
                     self.subs[pid]["auto_recurring"].update(json["auto_recurring"])
             return Respuesta(200, self.subs[pid])
+        if ruta.startswith("/v1/payments/") and ruta.endswith("/refunds"):
+            self.devoluciones.append(ruta.split("/")[3])
+            for c in self.pagos:
+                if str(c["payment"]["id"]) == ruta.split("/")[3]:
+                    c["payment"]["status"] = "refunded"
+            return Respuesta(201, {"id": 1, "status": "approved"})
         if ruta.startswith("/authorized_payments/search"):
             pid = ruta.split("preapproval_id=")[1].split("&")[0]
             return Respuesta(200, {"results": [p for p in self.pagos if p["preapproval_id"] == pid]})
@@ -307,6 +313,81 @@ class SuscripcionesTest(unittest.TestCase):
         self.assertIsNone(j["plan"])
         self.assertEqual([p["id"] for p in j["planes"]], ["free", "investor", "quantpro"])
         self.assertEqual(j["cupos_fundador"], 100)
+
+    # ---------------------------------------------------------------- botón de baja y de arrepentimiento
+
+    def _tramite(self, tipo, email=EMAIL):
+        mails = []
+        with patch("tradingagents_ar.notificar.enviar_html", side_effect=lambda d, a, h: mails.append((d, a, h)) or (True, "ok")):
+            r = self.cli.post("/api/suscripcion/tramite", json={"tipo": tipo, "email": email})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json(), mails
+
+    def _confirmar(self, mails):
+        import re as _re
+        t = _re.search(r"t=([A-Za-z0-9_-]+)", mails[-1][2]).group(1)
+        return self.cli.get(f"/api/suscripcion/tramite/confirmar?t={t}")
+
+    def test_paginas_publicas(self):
+        for ruta in ("/baja", "/arrepentimiento", "/terminos", "/privacidad"):
+            r = self.cli.get(ruta)
+            self.assertEqual(r.status_code, 200, ruta)
+            self.assertIn("<html", r.text)
+
+    def test_baja_sin_sesion_con_confirmacion_por_mail(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid, dias_atras=20)
+        sus.sincronizar(EMAIL, forzar=True)
+        j, mails = self._tramite("baja")
+        self.assertTrue(j["numero"].startswith("B-"))
+        self.assertEqual(len(mails), 1)
+        self.assertIn(j["numero"], mails[0][2])
+        self.assertEqual(self.mp.subs[pid]["status"], "authorized")     # sin confirmar no se cancela
+        r = self._confirmar(mails)
+        self.assertIn("cancelada", r.text)
+        self.assertEqual(self.mp.subs[pid]["status"], "cancelled")
+        self.assertEqual(self.mp.devoluciones, [])
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")        # conserva el mes pago
+        self.assertIn("ya estaba confirmado", self._confirmar(mails).text)
+
+    def test_arrepentimiento_devuelve_lo_cobrado(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        j, mails = self._tramite("arrepentimiento")
+        self.assertTrue(j["numero"].startswith("A-"))
+        r = self._confirmar(mails)
+        self.assertIn("devuelto", r.text)
+        self.assertEqual(self.mp.subs[pid]["status"], "cancelled")
+        self.assertEqual(len(self.mp.devoluciones), 1)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")            # se devolvió: sin plan pago
+
+    def test_arrepentimiento_fuera_de_plazo_es_baja(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid, dias_atras=15)
+        sus.sincronizar(EMAIL, forzar=True)
+        db.ejecutar("UPDATE suscripciones SET alta=? WHERE email=?",
+                    ((dt.datetime.now(UTC) - dt.timedelta(days=15)).isoformat(), EMAIL))
+        _, mails = self._tramite("arrepentimiento")
+        r = self._confirmar(mails)
+        self.assertIn("más de 10 días", r.text)
+        self.assertEqual(self.mp.devoluciones, [])
+        self.assertEqual(self.mp.subs[pid]["status"], "cancelled")
+
+    def test_tramite_sin_suscripcion_no_manda_mail_y_responde_igual(self):
+        j, mails = self._tramite("baja", "otro@example.invalid")
+        self.assertEqual(mails, [])
+        self.assertIn("Si hay una suscripción", j["mensaje"])
+
+    def test_enlace_invalido(self):
+        r = self.cli.get("/api/suscripcion/tramite/confirmar?t=" + "x" * 40)
+        self.assertIn("no es válido", r.text)
 
 
 if __name__ == "__main__":

@@ -154,19 +154,27 @@ def _fecha(f: str) -> str:
     return "/".join(reversed(f.split("-")))
 
 
+_CARTERAS = {"conservador": "Conservadora", "moderado": "Moderada", "agresivo": "Agresiva", "muy_agresivo": "Muy agresiva"}
+
+
+def _cartera(res: dict) -> str:
+    p = res.get("perfil") or {}
+    return _CARTERAS.get(p.get("id"), p.get("nombre", ""))
+
+
 def _linea_orden(o: dict) -> str:
     u = f"{o['unidades']} u. · " if o.get("unidades") else ""
     if o["accion"] == "vender":
-        que = "VENDER TODO" if o.get("salir") else "VENDER"
+        que = "VENDE TODO" if o.get("salir") else "VENDE"
         return f"🔴 {que} {o['ticker']}: {u}US$ {_n(o['monto_usd'], 0)} ({_n(o['peso_antes'])}% → {_n(o['peso_despues'])}%)"
-    return f"🟢 COMPRAR {o['ticker']}{' (nuevo)' if o.get('nuevo') else ''}: {u}US$ {_n(o['monto_usd'], 0)} ({_n(o['peso_antes'])}% → {_n(o['peso_despues'])}%)"
+    return f"🟢 COMPRA {o['ticker']}{' (nuevo)' if o.get('nuevo') else ''}: {u}US$ {_n(o['monto_usd'], 0)} ({_n(o['peso_antes'])}% → {_n(o['peso_despues'])}%)"
 
 
 def texto_whatsapp(res: dict, url: str) -> str:
-    p = res["perfil"]["nombre"]
+    p = _cartera(res)
     m = res["modelo"]
     r = m["resumen"]
-    lineas = [f"📊 *Cartera del analista quant* ({p}) — {_fecha(res['fecha_señal'])}"]
+    lineas = [f"📊 *Cartera modelo {p}* del analista quant — {_fecha(res['fecha_señal'])}"]
     if m["nueva"]:
         lineas.append(f"🆕 Cartera armada desde cero con US$ {_n(r['capital'], 0)} ficticios:")
     else:
@@ -177,7 +185,7 @@ def texto_whatsapp(res: dict, url: str) -> str:
             lineas.append(f"Desde la revisión anterior ({_fecha(du['fecha'])}): {_n(du['cartera'])}% vs S&P {_n(du['sp500'])}%.")
     ops = m["ordenes"]
     if not ops:
-        lineas.append("✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias." if m.get("opera", True)
+        lineas.append("✅ Esta vez la cartera modelo no opera: sigue alineada con las estrategias." if m.get("opera", True)
                       else "⏸️ Sin órdenes: las estrategias operan una vez por mes, con el mes cerrado. Esta revisión solo informa cómo va.")
     for o in sorted(ops, key=lambda o: o["accion"] != "vender")[:15]:
         lineas.append(_linea_orden(o))
@@ -187,7 +195,8 @@ def texto_whatsapp(res: dict, url: str) -> str:
     liq = next((c for c in m["composicion"] if c["ticker"] == "LIQUIDEZ"), None)
     if liq:
         lineas.append(f"💵 Liquidez: {_n(liq['peso'], 0)}% · vol. estimada {_n(res['vol_estimada'])}%")
-    lineas.append("Solo compras (nunca en corto). Sugerencia automática basada en papers, no asesoramiento. " + url)
+    lineas.append("Solo compras (nunca en corto). Información general basada en papers, igual para todos los que siguen esta "
+                  "cartera: no es asesoramiento de inversión. " + url)
     return "\n".join(lineas)
 
 
@@ -196,12 +205,12 @@ def html_mail(res: dict, url: str) -> tuple[str, str]:
     m = res["modelo"]
     r = m["resumen"]
     ops = sorted(m["ordenes"], key=lambda o: o["accion"] != "vender")
-    asunto = (f"Analista quant ({p['nombre']}): " + (f"{len(ops)} operaciones" if ops else "sin cambios")
+    asunto = (f"Cartera modelo {_cartera(res)}: " + (f"{len(ops)} cambios" if ops else "sin cambios")
               + f" — cartera {'+' if r['retorno'] >= 0 else ''}{_n(r['retorno'])}% — {_fecha(res['fecha_señal'])}")
     filas = ""
     for o in ops:
         col = "#dc2626" if o["accion"] == "vender" else "#16a34a"
-        acc = ("VENDER TODO" if o.get("salir") else "VENDER") if o["accion"] == "vender" else ("COMPRAR (nuevo)" if o.get("nuevo") else "COMPRAR")
+        acc = ("VENDE TODO" if o.get("salir") else "VENDE") if o["accion"] == "vender" else ("COMPRA (nuevo)" if o.get("nuevo") else "COMPRA")
         filas += (f"<tr><td style='padding:6px 10px;color:{col};font-weight:700'>{acc}</td>"
                   f"<td style='padding:6px 10px'><b>{o['ticker']}</b></td>"
                   f"<td style='padding:6px 10px;text-align:right'>{o.get('unidades') or '–'}</td>"
@@ -209,28 +218,28 @@ def html_mail(res: dict, url: str) -> tuple[str, str]:
                   f"<td style='padding:6px 10px;text-align:right'>{_n(o['peso_antes'])}% → <b>{_n(o['peso_despues'])}%</b></td></tr>")
     tabla = ("<table style='border-collapse:collapse;font-size:14px'><tr style='background:#f3f4f6'><th>Acción</th>"
              "<th>Activo</th><th>Unidades aprox.</th><th>Monto</th><th>Peso antes → después</th></tr>" + filas + "</table>"
-             if ops else ("<p>✅ Esta vez no hay que operar: la cartera sigue alineada con las estrategias.</p>" if m.get("opera", True)
+             if ops else ("<p>✅ Esta vez la cartera modelo no opera: sigue alineada con las estrategias.</p>" if m.get("opera", True)
                           else "<p>⏸️ Sin órdenes: las estrategias operan una vez por mes, con el mes cerrado (igual que en el backtest). Esta revisión solo informa cómo va la cartera.</p>"))
     comp = "".join(f"<tr><td style='padding:4px 10px'><b>{c['ticker']}</b></td><td style='padding:4px 10px;text-align:right'>{_n(c['peso'])}%</td>"
                    f"<td style='padding:4px 10px;text-align:right'>US$ {_n(c['valor_usd'], 0)}</td></tr>" for c in m["composicion"])
     du = m.get("desde_ultima")
     evo = (f"<p>🆕 <b>Cartera nueva</b>: el analista la armó desde cero con <b>US$ {_n(r['capital'], 0)} ficticios</b>, "
-           f"eligiendo entre todo el mercado. A partir de ahora la sigue y te avisa cada vez que haya que cambiarla.</p>" if m["nueva"] else
+           f"eligiendo entre todo el mercado. A partir de ahora la sigue y te avisa cada vez que cambie.</p>" if m["nueva"] else
            f"<p>📈 <b>Desde el {_fecha(r['inicio'])}</b>: US$ {_n(r['capital'], 0)} → <b>US$ {_n(r['valor'], 0)}</b> "
            f"(<b>{_n(r['retorno'])}%</b>) contra <b>{_n(r['sp500'])}%</b> del S&amp;P 500, ya descontadas las comisiones "
            f"(US$ {_n(r['costos_usd'], 0)}).</p>"
            + (f"<p>Desde la revisión anterior ({_fecha(du['fecha'])}): {_n(du['cartera'])}% contra {_n(du['sp500'])}% del S&amp;P 500.</p>" if du else ""))
     html = f"""<div style="font-family:Arial,sans-serif;max-width:720px;color:#111">
-<h2 style="margin:0 0 6px">📊 Cartera del analista quant — perfil {p['nombre']}</h2>
-<p style="color:#555;margin:0 0 14px">Datos hasta el {_fecha(res['fecha_señal'])}. Cartera armada con los papers sobre todo el mercado, sin mirar tu portafolio.</p>
+<h2 style="margin:0 0 6px">📊 Cartera modelo {_cartera(res)} del analista quant</h2>
+<p style="color:#555;margin:0 0 14px">Datos hasta el {_fecha(res['fecha_señal'])}. Cartera modelo armada con los papers sobre todo el mercado, igual para todos los que la siguen: no mira tu portafolio ni tu situación.</p>
 {evo}
-<h3>Qué hacer</h3>{tabla}
-<p style="color:#555;font-size:13px">Vendé primero y comprá con lo que entra. Las ventas son siempre de lo que la cartera ya tiene: nunca en corto.
-Las unidades salen del último precio en pesos y del dólar CCL{f" (${_n(m['ccl'], 0)})" if m.get('ccl') else ""}; si invertís otro monto, usá los porcentajes.</p>
+<h3>Cambios de la cartera modelo</h3>{tabla}
+<p style="color:#555;font-size:13px">La cartera modelo vende primero y compra con lo que entra. Las ventas son siempre de lo que la cartera ya tiene: nunca en corto.
+Las unidades salen del último precio en pesos y del dólar CCL{f" (${_n(m['ccl'], 0)})" if m.get('ccl') else ""} para el capital ficticio de la cartera modelo.</p>
 <h3>Cómo queda la cartera</h3>
 <table style="border-collapse:collapse;font-size:13px"><tr style="background:#f3f4f6"><th>Activo</th><th>Peso</th><th>Valor</th></tr>{comp}</table>
-<p>Volatilidad estimada: {_n(res['vol_estimada'])}% anual (objetivo de tu perfil: {_n(p['vol_obj'] * 100, 0)}%).</p>
-<p style="color:#6b7280;font-size:12px">Es una sugerencia automática basada en papers académicos, no asesoramiento financiero. No se ejecuta ninguna operación por vos.</p>
+<p>Volatilidad estimada: {_n(res['vol_estimada'])}% anual (objetivo de esta cartera modelo: {_n(p['vol_obj'] * 100, 0)}%).</p>
+<p style="color:#6b7280;font-size:12px">Información de carácter general basada en papers académicos, igual para todos los que siguen esta cartera modelo. No tiene en cuenta tu situación personal ni constituye asesoramiento de inversión. Rendimientos pasados o simulados no garantizan rendimientos futuros. No se ejecuta ninguna operación por vos.</p>
 <p><a href="{url}">Ver todo en la página</a></p></div>"""
     return asunto, html
 

@@ -48,11 +48,12 @@ VENTANA = dt.timedelta(hours=24)                  # ventana de atención de What
 
 # Plantillas (categoría «utilidad»). Las variables no pueden tener saltos de línea: se limpian en _var().
 PLANTILLAS = {
-    "ta_quant_aviso": {
-        "texto": ("📊 Analista quant, perfil {{1}}, al {{2}}.\n\n{{3}}\n\nDetalle y órdenes: {{4}}\n\n"
-                  "Sugerencia automática basada en papers académicos, no es asesoramiento financiero."),
-        "ejemplo": ["Moderado", "19/12/2026",
-                    "2 operaciones: VENDER SPY US$ 450, COMPRAR GLD US$ 430. Cartera +4,2% contra +3,1% del S&P 500.",
+    "ta_cartera_modelo": {
+        "texto": ("📊 Cartera modelo {{1}} del analista quant, al {{2}}.\n\n{{3}}\n\nDetalle: {{4}}\n\n"
+                  "Información general basada en papers académicos, igual para todos los que siguen esta cartera. "
+                  "No es asesoramiento de inversión."),
+        "ejemplo": ["Moderada", "19/12/2026",
+                    "2 cambios: la cartera VENDE SPY US$ 450 y COMPRA GLD US$ 430. Cartera +4,2% contra +3,1% del S&P 500.",
                     "https://tradingagents-ar.onrender.com/?v=quant"],
     },
     "ta_semanal": {
@@ -380,21 +381,25 @@ def texto_portafolio(v: dict, url: str) -> str:
     return "\n".join(lin)[:3900]
 
 
+CARTERAS = {"conservador": "Conservadora", "moderado": "Moderada", "agresivo": "Agresiva", "muy_agresivo": "Muy agresiva"}
+
+
 def aviso_quant(email: str, res: dict, url: str, texto_largo: str) -> tuple[bool, str] | None:
     if not vinculado(email):
         return None
     m, r = res["modelo"], res["modelo"]["resumen"]
     ops = sorted(m["ordenes"], key=lambda o: o["accion"] != "vender")
     if ops:
-        resumen = f"{len(ops)} operación{'es' if len(ops) != 1 else ''}: " + ", ".join(
-            f"{'VENDER' if o['accion'] == 'vender' else 'COMPRAR'} {o['ticker']} {_usd(o['monto_usd'])}"
+        resumen = f"{len(ops)} cambio{'s' if len(ops) != 1 else ''}: la cartera " + ", ".join(
+            f"{'VENDE' if o['accion'] == 'vender' else 'COMPRA'} {o['ticker']} {_usd(o['monto_usd'])}"
             for o in ops[:6]) + ("…" if len(ops) > 6 else "") + "."
     else:
-        resumen = "Esta vez no hay que operar."
+        resumen = "Esta vez la cartera modelo no opera."
     if not m.get("nueva"):
         resumen += f" Cartera {_pct(r['retorno'])} contra {_pct(r['sp500'])} del S&P 500."
-    return avisar(email, "quant", "ta_quant_aviso",
-                  [res["perfil"]["nombre"], _fecha(res.get("fecha_señal")), resumen, url], texto_largo)
+    nombre = CARTERAS.get(res["perfil"].get("id"), res["perfil"]["nombre"])
+    return avisar(email, "quant", "ta_cartera_modelo",
+                  [nombre, _fecha(res.get("fecha_señal")), resumen, url], texto_largo)
 
 
 def aviso_semanal(email: str, resultados: list, url: str) -> tuple[bool, str] | None:
@@ -502,7 +507,7 @@ def _menu(url: str) -> str:
             "• Un ticker (ej. *AAPL*, *GGAL*): el último análisis\n"
             "• *ANALIZAR AAPL*: un análisis nuevo (tarda unos minutos, te aviso)\n"
             "• *PORTAFOLIO*: cómo está tu cartera hoy\n"
-            "• *CARTERA*: lo último del analista quant\n"
+            "• *CARTERA*: la cartera modelo que seguís y sus cambios\n"
             "• *SEGUIDOS*: los activos que seguís\n"
             "• *BAJA*: dejar de recibir mensajes\n\n"
             f"Todo lo demás, en la página: {url}\nNo es asesoramiento financiero.")

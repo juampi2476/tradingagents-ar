@@ -181,18 +181,18 @@ class WhatsAppTest(unittest.TestCase):
         self._vincular()
         db.ejecutar("UPDATE wa_vinculos SET ultimo_entrante=? WHERE email=?",
                     ((dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=30)).isoformat(), EMAIL))
-        res = {"perfil": {"nombre": "Moderado"}, "fecha_señal": "2026-11-30", "modelo": {
+        res = {"perfil": {"nombre": "Moderado", "id": "moderado"}, "fecha_señal": "2026-11-30", "modelo": {
             "nueva": False, "resumen": {"retorno": 4.25, "sp500": 3.1},
             "ordenes": [{"accion": "comprar", "ticker": "GLD", "monto_usd": 1430.4},
                         {"accion": "vender", "ticker": "SPY", "monto_usd": 450}]}}
         ok, _ = wa.aviso_quant(EMAIL, res, "https://x/?v=quant", "texto\nlargo")
         self.assertTrue(ok)
         t = self.enviados[-1]["json"]["template"]
-        self.assertEqual(t["name"], "ta_quant_aviso")
+        self.assertEqual(t["name"], "ta_cartera_modelo")
         self.assertEqual(t["language"]["code"], "es_AR")
         vars_ = [p["text"] for p in t["components"][0]["parameters"]]
-        self.assertEqual(vars_[0:2], ["Moderado", "30/11/2026"])
-        self.assertIn("VENDER SPY US$ 450, COMPRAR GLD US$ 1.430", vars_[2])
+        self.assertEqual(vars_[0:2], ["Moderada", "30/11/2026"])
+        self.assertIn("VENDE SPY US$ 450, COMPRA GLD US$ 1.430", vars_[2])
         self.assertIn("+4,2% contra +3,1%", vars_[2])
         self.assertTrue(all("\n" not in v and "\t" not in v and "    " not in v for v in vars_))
 
