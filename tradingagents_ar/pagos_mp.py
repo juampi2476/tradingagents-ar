@@ -162,25 +162,42 @@ def create(email):
 
 
 def signature_ok(oid, request_id, signature):
+    # Diagnóstico de staging sin claves, firmas, ID de pedido ni encabezados.
+    def reject(reason):
+        LOG.warning("MP test webhook signature rejected: %s", reason)
+        return False
+
     try:
+        if not signature:
+            return reject("missing_signature_header")
+        if not request_id:
+            return reject("missing_request_id_header")
         pairs = [p.strip().split("=", 1) for p in signature.split(",")]
         if any(len(p) != 2 for p in pairs) or len({p[0] for p in pairs}) != len(pairs):
-            return False
+            return reject("malformed_signature_fields")
         parts = dict(pairs)
-        ts = parts["ts"]
-        sig = parts["v1"]
-        if not (re.fullmatch(r"\d{10,13}", ts) and re.fullmatch(r"[0-9a-fA-F]{64}", sig)
-                and re.fullmatch(r"[A-Za-z0-9-]{1,128}", request_id)):
-            return False
+        ts = parts.get("ts", "")
+        sig = parts.get("v1", "")
+        if not re.fullmatch(r"\d{10,13}", ts):
+            return reject("invalid_timestamp_format")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", sig):
+            return reject("invalid_digest_format")
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,128}", request_id):
+            return reject("invalid_request_id_format")
         # Accept seconds or milliseconds according to provider format; old retries harmless
         # because authenticated orders are fetched afresh and recorded idempotently.
         # El SDK actual conserva data.id tal como llega en la URL (incluida
         # la caja de los IDs alfanuméricos de Orders).
         canonical = f"id:{oid};request-id:{request_id};ts:{ts};"
-        expected = hmac.new(os.environ["MP_TEST_WEBHOOK_SECRET"].encode(),canonical.encode(),hashlib.sha256).hexdigest()
-        return hmac.compare_digest(expected, sig.lower())
+        secret = os.environ["MP_TEST_WEBHOOK_SECRET"]
+        expected = hmac.new(secret.encode(),canonical.encode(),hashlib.sha256).hexdigest()
+        if hmac.compare_digest(expected, sig.lower()):
+            return True
+        if secret != secret.strip():
+            return reject("digest_mismatch_secret_has_whitespace")
+        return reject("digest_mismatch")
     except (TypeError, ValueError, KeyError, AttributeError):
-        return False
+        return reject("invalid_input")
 
 
 def notification_key(oid, request_id, signature):
