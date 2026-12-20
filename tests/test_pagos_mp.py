@@ -135,6 +135,75 @@ class PaymentTest(unittest.TestCase):
         with patch.dict(os.environ,{"MP_TEST_MODE":"0"}):
             self.assertEqual(c.get("/api/pagos/prueba",headers={"x-test":EMAIL}).status_code,404)
 
+    def webhook(self, c, event="notification-1", **changes):
+        # El formato oficial de Orders no siempre contiene un id en la raíz.
+        ts="1797724800"
+        canonical=f"id:{OID.lower()};request-id:{event};ts:{ts};"
+        sig=hmac.new(b"fake-secret",canonical.encode(),hashlib.sha256).hexdigest()
+        body=dict({"action":"order.processed","api_version":"v1","application_id":"123",
+                   "type":"order","live_mode":False,
+                   "data":{"id":OID,"status":"processed","status_detail":"accredited"}},**changes)
+        return c.post(f"/api/pagos/webhook?data.id={OID}&type=order",json=body,
+                      headers={"x-request-id":event,"x-signature":f"ts={ts},v1={sig}"})
+
+    def test_webhook_official_schema_and_idempotent_activation(self):
+        row=self.initial()
+        app=FastAPI()
+        mp.register(app,lambda req:req.headers.get("x-test","other"),os.getcwd())
+        c=TestClient(app)
+        get=lambda:c.get("/api/pagos/prueba",headers={"x-test":EMAIL}).json()
+        with patch.object(mp,"request",return_value=self.response(row)):
+            # Un JSON que afirma pago aprobado no es suficiente; manda el GET autenticado.
+            self.assertEqual(self.webhook(c).status_code,200)
+            self.assertFalse(get()["active"])
+            self.assertEqual(self.webhook(c).status_code,200)
+            self.assertEqual(len(db.ejecutar("SELECT * FROM mp_test_notifications",todos=True)),1)
+        approved=self.response(row,status="processed",status_detail="accredited",total_paid_amount="1000.00",
+                               last_updated_date="2026-12-20T00:01:00+00:00")
+        with patch.object(mp,"request",return_value=approved):
+            self.assertEqual(self.webhook(c,"notification-2").status_code,200)
+            self.assertTrue(mp.view(mp.local(EMAIL))["active"])
+            expiry=get()["expires"]
+            self.assertEqual(self.webhook(c,"notification-3").status_code,200)
+            self.assertEqual(get()["expires"],expiry)
+        refund=self.response(row,status="refunded",status_detail="refunded",total_paid_amount="0.00",
+                             last_updated_date="2026-12-20T00:02:00+00:00")
+        with patch.object(mp,"request",return_value=refund):
+            self.assertEqual(self.webhook(c,"notification-4",action="order.refunded").status_code,200)
+            self.assertFalse(get()["active"])
+        with patch.object(mp,"request",return_value=approved):
+            self.assertEqual(self.webhook(c,"notification-5").status_code,200)
+            self.assertFalse(get()["active"])
+
+    def test_webhook_invalid_payload_and_signature(self):
+        self.initial()
+        app=FastAPI()
+        mp.register(app,lambda req:EMAIL,os.getcwd())
+        c=TestClient(app)
+        url=f"/api/pagos/webhook?data.id={OID}&type=order"
+        with patch.object(mp,"request") as provider:
+            self.assertEqual(c.post(url,json={},headers={"x-request-id":"fake","x-signature":"fake"}).status_code,401)
+            self.assertEqual(self.webhook(c,live_mode=True).status_code,400)
+            self.assertEqual(self.webhook(c,data={"id":"other"}).status_code,400)
+            self.assertEqual(self.webhook(c,type="payment").status_code,400)
+            provider.assert_not_called()
+        self.assertEqual(db.ejecutar("SELECT * FROM mp_test_notifications",todos=True),[])
+
+    def test_webhook_recovers_transient_provider_error(self):
+        row=self.initial()
+        app=FastAPI()
+        mp.register(app,lambda req:EMAIL,os.getcwd())
+        c=TestClient(app)
+        with patch.object(mp,"request",side_effect=HTTPException(502,"Proveedor no disponible")):
+            self.assertEqual(self.webhook(c).status_code,200)
+        self.assertFalse(mp.view(mp.local(EMAIL))["active"])
+        self.assertEqual(db.ejecutar("SELECT pending FROM mp_test_notifications",uno=True)["pending"],1)
+        approved=self.response(row,status="processed",status_detail="accredited",total_paid_amount="1000.00",
+                               last_updated_date="2026-12-20T00:01:00+00:00")
+        with patch.object(mp,"request",return_value=approved):
+            self.assertTrue(c.get("/api/pagos/prueba").json()["active"])
+        self.assertEqual(db.ejecutar("SELECT pending FROM mp_test_notifications",uno=True)["pending"],0)
+
 
 if __name__=="__main__":
     unittest.main()
