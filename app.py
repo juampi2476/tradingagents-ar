@@ -90,6 +90,9 @@ def _requiere_sesion(request: Request) -> str:
 from tradingagents_ar import pagos_mp
 pagos_mp.register(app, _requiere_sesion, BASE)
 
+from tradingagents_ar import whatsapp
+whatsapp.register(app, _requiere_sesion, lambda: _wa_contexto())   # _wa_contexto se define al final del archivo
+
 
 def _hoy() -> str:
     return dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date().isoformat()
@@ -141,6 +144,12 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
         except Exception as e:  # noqa: BLE001
             ok, det = False, f"Error al enviar: {e}"
         t["mail"] = {"ok": ok, "detalle": det}
+        try:
+            r_wa = whatsapp.aviso_analisis(email_usuario, res, f"{url_base}?r={id_}")
+            if r_wa:
+                t["whatsapp"] = {"ok": r_wa[0], "detalle": r_wa[1]}
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
         t["estado"] = "listo"
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
@@ -281,6 +290,12 @@ def analizar(ped: Pedido, request: Request):
         raise HTTPException(400, "Ticker inválido.")
     if ped.tipo not in (None, "", "cedear", "local", "futuro"):
         raise HTTPException(400, "Tipo inválido.")
+    url_base = os.getenv("PUBLIC_URL") or str(request.base_url)
+    return _encolar(ped, email_usuario, url_base.rstrip("/") + "/")
+
+
+def _encolar(ped: Pedido, email_usuario: Optional[str], url_base: str) -> dict:
+    """Controla la IA y los límites, y pone el análisis en cola. La usan la página y el bot de WhatsApp."""
     if CONFIG["proveedor"] == "mock":
         ped.ia = "mock"
     else:
@@ -303,8 +318,7 @@ def analizar(ped: Pedido, request: Request):
     id_ = uuid.uuid4().hex       # 128 bits: el ID funciona como enlace para compartir, no tiene que ser adivinable
     TRABAJOS[id_] = {"estado": "en_cola", "etapa": None, "pasos": [], "ticker": inst.ticker,
                      "tipo": inst.tipo, "creado": time.time()}
-    url_base = os.getenv("PUBLIC_URL") or str(request.base_url)
-    POOL.submit(_correr, id_, ped, url_base.rstrip("/") + "/", email_usuario)
+    POOL.submit(_correr, id_, ped, url_base, email_usuario)
     return {"id": id_, "ticker": inst.ticker, "tipo": inst.tipo}
 
 
@@ -1460,3 +1474,34 @@ def tarea_semanal_estado():
     e = dict(seguimiento.ESTADO)
     e["log"] = e["log"][-15:]
     return e
+
+
+# ------------------------------------------------------------------ bot de WhatsApp
+
+def _wa_url_base() -> str:
+    return (os.getenv("PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or "https://tradingagents-ar.onrender.com").rstrip("/") + "/"
+
+
+def _wa_analizar(email: str, ticker: str) -> tuple[bool, str]:
+    try:
+        _limite(("wa_analizar", email), 3, 86400, "Por WhatsApp se pueden pedir hasta 3 análisis por día.")
+        r = _encolar(Pedido(ticker=ticker, email=email, ia="auto", modo="rapido"), email, _wa_url_base())
+    except HTTPException as e:
+        return False, f"No pude empezar el análisis: {e.detail}"
+    return True, (f"🔎 Empecé a analizar {r['ticker']} ({r['tipo']}). Tarda unos minutos: te aviso por acá cuando termine "
+                  f"(si tenés activado el aviso de análisis terminado). También podés seguirlo en {_wa_url_base()}?r={r['id']}")
+
+
+def _wa_cartera(email: str) -> Optional[str]:
+    cfg = db.leer_quant_config(email)
+    if not cfg:
+        return None
+    try:
+        res = _quant_resultado(email, cfg)
+    except HTTPException as e:
+        return f"El analista quant no pudo armar la cartera: {e.detail}"
+    return quant_envio.texto_whatsapp(res, _wa_url_base() + "?v=quant")
+
+
+def _wa_contexto():
+    return whatsapp.Contexto(_wa_url_base, analizar=_wa_analizar, cartera_quant=_wa_cartera)

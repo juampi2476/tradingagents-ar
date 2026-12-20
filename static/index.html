@@ -1729,9 +1729,12 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
         <label for="qCanal">Por dónde te aviso</label>
         <select id="qCanal"><option value="mail" selected>Mail</option><option value="whatsapp">WhatsApp</option><option value="ambos">Mail + WhatsApp</option></select>
         <div id="qWa" class="oculto">
+          <div class="nota" id="qWaOficial" style="margin-top:6px"></div>
+          <div id="qWaViejo">
           <div class="fila"><div><label for="qTel">Tu WhatsApp (con código de país)</label><input id="qTel" placeholder="+54 9 351 1234567"></div>
           <div><label for="qClave">Tu clave de CallMeBot</label><input id="qClave" placeholder="la que te manda CallMeBot"></div></div>
           <div class="nota">WhatsApp no deja que una página te escriba gratis, salvo con <b>CallMeBot</b>, un servicio gratuito para mandarte mensajes a vos mismo. Se activa una sola vez: entrá a <b>callmebot.com</b> → "Free WhatsApp API", agendá el número que indican ahí, mandale el mensaje de activación que te piden, y te responde con tu clave. Pegala acá.</div>
+          </div>
         </div>
         <div class="nota oculto" id="qDiariaNota">Con la diaria te llega un mensaje cada día hábil a las 10:00, antes de que abra BYMA. Las estrategias son de los papers de rebalanceo mensual, así que la mayoría de los días no vas a tener que operar: solo te pide comprar o vender si un activo se aleja de su objetivo más que la banda. Operar todos los días por cambios chicos se come la ganancia en comisiones.</div>
         <label class="switch" style="margin-top:10px"><input type="checkbox" id="qActivo" checked> Mandarme los mensajes automáticamente</label>
@@ -1870,6 +1873,29 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
         <div class="nota">Llega a <b id="prefMail"></b> alrededor de las 10 de la mañana.</div>
         <button class="btn2" style="margin-top:12px" id="ahoraBtn" onclick="enviarAhora()">📨 Mandarme el informe ahora</button>
       </div>
+    </div>
+    <div class="card oculto" id="waCard">
+      <div class="ctit"><h4>💬 WhatsApp</h4><span class="sub" id="waEstado"></span></div>
+      <div id="waNo">
+        <p class="sub" style="margin-top:0;line-height:1.55">Recibí en tu WhatsApp los avisos del analista quant, el seguimiento semanal y cuándo termina cada análisis. También podés escribirle al bot: un ticker para ver su último análisis, <b>ANALIZAR</b> y el ticker para uno nuevo, o <b>CARTERA</b>.</p>
+        <button class="btn" id="waConectar" onclick="waConectar()">💬 Conectar WhatsApp</button>
+        <div id="waCodigo" class="oculto" style="margin-top:12px">
+          <div class="sub">Mandá este mensaje desde tu WhatsApp (vence en 15 minutos):</div>
+          <div style="font-family:JetBrains Mono,monospace;font-size:22px;font-weight:800;letter-spacing:2px;margin:8px 0" id="waTexto"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn2" style="text-decoration:none" id="waEnlace" target="_blank" rel="noopener">Abrir WhatsApp con el mensaje listo</a><button class="btn2" onclick="cargarWhatsApp()">Ya lo mandé</button></div>
+          <div class="nota">O agendá el <b id="waNumero"></b> y mandale el mensaje a mano. Con eso confirmás que el número es tuyo.</div>
+        </div>
+        <div class="nota">Al conectar aceptás recibir estos avisos por WhatsApp. Escribí <b>BAJA</b> en el chat o tocá «Desconectar» cuando quieras.</div>
+      </div>
+      <div id="waSi" class="oculto">
+        <div class="sub" style="margin-top:0">Conectado a <b id="waNum"></b>. Elegí qué querés recibir:</div>
+        <label class="switch" style="margin-top:10px"><input type="checkbox" id="waQuant" onchange="waAvisos()"> Analista quant (qué comprar y qué vender)</label>
+        <label class="switch" style="margin-top:8px"><input type="checkbox" id="waSemanal" onchange="waAvisos()"> Seguimiento semanal de mis estrategias</label>
+        <label class="switch" style="margin-top:8px"><input type="checkbox" id="waAnalisis" onchange="waAvisos()"> Cuando termina un análisis que pedí</label>
+        <div class="nota" id="waUso"></div>
+        <button class="btn2" style="margin-top:12px" onclick="waBaja()">Desconectar WhatsApp</button>
+      </div>
+      <div class="err" id="waErr"></div>
     </div>
     <div id="estLista"></div>
     <div class="card oculto" id="buscBox"><div class="ctit"><h4>🕘 Buscaste hace poco</h4><span class="sub">quedan guardados en tu historial</span></div><div class="linea" id="buscados"></div></div>
@@ -2627,6 +2653,7 @@ async function seguirTk(t, b){
 // ================================================================ ESTRATEGIAS
 let ESTR = null;
 async function cargarEstrategias(){
+  cargarWhatsApp();
   $("#prefMail").textContent = USR.email || ""; $("#prefSem").checked = !!USR.mail_semanal; $("#prefDia").value = USR.dia_mail || 0;
   if(!ESTR) $("#estLista").innerHTML = `<div class="card vacio"><span class="spin"></span> Cargando…</div>`;
   try { ESTR = await api("estrategias"); } catch(e){ $("#estLista").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
@@ -2649,6 +2676,46 @@ async function cargarEstrategias(){
     : `<div class="card vacio"><span class="ic">⭐</span><h3>Todavía no seguís ningún activo</h3>Agregá uno arriba, o tocá “Seguir” al final de cualquier análisis.</div>`;
   $("#buscBox").classList.toggle("oculto", !ESTR.buscados.length);
   $("#buscados").innerHTML = ESTR.buscados.map(b => `<span class="p ${esc(b.decision)}" style="display:inline-flex;gap:6px;align-items:center"><a href="?r=${esc(b.id)}" style="color:var(--txt);text-decoration:none;font-weight:700">${esc(b.ticker)}</a> ${fc(b.fecha)}<b>${esc(b.decision)}</b> <button class="mini" onclick="seguirTk('${esc(b.ticker)}').then(cargarEstrategias)">☆ Seguir</button></span>`).join("");
+}
+let WA = null, WA_POLL = null;
+async function cargarWhatsApp(){
+  try { WA = await api("whatsapp"); } catch(e){ return; }
+  $("#waCard").classList.toggle("oculto", !WA.disponible);
+  if(!WA.disponible) return;
+  $("#waNo").classList.toggle("oculto", WA.vinculado); $("#waSi").classList.toggle("oculto", !WA.vinculado);
+  $("#waEstado").textContent = WA.vinculado ? "conectado" : "";
+  $("#waNum").textContent = WA.numero;
+  $("#waQuant").checked = !!WA.avisos.quant; $("#waSemanal").checked = !!WA.avisos.semanal; $("#waAnalisis").checked = !!WA.avisos.analisis;
+  $("#waUso").textContent = `Este mes: ${WA.enviados_mes} de ${WA.tope_mes} mensajes.`;
+  if(WA.vinculado){ $("#waCodigo").classList.add("oculto"); if(WA_POLL){ clearInterval(WA_POLL); WA_POLL = null; toast("✅ WhatsApp conectado"); } }
+  pintarQuantWa();
+}
+async function waConectar(){
+  $("#waErr").textContent = ""; $("#waConectar").disabled = true;
+  try {
+    const j = await api("whatsapp/vincular", {method:"POST"});
+    $("#waTexto").textContent = j.texto; $("#waEnlace").href = j.enlace; $("#waNumero").textContent = j.numero;
+    $("#waCodigo").classList.remove("oculto");
+    if(WA_POLL) clearInterval(WA_POLL);
+    const fin = Date.now() + 15 * 60 * 1000;
+    WA_POLL = setInterval(() => { if(Date.now() > fin){ clearInterval(WA_POLL); WA_POLL = null; } else cargarWhatsApp(); }, 5000);
+  } catch(e){ $("#waErr").textContent = e.message; }
+  $("#waConectar").disabled = false;
+}
+async function waAvisos(){
+  try { WA = await api("whatsapp/avisos", {method:"POST", body:{quant: $("#waQuant").checked, semanal: $("#waSemanal").checked, analisis: $("#waAnalisis").checked}}); toast("Avisos de WhatsApp guardados"); }
+  catch(e){ toast(e.message); }
+}
+async function waBaja(){
+  if(!confirm("¿Desconectar tu WhatsApp? No vas a recibir más avisos por ahí.")) return;
+  try { WA = await api("whatsapp/baja", {method:"POST"}); toast("WhatsApp desconectado"); cargarWhatsApp(); } catch(e){ toast(e.message); }
+}
+function pintarQuantWa(){
+  const n = $("#qWaOficial"); if(!n) return;
+  if(!WA || !WA.disponible){ n.innerHTML = ""; return; }
+  n.innerHTML = WA.vinculado ? `✅ Te avisamos al WhatsApp conectado (${esc(WA.numero)}).`
+    : `Para recibirlo por WhatsApp, conectá tu número en <a href="?v=estrategias" onclick="vista('estrategias');return false" style="color:var(--ind2)">Mis estrategias → WhatsApp</a>.`;
+  $("#qWaViejo").classList.toggle("oculto", !!WA.disponible && !(QCFG && QCFG.config && QCFG.config.tiene_clave_wa));
 }
 async function seguirNuevo(){
   const t = $("#sTk").value.trim().toUpperCase(); $("#segErr").textContent = "";
@@ -3179,6 +3246,7 @@ function quantMostrarPerfil(){
 }
 async function cargarQuant(){
   try { QCFG = await api("quant/config"); } catch(e){ return; }
+  cargarWhatsApp();
   document.querySelectorAll("#v-quant input[type=radio]").forEach(x => x.onchange = quantMostrarPerfil);
   $("#qCanal").onchange = () => $("#qWa").classList.toggle("oculto", $("#qCanal").value === "mail");
   $("#qFrec").onchange = () => $("#qDiariaNota").classList.toggle("oculto", $("#qFrec").value !== "diaria");
@@ -3196,7 +3264,7 @@ async function cargarQuant(){
 async function quantGuardar(){
   const r = quantPuntos(); $("#qErr").textContent = "";
   if(!r){ $("#qErr").textContent = "Respondé las 5 preguntas del perfil de riesgo."; return; }
-  if($("#qCanal").value !== "mail" && !$("#qTel").value){ $("#qErr").textContent = "Para WhatsApp poné tu número y tu clave de CallMeBot."; return; }
+  if($("#qCanal").value !== "mail" && !(WA && WA.vinculado) && !$("#qTel").value){ $("#qErr").textContent = (WA && WA.disponible) ? "Para WhatsApp, primero conectá tu número en Mis estrategias → WhatsApp." : "Para WhatsApp poné tu número y tu clave de CallMeBot."; return; }
   try {
     await api("quant/config", {method:"POST", body:{respuestas:r, frecuencia:$("#qFrec").value, universo:$("#qUni").value, canal:$("#qCanal").value,
       tel:$("#qTel").value, clave_wa:$("#qClave").value, banda:+$("#qBanda").value, activo:$("#qActivo").checked, capital:+$("#qCapital").value || 10000}});

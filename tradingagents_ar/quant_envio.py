@@ -253,11 +253,18 @@ def enviar(email: str, cfg: dict, res: dict, url: str) -> list[str]:
         ok, d = notificar.enviar_html(email, asunto, html)
         det.append(("✅ " if ok else "⚠️ ") + d)
     if canal in ("whatsapp", "ambos"):
-        if cfg.get("tel") and cfg.get("clave_wa"):
+        from . import whatsapp
+        # 1º la API oficial (número vinculado desde la página); si no, CallMeBot para quien ya lo tenía configurado.
+        r_wa = whatsapp.aviso_quant(email, res, url, texto_whatsapp(res, url)) if whatsapp.vinculado(email) else None
+        if r_wa:
+            det.append(("✅ " if r_wa[0] else "⚠️ ") + r_wa[1])
+        elif whatsapp.vinculado(email):
+            det.append("WhatsApp: el aviso del analista quant está desactivado en tus preferencias.")
+        elif cfg.get("tel") and cfg.get("clave_wa"):
             ok, d = enviar_whatsapp(cfg["tel"], cfg["clave_wa"], texto_whatsapp(res, url))
             det.append(("✅ " if ok else "⚠️ ") + d)
         else:
-            det.append("⚠️ Falta tu número o tu clave de CallMeBot para WhatsApp.")
+            det.append("⚠️ Conectá tu WhatsApp desde la página (Mis estrategias → WhatsApp) para recibir los avisos.")
     return det
 
 
