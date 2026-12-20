@@ -110,8 +110,11 @@ class PaymentTest(unittest.TestCase):
         ts="1797724800";rid="some-request"; canonical=f"id:{OID};request-id:{rid};ts:{ts};"
         sig=hmac.new(b"fake-secret",canonical.encode(),hashlib.sha256).hexdigest()
         self.assertTrue(mp.signature_ok(OID,rid,f"ts={ts},v1={sig}"))
-        wrong_case=hmac.new(b"fake-secret",f"id:{OID.lower()};request-id:{rid};ts:{ts};".encode(),hashlib.sha256).hexdigest()
-        self.assertFalse(mp.signature_ok(OID,rid,f"ts={ts},v1={wrong_case}"))
+        lower_case=hmac.new(b"fake-secret",f"id:{OID.lower()};request-id:{rid};ts:{ts};".encode(),hashlib.sha256).hexdigest()
+        self.assertTrue(mp.signature_ok(OID,rid,f"ts={ts},v1={lower_case}"))
+        self.assertFalse(mp.signature_ok(OID[:-1]+"A",rid,f"ts={ts},v1={lower_case}"))
+        self.assertFalse(mp.signature_ok(OID,"wrong",f"ts={ts},v1={lower_case}"))
+        self.assertFalse(mp.signature_ok(OID,rid,f"ts={ts},v1={'0'*64}"))
         self.assertFalse(mp.signature_ok(OID,"wrong",f"ts={ts},v1={sig}"))
         self.assertFalse(mp.signature_ok(OID,rid,f"ts={ts},v1={sig},v1={sig}"))
 
@@ -137,10 +140,10 @@ class PaymentTest(unittest.TestCase):
         with patch.dict(os.environ,{"MP_TEST_MODE":"0"}):
             self.assertEqual(c.get("/api/pagos/prueba",headers={"x-test":EMAIL}).status_code,404)
 
-    def webhook(self, c, event="notification-1", **changes):
+    def webhook(self, c, event="notification-1", lowercase=False, **changes):
         # El formato oficial de Orders no siempre contiene un id en la raíz.
         ts="1797724800"
-        canonical=f"id:{OID};request-id:{event};ts:{ts};"
+        canonical=f"id:{OID.lower() if lowercase else OID};request-id:{event};ts:{ts};"
         sig=hmac.new(b"fake-secret",canonical.encode(),hashlib.sha256).hexdigest()
         body=dict({"action":"order.processed","api_version":"v1","application_id":"123",
                    "type":"order","live_mode":False,
@@ -163,7 +166,7 @@ class PaymentTest(unittest.TestCase):
         approved=self.response(row,status="processed",status_detail="accredited",total_paid_amount="1000.00",
                                last_updated_date="2026-12-20T00:01:00+00:00")
         with patch.object(mp,"request",return_value=approved):
-            self.assertEqual(self.webhook(c,"notification-2").status_code,200)
+            self.assertEqual(self.webhook(c,"notification-2",lowercase=True).status_code,200)
             self.assertTrue(mp.view(mp.local(EMAIL))["active"])
             expiry=get()["expires"]
             self.assertEqual(self.webhook(c,"notification-3").status_code,200)
