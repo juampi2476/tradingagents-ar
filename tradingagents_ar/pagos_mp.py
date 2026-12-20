@@ -186,12 +186,20 @@ def signature_ok(oid, request_id, signature):
             return reject("invalid_request_id_format")
         # Accept seconds or milliseconds according to provider format; old retries harmless
         # because authenticated orders are fetched afresh and recorded idempotently.
-        # El SDK actual conserva data.id tal como llega en la URL (incluida
-        # la caja de los IDs alfanuméricos de Orders).
-        canonical = f"id:{oid};request-id:{request_id};ts:{ts};"
         secret = os.environ["MP_TEST_WEBHOOK_SECRET"]
-        expected = hmac.new(secret.encode(),canonical.encode(),hashlib.sha256).hexdigest()
-        if hmac.compare_digest(expected, sig.lower()):
+        # El simulador firma el ID tal como llega; las notificaciones de
+        # Orders pueden normalizarlo a minúsculas. Solo evaluamos esas dos
+        # representaciones del mismo ID de prueba, con HMAC completo y la
+        # misma clave. Nunca se confía en el cuerpo para activar acceso.
+        if not ID.fullmatch(oid):
+            return reject("invalid_order_id")
+        matches = []
+        for case in (oid, oid.lower()):
+            canonical = f"id:{case};request-id:{request_id};ts:{ts};"
+            expected = hmac.new(secret.encode(),canonical.encode(),hashlib.sha256).hexdigest()
+            matches.append(hmac.compare_digest(expected, sig.lower()))
+        if any(matches):
+            LOG.info("MP test webhook signature verified (%s)", "raw" if matches[0] else "lowercase")
             return True
         if secret != secret.strip():
             return reject("digest_mismatch_secret_has_whitespace")
