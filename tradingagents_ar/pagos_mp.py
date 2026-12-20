@@ -181,6 +181,17 @@ def signature_ok(oid, request_id, signature):
         return False
 
 
+def notification_key(oid, request_id, signature):
+    """Identidad de una entrega autenticada, también cuando el body no trae id.
+
+    Llamar solo después de signature_ok. No depende de campos no firmados del
+    JSON; un reintento con otro request-id puede volver a consultar la orden,
+    pero persist() no permite activar o extender dos veces el acceso.
+    """
+    timestamp = dict(p.strip().split("=", 1) for p in signature.split(","))["ts"]
+    return hashlib.sha256(f"{oid.lower()};{request_id};{timestamp}".encode()).hexdigest()
+
+
 def process(event):
     try:
         row = db.ejecutar("SELECT * FROM mp_test_orders WHERE order_id=?", (event["order_id"],), uno=True)
@@ -236,18 +247,20 @@ def register(app, require_session, base):
     async def receive(req: Request, tasks: BackgroundTasks):
         guard()
         oid = req.query_params.get("data.id", "")
+        request_id = req.headers.get("x-request-id")
+        signature = req.headers.get("x-signature")
         if (req.query_params.get("type") != "order" or not ID.fullmatch(oid)
-                or not signature_ok(oid, req.headers.get("x-request-id"), req.headers.get("x-signature"))):
+                or not signature_ok(oid, request_id, signature)):
             raise HTTPException(401, "Notificación inválida.")
         try:
             body = await req.json()
-            event_id = str(body["id"])
             if (body["data"]["id"] != oid or body["type"] != "order"
-                    or body.get("live_mode") is not False
-                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", event_id)):
+                    or body.get("live_mode") is not False):
                 raise ValueError
         except (ValueError, KeyError, TypeError):
             raise HTTPException(400, "Notificación inválida.")
+        # Checkout Pro Orders documenta notificaciones sin id en la raíz.
+        event_id = notification_key(oid, request_id, signature)
         init()
         db.ejecutar("""INSERT INTO mp_test_notifications (event_id,order_id) VALUES (?,?)
                        ON CONFLICT (event_id) DO NOTHING""", (event_id, oid))
