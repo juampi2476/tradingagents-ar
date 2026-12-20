@@ -577,22 +577,79 @@ class PedidoOptim(PedidoBase):
     peso_max: Optional[float] = 40.0
 
 
-def _guardar_y_valuar(e: str, pos: list, ef: dict, fuente: str):
-    if not pos and not ef:
-        raise HTTPException(400, "No encontré activos. Revisá el archivo o el formato (ej.: AAPL 10).")
-    db.guardar_portafolio(e, pos, ef, fuente)
-    return portafolio_ver_(e)
+# Borrador efímero, por sesión/usuario: sólo posiciones normalizadas, nunca archivos o credenciales.
+# Si se reinicia el proceso, el borrador caduca y la cartera guardada permanece intacta.
+_PF_BORRADORES: dict = {}
+_PF_LOCK = threading.Lock()
+_PF_TTL = 600
 
 
-def portafolio_ver_(e: str):
-    pf = db.leer_portafolio(e)
-    if not pf:
-        return {"portafolio": None}
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+class PedidoConfirmar(PedidoBase):
+    token: str
+
+
+def _respuesta_portafolio(e, pf, v):
     seguidos = {s["ticker"] for s in db.seguimientos(e)}
     for p in v["posiciones"]:
         p["seguido"] = p["ticker"] in seguidos
     return {"portafolio": pf, "valuacion": json.loads(json.dumps(v, default=float))}
+
+
+def _guardar_y_valuar(e: str, pos: list, ef: dict, fuente: str):
+    if not pos and not ef:
+        raise HTTPException(400, "No encontré activos. Revisá el archivo o el formato (ej.: AAPL 10).")
+    v = cartera.valuar(pos, ef, _hoy())
+    db.guardar_portafolio(e, pos, ef, fuente)
+    return _respuesta_portafolio(e, db.leer_portafolio(e), v)
+
+
+def _previsualizar(e, pos, ef, fuente, previsualizar):
+    if not previsualizar:  # compatibilidad de clientes API que confirman explícitamente su carga
+        return _guardar_y_valuar(e, pos, ef, fuente)
+    v = cartera.valuar(pos, ef, _hoy())
+    if not ef:
+        v["advertencias"].append("No se informó efectivo. El borrador contiene sólo los instrumentos importados.")
+    token = secrets.token_urlsafe(32)
+    ahora = time.monotonic()
+    with _PF_LOCK:
+        for k in list(_PF_BORRADORES):
+            if _PF_BORRADORES[k][0] <= ahora: del _PF_BORRADORES[k]
+        if len(_PF_BORRADORES) >= 200 and e not in _PF_BORRADORES:
+            raise HTTPException(429, "Hay demasiados borradores. Intentá nuevamente más tarde.")
+        _PF_BORRADORES[e] = (ahora + _PF_TTL, token, pos, ef, fuente, db.leer_portafolio(e))
+    return {"preview": True, "token": token, "portafolio": {"posiciones": pos, "efectivo": ef, "fuente": fuente},
+            "valuacion": v}
+
+
+@app.post("/api/portafolio/confirmar")
+def portafolio_confirmar(p: PedidoConfirmar, request: Request):
+    e = _requiere_sesion(request)
+    with _PF_LOCK:
+        d = _PF_BORRADORES.get(e)
+        if not d or d[0] <= time.monotonic() or not secrets.compare_digest(p.token, d[1]):
+            raise HTTPException(400, "El borrador venció o cambió. Volvé a previsualizarlo.")
+        del _PF_BORRADORES[e]
+        if db.leer_portafolio(e) != d[5]:
+            raise HTTPException(409, "La cartera guardada cambió. Volvé a previsualizar antes de reemplazarla.")
+    return _guardar_y_valuar(e, d[2], d[3], d[4])
+
+
+def portafolio_ver_(e: str):
+    pf = db.leer_portafolio(e)
+    if not pf: return {"portafolio": None}
+    return _respuesta_portafolio(e, pf, cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy()))
+
+
+def _valuacion_calculable(pf):
+    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    if not v.get("valuacion_completa"):
+        raise HTTPException(400, "Valuación incompleta o inválida. Revisá los precios, cantidades y CCL en Mi cartera hoy.")
+    return v
+
+
+def _huella_valuacion(v):
+    # Una actualización de precios puede cambiar los pesos sin tocar la tenencia guardada.
+    return (v["ccl"], v["total_ars"], tuple((x["ticker"],x["cantidad"],x["precio"]) for x in v["posiciones"]))
 
 
 @app.get("/api/portafolio")
@@ -601,49 +658,53 @@ def portafolio_ver(request: Request):
 
 
 @app.post("/api/portafolio/texto")
-def portafolio_texto(p: PedidoTexto, request: Request):
+def portafolio_texto(p: PedidoTexto, request: Request, previsualizar: bool = True):
     e = _requiere_sesion(request)
-    pos, ef = cartera.leer_texto(p.texto[:20000])
-    return _guardar_y_valuar(e, pos, ef, "texto")
+    if len(p.texto) > 20000: raise HTTPException(400,"El texto es demasiado largo.")
+    try: pos, ef = cartera.leer_texto(p.texto)
+    except ValueError as ex: raise HTTPException(400,str(ex))
+    return _previsualizar(e,pos,ef,"texto",previsualizar)
 
 
 @app.post("/api/portafolio/archivo")
-async def portafolio_archivo(request: Request, archivo: UploadFile = File(...)):
+async def portafolio_archivo(request: Request, archivo: UploadFile = File(...), previsualizar: bool = True):
     e = _requiere_sesion(request)
-    contenido = await archivo.read()
-    if len(contenido) > 5_000_000:
-        raise HTTPException(400, "El archivo es muy grande (máx. 5 MB).")
-    try:
-        pos, ef = cartera.leer_archivo(contenido, archivo.filename or "archivo.csv")
-    except Exception as ex:  # noqa: BLE001
-        raise HTTPException(400, f"No pude leer el archivo: {ex}")
-    return _guardar_y_valuar(e, pos, ef, f"archivo: {archivo.filename}")
+    contenido = await archivo.read(5_000_001)
+    if len(contenido) > 5_000_000: raise HTTPException(400,"El archivo es muy grande (máx. 5 MB).")
+    try: pos, ef = cartera.leer_archivo(contenido, archivo.filename or "archivo.csv")
+    except ValueError as ex: raise HTTPException(400, str(ex))
+    except Exception: raise HTTPException(400,"No pude leer el archivo. Revisá el formato del broker.")
+    # No guardar el nombre original (puede contener datos personales o números de cuenta).
+    return _previsualizar(e,pos,ef,"archivo del broker",previsualizar)
 
 
 @app.post("/api/portafolio/iol")
-def portafolio_iol(p: PedidoIOL, request: Request):
+def portafolio_iol(p: PedidoIOL, request: Request, previsualizar: bool = True):
     e = _requiere_sesion(request)
-    try:
-        pos, ef = cartera.importar_iol(p.usuario.strip(), p.clave)
-    except ValueError as ex:
-        raise HTTPException(400, str(ex))
-    return _guardar_y_valuar(e, pos, ef, "InvertirOnline")
+    try: pos, ef = cartera.importar_iol(p.usuario.strip(),p.clave)
+    except ValueError as ex: raise HTTPException(400,str(ex))
+    except Exception: raise HTTPException(400,"No se pudo obtener la tenencia y el saldo de IOL.")
+    return _previsualizar(e,pos,ef,"InvertirOnline",previsualizar)
 
 
 @app.post("/api/portafolio/manual")
-def portafolio_manual(p: PedidoManual, request: Request):
+def portafolio_manual(p: PedidoManual, request: Request, previsualizar: bool = True):
     e = _requiere_sesion(request)
-    pos = []
-    for x in p.posiciones[:200]:
-        t = str(x.get("ticker", "")).strip().upper().replace(".BA", "")
-        try:
-            c = float(x.get("cantidad") or 0)
-        except (TypeError, ValueError):
-            c = 0
-        if RE_TICKER.match(t) and c > 0:
-            pos.append({"ticker": t, "cantidad": c})
-    ef = {k: float(v or 0) for k, v in (p.efectivo or {}).items() if k in ("ARS", "USD")}
-    return _guardar_y_valuar(e, pos, ef, "manual")
+    pos, ef = {}, {}
+    if len(p.posiciones)>200: raise HTTPException(400,"Máximo 200 instrumentos.")
+    try:
+        for x in p.posiciones:
+            if not isinstance(x,dict): raise ValueError("Posición inválida.")
+            t, c = cartera._ticker(x.get("ticker")), cartera._numero(x.get("cantidad"))
+            if not t or c is None or c<=0: raise ValueError("Ticker o cantidad inválidos.")
+            cartera._agregar(pos,{"ticker":t,"cantidad":c})
+        for k,v in (p.efectivo or {}).items():
+            n=cartera._numero(v)
+            if k not in ("ARS","USD") or n is None: raise ValueError("Saldo o moneda inválidos.")
+            ef[k]=n
+        pos,ef=cartera._limites(pos,ef)
+    except ValueError as ex: raise HTTPException(400,str(ex))
+    return _previsualizar(e,pos,ef,"manual",previsualizar)
 
 
 @app.post("/api/portafolio/optimizar")
@@ -652,7 +713,7 @@ def portafolio_optimizar(p: PedidoOptim, request: Request):
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     o = cartera.optimizar(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100)
     return JSONResponse(json.loads(json.dumps({"valuacion": v, "optimizacion": o}, default=float)))
 
@@ -667,9 +728,9 @@ def portafolio_robustez(p: PedidoOptim, request: Request):
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
-    clave = (e, pf["actualizado"], _hoy(), p.tasa_libre, p.peso_max)
+    v = _valuacion_calculable(pf)
+    clave = (e, pf["actualizado"], _hoy(), p.tasa_libre, p.peso_max, _huella_valuacion(v))
     if clave not in _ROBUSTEZ:
-        v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
         _ROBUSTEZ[clave] = json.loads(json.dumps(
             cartera.robustez(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100),
             default=float))
@@ -697,7 +758,7 @@ def portafolio_plan(p: PedidoPlan, request: Request):
         raise HTTPException(400, "Primero cargá tu portafolio.")
     po = PedidoOptim(tasa_libre=p.tasa_libre, peso_max=p.peso_max)
     rob = json.loads(portafolio_robustez(po, request).body)
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     o = cartera.optimizar(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100, peso_max=(p.peso_max or 100) / 100)
     if o.get("error"):
         raise HTTPException(400, o["error"])
@@ -744,7 +805,7 @@ def portafolio_verificacion(p: PedidoOptim, request: Request):
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     R = cartera.retornos_optimizacion(v, _hoy())
     if R.shape[1] < 2:
         raise HTTPException(400, "Hacen falta al menos 2 acciones o CEDEARs con historia.")
@@ -760,7 +821,7 @@ def portafolio_excel(request: Request, tasa_libre: float = 4.0, peso_max: float 
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     R = cartera.retornos_optimizacion(v, _hoy())
     o = cartera.optimizar(v, _hoy(), tasa_libre=tasa_libre / 100, peso_max=peso_max / 100)
     if o.get("error"):
@@ -779,7 +840,7 @@ def portafolio_situacion(p: PedidoOptim, request: Request):
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     s = cartera.situacion(v, _hoy(), tasa_libre=(p.tasa_libre or 0) / 100)
     return JSONResponse(json.loads(json.dumps({"valuacion": v, "situacion": s}, default=float)))
 
@@ -801,10 +862,13 @@ def portafolio_costos(p: PedidoCostos, request: Request):
                 c = float(p.costos[x["ticker"]] or 0)
             except (TypeError, ValueError):
                 continue
-            if c > 0:
+            if math.isfinite(c) and c > 0:
                 x["costo"] = c
-            else:
+                x["moneda_costo"] = "ARS"
+                x["costo_confirmado"] = True
+            elif math.isfinite(c):
                 x.pop("costo", None)
+                x.pop("costo_confirmado", None)
     db.guardar_portafolio(e, pf["posiciones"], pf["efectivo"], pf.get("fuente") or "manual")
     return portafolio_ver_(e)
 
@@ -830,7 +894,7 @@ def portafolio_expectativas(p: PedidoOptim, request: Request):
     pf = db.leer_portafolio(e)
     if not pf:
         raise HTTPException(400, "Primero cargá tu portafolio.")
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     ex = _expectativas(e, pf, v, (p.tasa_libre or 0) / 100)
     guardado = {x["ticker"]: {"vista": x.get("vista"), "minimo": x.get("minimo")} for x in pf["posiciones"]}
     ex.pop("cov", None)
@@ -901,15 +965,15 @@ def portafolio_simular(p: PedidoSimular, request: Request):
         raise HTTPException(400, "Primero cargá tu portafolio.")
     tasa, pmax = (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100
     cons = max(0.0, min(1.0, (p.conservar or 0) / 100))
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    v = _valuacion_calculable(pf)
     monto = float(p.monto_usd) if p.monto_usd else float(v.get("total_usd") or 0)
     if monto <= 0:
         raise HTTPException(400, "Indicá un monto para simular.")
-    clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons, round(monto), p.aporte_mensual or 0, p.supuesto,
+    clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons, _huella_valuacion(v), monto, p.aporte_mensual or 0, p.supuesto,
              p.modelo, p.objetivo_usd)
     if clave in _SIMULACIONES:
         return JSONResponse(_SIMULACIONES[clave])
-    base_clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons)
+    base_clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons, _huella_valuacion(v))
     B = _SIM_BASE.get(base_clave)
     if B is None:
         ex = _expectativas(e, pf, v, tasa)
@@ -976,7 +1040,7 @@ def portafolio_simular(p: PedidoSimular, request: Request):
     for c in cola.get("carteras", {}).values():  # el VaR en plata depende del monto
         c["var99_t_plata"] = round(c["var99_t"] / 100 * monto, 0)
     es = sim.estres(Rfull, destinos, monto, _hoy())
-    vk = (round(monto), p.aporte_mensual or 0)
+    vk = (monto, p.aporte_mensual or 0)
     if vk not in B["veredicto"]:
         try:
             B["veredicto"][vk] = sim.veredicto(Rc, destinos, monto, p.aporte_mensual or 0.0, B["mu"], tasa,
@@ -1019,14 +1083,15 @@ def portafolio_optima(p: PedidoOptima, request: Request):
         raise HTTPException(400, "Primero cargá tu portafolio.")
     tasa, pmax = (p.tasa_libre or 0) / 100, (p.peso_max or 100) / 100
     cons = max(0.0, min(1.0, (p.conservar or 0) / 100))
-    base_clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons)
+    v = _valuacion_calculable(pf)
+    base_clave = (e, pf["actualizado"], _hoy(), tasa, pmax, cons, _huella_valuacion(v))
     if base_clave not in _SIM_BASE:
         portafolio_simular(p, request)  # arma y guarda los datos en común
-    B = _SIM_BASE[base_clave]
-    v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    B = _SIM_BASE.get(base_clave)
+    if B is None: raise HTTPException(409, "Los precios se actualizaron. Reintentá la simulación.")
     monto = float(p.monto_usd) if p.monto_usd else float(v.get("total_usd") or 0)
     limite = max(0.03, min(0.80, (p.limite or 25) / 100))
-    clave = (round(limite, 3), round(monto), p.aporte_mensual or 0)
+    clave = (round(limite, 3), monto, p.aporte_mensual or 0)
     if clave in B["optimas"]:
         return JSONResponse(B["optimas"][clave])
     t, Rc = B["t"], B["Rc"]

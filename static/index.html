@@ -1312,11 +1312,11 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div data-pm="archivo">
           <label class="soltar" id="soltar"><input type="file" id="pfArchivo" accept=".xlsx,.xls,.csv,.txt" class="oculto">
             <b>Arrastrá acá el Excel o CSV de tu tenencia</b><br>o tocá para elegirlo</label>
-          <div class="nota">Sirve el archivo de <b>Balanz, Cocos, IOL, Bull Market, PPI, Allaria</b> y otros: buscá “Tenencia” o “Portafolio” y exportalo a Excel. Detecta solo las columnas de ticker y cantidad.</div>
+          <div class="nota">Sirve el archivo de <b>Balanz, Cocos, IOL, Bull Market, PPI, Allaria</b> y otros: buscá “Tenencia” o “Portafolio” y exportalo a Excel. Detecta las columnas y permite revisar la tenencia antes de guardarla.</div>
         </div>
         <div data-pm="texto" class="oculto">
           <textarea id="pfTexto" rows="7" placeholder="Un activo por línea, ticker y cantidad:&#10;AAPL 10&#10;GGAL 200&#10;NVDA 15&#10;pesos 150000&#10;US$ 500"></textarea>
-          <button class="btn" style="margin-top:10px" onclick="pfSubirTexto()">Guardar portafolio</button>
+          <button class="btn" style="margin-top:10px" onclick="pfSubirTexto()">Revisar portafolio</button>
         </div>
         <div data-pm="iol" class="oculto">
           <div class="fila"><div><label for="iolU">Usuario de IOL</label><input id="iolU" autocomplete="username"></div><div><label for="iolC">Contraseña</label><input id="iolC" type="password" autocomplete="current-password"></div></div>
@@ -1324,6 +1324,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
           <div class="nota">Usa la API oficial de InvertirOnline (tenés que tenerla habilitada en tu cuenta). La contraseña se usa una sola vez para leer la tenencia y no se guarda. Solo lectura: no puede operar.</div>
         </div>
         <div class="err" id="pfErr"></div>
+        <div class="oculto" id="pfPreview" style="margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:14px" aria-live="polite"></div>
       </div>
       <div class="card" id="pfResumen">
         <div class="vacio"><span class="ic">💼</span><h3>Todavía no cargaste tu portafolio</h3>Subí el archivo de tu broker o escribilo, y te calculo cuánto vale, la frontera eficiente y los pesos óptimos.</div>
@@ -2382,7 +2383,7 @@ function pintarUsuario(){
   else { $("#email").readOnly = false; $("#email").required = true; $("#emailLbl").textContent = "Tu mail (te llega el informe completo)"; }
   if(RES) pintarSeguir();
 }
-async function salir(){ try { await api("logout", {method:"POST"}); } catch(e){} USR = {email:null}; PF = null; pintarUsuario(); vista("analizar"); toast("Sesión cerrada"); }
+async function salir(){ try { await api("logout", {method:"POST"}); } catch(e){} USR = {email:null}; PF = null; pfDescartar(); pintarUsuario(); vista("analizar"); toast("Sesión cerrada"); }
 
 function abrirLogin(motivo, despues){
   tLogin = despues || null;
@@ -2477,12 +2478,48 @@ function pfModo(m){
 async function cargarPortafolio(){
   try { const j = await api("portafolio"); if(j.portafolio){ pintarPortafolio(j); pfSituacion(); if(!OPT) pfOptimizar(); } } catch(e){ $("#pfErr").textContent = e.message; }
 }
+let PF_BORRADOR = null, PF_IMPORTANDO = false;
+function pfDescartar(){ PF_BORRADOR = null; $("#pfPreview").classList.add("oculto"); $("#pfPreview").replaceChildren(); }
+function pfAdvertencias(v){
+  const arr = v?.advertencias || [];
+  return arr.length ? `<div class="nota" style="margin-top:10px;color:var(--amb)">${arr.map(x=>`<div>⚠ ${esc(x)}</div>`).join("")}</div>` : "";
+}
+function pfMostrarBorrador(j){
+  PF_BORRADOR = j.token;
+  const v=j.valuacion, pf=j.portafolio, m=new Map(v.posiciones.map(x=>[x.ticker,x]));
+  const filas=pf.posiciones.map(p=>{
+    const x=m.get(p.ticker);
+    const ref=p.valor_informado != null ? `${nf(p.valor_informado,2)} ${esc(p.moneda_informada || "sin moneda")}` : "–";
+    return `<tr><td class="t">${esc(p.ticker)}</td><td>${nf(p.cantidad,Math.min(6,(String(p.cantidad).split(".")[1]||"").length))}</td><td>${ref}</td><td>${x?nf(x.precio,2):"Sin precio"}</td><td>${x?nf(x.valor_ars,2):"–"}</td></tr>`;
+  }).join("");
+  $("#pfPreview").innerHTML=`<div class="ctit"><h4>Revisá tu tenencia</h4></div><div class="nota">Todavía no se guardó. Compará los tickers y cantidades con el archivo original. El precio y el valor de mercado son en ARS; el importe del broker es sólo una referencia.</div>
+    <div class="scroll"><table class="tbl"><tr><th>Activo</th><th>Cantidad</th><th>Importe broker</th><th>Precio ARS</th><th>Valor ARS</th></tr>${filas}</table></div>
+    <div class="nota">Efectivo informado: ARS $${nf(pf.efectivo?.ARS||0,2)} · USD ${nf(pf.efectivo?.USD||0,2)}</div>
+    <div style="font-size:18px;font-weight:750;margin-top:8px">${v.valuacion_completa?"Valuación actual":"Subtotal verificado (incompleto)"}: ARS $${nf(v.total_ars,2)}${v.total_usd!=null?` · US$ ${nf(v.total_usd,2)}`:""}</div>${pfAdvertencias(v)}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button id="pfConfirmBtn" class="btn" onclick="pfConfirmar()">Confirmar y guardar</button><button class="btn2" onclick="pfDescartar()">Cancelar</button></div>`;
+  $("#pfPreview").classList.remove("oculto");
+}
+function pfAplicarGuardado(j){
+  pfDescartar(); OPT=null; SABER=null; PLAN=null; SIM=null; OPT_SIM=null; HOY=null;
+  if($("#osRes")) $("#osRes").innerHTML="";
+  $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto");
+  pintarPortafolio(j); pfSituacion(); toast("Portafolio guardado"); pfOptimizar();
+}
+async function pfConfirmar(){
+  if(!PF_BORRADOR || PF_IMPORTANDO) return;
+  PF_IMPORTANDO=true; const b=$("#pfConfirmBtn"); b.disabled=true;
+  try { const j=await api("portafolio/confirmar",{method:"POST",body:{token:PF_BORRADOR}}); pfAplicarGuardado(j); }
+  catch(e){ $("#pfErr").textContent = e.message; pfDescartar(); }
+  finally { PF_IMPORTANDO=false; if(b.isConnected)b.disabled=false; }
+}
 async function pfEnviar(promesa, btn){
+  if(PF_IMPORTANDO) return;
+  PF_IMPORTANDO=true; pfDescartar();
   $("#pfErr").textContent = ""; const b = btn ? $(btn) : null, txt = b?.textContent;
   if(b){ b.disabled = true; b.innerHTML = '<span class="spin"></span>Leyendo y valuando…'; }
-  try { const j = await promesa(); pintarPortafolio(j); pfSituacion(); OPT = null; SABER = null; PLAN = null; SIM = null; OPT_SIM = null; if($("#osRes")) $("#osRes").innerHTML = ""; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); toast("Portafolio guardado"); pfOptimizar(); }
+  try { const email=USR.email; const j=await promesa(); if(USR.email===email){ if(j.preview) pfMostrarBorrador(j); else pfAplicarGuardado(j); } }
   catch(e){ $("#pfErr").textContent = e.message; }
-  finally { if(b){ b.disabled = false; b.textContent = txt; } }
+  finally { PF_IMPORTANDO=false; if(b){ b.disabled = false; b.textContent = txt; } }
 }
 function pfSubirTexto(){ pfEnviar(() => api("portafolio/texto", {method:"POST", body:{texto: $("#pfTexto").value}}), "#pfCargar [data-pm=texto] .btn"); }
 function pfIOL(){ const u = $("#iolU").value.trim(), c = $("#iolC").value; if(!u || !c){ $("#pfErr").textContent = "Completá usuario y contraseña de IOL."; return; }
@@ -2496,26 +2533,28 @@ function pintarPortafolio(j){
   PF = j; const V = j.valuacion, pf = j.portafolio;
   $("#pfFuente").textContent = "Cargado: " + (pf.fuente || "") ;
   $("#pfTexto").value = pf.posiciones.map(p => `${p.ticker} ${p.cantidad}`).join("\n") + (pf.efectivo?.ARS ? `\npesos ${pf.efectivo.ARS}` : "") + (pf.efectivo?.USD ? `\nUS$ ${pf.efectivo.USD}` : "");
-  const nAct = V.posiciones.length;
-  $("#pfResumen").innerHTML = `<div class="ctit"><h4>Tu portafolio hoy</h4><span class="sub">CCL $ ${nf(V.ccl,2)}</span></div>
+  const nAct = pf.posiciones.length; const completa = V.valuacion_completa !== false;
+  $("#pfResumen").innerHTML = `<div class="ctit"><h4>${completa ? "Tu portafolio hoy" : "Valuación parcial"}</h4><span class="sub">CCL $ ${nf(V.ccl,2)}</span></div>
     <div style="font-size:34px;font-weight:800;letter-spacing:-.5px">$ ${nf(V.total_ars,0)}</div>
-    <div class="sub" style="font-size:15px;margin-bottom:14px">≈ US$ ${nf(V.total_usd,0)} al dólar CCL</div>
+    <div class="sub" style="font-size:15px;margin-bottom:14px">${completa ? `≈ US$ ${nf(V.total_usd,2)} al dólar CCL` : "Sin total confiable en USD"}</div>
+    ${pfAdvertencias(V)}
     <div class="kpis" style="grid-template-columns:1fr 1fr;margin:0">
       <div class="kpi"><div class="k">Activos</div><div class="v">${nAct}</div><div class="s">${V.sin_precio?.length ? "sin precio: " + esc(V.sin_precio.join(", ")) : "todos con precio"}</div></div>
-      <div class="kpi"><div class="k">Efectivo</div><div class="v">$ ${nf(V.efectivo_ars,0)}</div><div class="s">${nf(V.total_ars ? V.efectivo_ars / V.total_ars * 100 : 0,1)}% del total</div></div>
-      <div class="kpi"><div class="k">Mayor posición</div><div class="v">${esc(V.posiciones[0]?.ticker || "–")}</div><div class="s">${nf((V.posiciones[0]?.peso || 0)*100,1)}% del total</div></div>
-      <div class="kpi"><div class="k">Concentración</div><div class="v">${nf(V.posiciones.reduce((a,p) => a + p.peso*p.peso, 0) * 100, 0)}</div><div class="s">índice HHI (100 = un solo activo)</div></div>
+      <div class="kpi"><div class="k">Efectivo</div><div class="v">$ ${nf(V.efectivo_ars,0)}</div><div class="s">${completa ? nf(V.total_ars ? V.efectivo_ars / V.total_ars * 100 : 0,1)+"% del total" : "Peso no disponible"}</div></div>
+      <div class="kpi"><div class="k">Mayor posición</div><div class="v">${esc(V.posiciones[0]?.ticker || "–")}</div><div class="s">${completa ? nf((V.posiciones[0]?.peso || 0)*100,1)+"% del total" : "Peso no disponible"}</div></div>
+      <div class="kpi"><div class="k">Concentración</div><div class="v">${completa ? nf(V.posiciones.reduce((a,p) => a + p.peso*p.peso, 0) * 100, 0) : "–"}</div><div class="s">índice HHI (100 = un solo activo)</div></div>
     </div>`;
   $("#pfDetalle").classList.remove("oculto");
   ["hacer","ana","sim"].forEach(k => { $("#" + k + "Vacio").classList.add("oculto"); $("#" + k + "Res").classList.remove("oculto"); });
-  $("#pfFecha").textContent = "precios al " + V.fecha.split("-").reverse().join("/");
+  $("#pfFecha").textContent = "Último cierre disponible por activo · consulta " + V.fecha.split("-").reverse().join("/");
   $("#pfTabla").innerHTML = `<tr><th>Activo</th><th>Cantidad</th><th>Precio</th><th>Valor $</th><th>US$</th><th>Peso</th><th></th></tr>` +
-    V.posiciones.map(p => `<tr><td class="t">${esc(p.ticker)} <span class="sub" style="font-weight:400;font-size:11px">${esc(p.tipo)}</span></td><td>${nf(p.cantidad,0)}</td><td>${nf(p.precio)}</td><td>${nf(p.valor_ars,0)}</td><td>${nf(p.valor_usd,0)}</td>
-      <td><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">${nf(p.peso*100,1)}%<div class="barp" style="width:60px"><i style="width:${p.peso*100}%"></i></div></div></td>
+    V.posiciones.map(p => `<tr><td class="t">${esc(p.ticker)} <span class="sub" style="font-weight:400;font-size:11px">${esc(p.tipo)}</span></td><td>${nf(p.cantidad,Math.min(6,(String(p.cantidad).split(".")[1]||"").length))}</td><td>${nf(p.precio)} <span class="sub">${esc(p.fecha_precio || "")}</span></td><td>${nf(p.valor_ars,0)}</td><td>${nf(p.valor_usd,0)}</td>
+      <td><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">${p.peso==null ? "–" : `${nf(p.peso*100,1)}%<div class="barp" style="width:60px"><i style="width:${p.peso*100}%"></i></div>`}</div></td>
       <td style="white-space:nowrap"><button class="mini" onclick="analizarTk('${esc(p.ticker)}')">🔍</button> <button class="mini ${p.seguido ? "on" : ""}" onclick="seguirTk('${esc(p.ticker)}', this)">${p.seguido ? "⭐" : "☆"}</button></td></tr>`).join("") +
-    (V.efectivo_ars ? `<tr><td class="t">Efectivo</td><td></td><td></td><td>${nf(V.efectivo_ars,0)}</td><td>${nf(V.ccl ? V.efectivo_ars / V.ccl : null,0)}</td><td>${nf(V.efectivo_ars / V.total_ars * 100,1)}%</td><td></td></tr>` : "");
+    (V.efectivo_ars ? `<tr><td class="t">Efectivo</td><td></td><td></td><td>${nf(V.efectivo_ars,0)}</td><td>${nf(V.ccl ? V.efectivo_ars / V.ccl : null,0)}</td><td>${completa ? nf(V.efectivo_ars / V.total_ars * 100,1)+"%" : "–"}</td><td></td></tr>` : "");
   const pal = [C.ind, C.cian, C.verde, C.amb, C.vio, C.rosa, "#38bdf8", "#facc15", "#fb7185", "#34d399", "#c084fc", C.gris];
   const lab = V.posiciones.map(p => p.ticker), val = V.posiciones.map(p => p.valor_ars);
+  if(!completa){ OPT=null; SABER=null; PLAN=null; SIM=null; OPT_SIM=null; $("#oRes").classList.add("oculto"); $("#oExtra").classList.add("oculto"); }
   if(V.efectivo_ars){ lab.push("Efectivo"); val.push(V.efectivo_ars); }
   mk("chPf", {type:"doughnut", data:{labels: lab, datasets:[{data: val, backgroundColor: lab.map((_,i) => pal[i % pal.length]), borderColor:"#0c1224", borderWidth:2}]},
     options:{maintainAspectRatio:false, cutout:"62%", plugins:{legend:{position:"right"}, tooltip:{callbacks:{label: c => ` ${c.label}: $ ${nf(c.raw,0)} (${nf(c.raw / val.reduce((a,b)=>a+b,0) * 100,1)}%)`}}}}});
