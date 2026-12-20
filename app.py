@@ -1503,5 +1503,16 @@ def _wa_cartera(email: str) -> Optional[str]:
     return quant_envio.texto_whatsapp(res, _wa_url_base() + "?v=quant")
 
 
+def _wa_portafolio(email: str) -> Optional[str]:
+    pf = db.leer_portafolio(email)
+    if not pf:
+        return None
+    try:
+        v = cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
+    except Exception:  # noqa: BLE001 — sin datos de mercado no se rompe el bot
+        return "No pude valuar tu cartera en este momento (faltan datos de mercado). Probá en un rato."
+    return whatsapp.texto_portafolio(v, _wa_url_base())
+
+
 def _wa_contexto():
-    return whatsapp.Contexto(_wa_url_base, analizar=_wa_analizar, cartera_quant=_wa_cartera)
+    return whatsapp.Contexto(_wa_url_base, analizar=_wa_analizar, cartera_quant=_wa_cartera, portafolio=_wa_portafolio)

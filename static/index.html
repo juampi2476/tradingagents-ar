@@ -1877,7 +1877,7 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     <div class="card oculto" id="waCard">
       <div class="ctit"><h4>💬 WhatsApp</h4><span class="sub" id="waEstado"></span></div>
       <div id="waNo">
-        <p class="sub" style="margin-top:0;line-height:1.55">Recibí en tu WhatsApp los avisos del analista quant, el seguimiento semanal y cuándo termina cada análisis. También podés escribirle al bot: un ticker para ver su último análisis, <b>ANALIZAR</b> y el ticker para uno nuevo, o <b>CARTERA</b>.</p>
+        <p class="sub" style="margin-top:0;line-height:1.55">Recibí en tu WhatsApp los avisos del analista quant, el seguimiento semanal y cuándo termina cada análisis. También podés escribirle al bot: un ticker para ver su último análisis, <b>ANALIZAR</b> y el ticker para uno nuevo, <b>PORTAFOLIO</b> para ver tu cartera o <b>CARTERA</b> para el analista quant.</p>
         <button class="btn" id="waConectar" onclick="waConectar()">💬 Conectar WhatsApp</button>
         <div id="waCodigo" class="oculto" style="margin-top:12px">
           <div class="sub">Mandá este mensaje desde tu WhatsApp (vence en 15 minutos):</div>
@@ -1893,6 +1893,21 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="waSemanal" onchange="waAvisos()"> Seguimiento semanal de mis estrategias</label>
         <label class="switch" style="margin-top:8px"><input type="checkbox" id="waAnalisis" onchange="waAvisos()"> Cuando termina un análisis que pedí</label>
         <div class="nota" id="waUso"></div>
+        <div id="waGuia" style="margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px">
+          <div style="font-weight:700;margin-bottom:6px">🤖 Pedile cosas al bot</div>
+          <div class="sub" style="margin-top:0;line-height:1.55">Escribile al <b id="waBot"></b> desde tu WhatsApp y te contesta al instante:</div>
+          <table style="width:100%;margin-top:8px;font-size:13px;border-collapse:collapse">
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>GGAL</b> (cualquier ticker)</td><td class="sub" style="padding:4px 0">El último análisis que pediste de ese activo</td></tr>
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>ANALIZAR AAPL</b></td><td class="sub" style="padding:4px 0">Un análisis nuevo con los agentes de IA; te avisa por ahí cuando termina (hasta 3 por día)</td></tr>
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>PORTAFOLIO</b></td><td class="sub" style="padding:4px 0">Cómo está tu cartera hoy: total, pesos y ganancia de cada activo</td></tr>
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>CARTERA</b></td><td class="sub" style="padding:4px 0">La cartera del analista quant: qué comprar y qué vender</td></tr>
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>SEGUIDOS</b></td><td class="sub" style="padding:4px 0">Los activos que seguís</td></tr>
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>HOLA</b></td><td class="sub" style="padding:4px 0">El menú con todas las opciones</td></tr>
+            <tr><td style="padding:4px 10px 4px 0;white-space:nowrap"><b>BAJA</b></td><td class="sub" style="padding:4px 0">Desconectar este WhatsApp</td></tr>
+          </table>
+          <a class="btn2" style="text-decoration:none;display:inline-block;margin-top:10px" id="waBotEnlace" target="_blank" rel="noopener">💬 Abrir el chat con el bot</a>
+          <div class="nota">Las actualizaciones programadas de tus activos y estrategias te siguen llegando por mail con la frecuencia que elegiste.</div>
+        </div>
         <button class="btn2" style="margin-top:12px" onclick="waBaja()">Desconectar WhatsApp</button>
       </div>
       <div class="err" id="waErr"></div>
@@ -2687,6 +2702,8 @@ async function cargarWhatsApp(){
   $("#waNum").textContent = WA.numero;
   $("#waQuant").checked = !!WA.avisos.quant; $("#waSemanal").checked = !!WA.avisos.semanal; $("#waAnalisis").checked = !!WA.avisos.analisis;
   $("#waUso").textContent = `Este mes: ${WA.enviados_mes} de ${WA.tope_mes} mensajes.`;
+  $("#waBot").textContent = WA.bot || "número del bot"; if(WA.bot_enlace) $("#waBotEnlace").href = WA.bot_enlace;
+  $("#waBotEnlace").classList.toggle("oculto", !WA.bot_enlace);
   if(WA.vinculado){ $("#waCodigo").classList.add("oculto"); if(WA_POLL){ clearInterval(WA_POLL); WA_POLL = null; toast("✅ WhatsApp conectado"); } }
   pintarQuantWa();
 }

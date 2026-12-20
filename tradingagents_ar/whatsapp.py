@@ -150,7 +150,9 @@ def estado(email: str) -> dict:
     activo = bool(v and v["estado"] == "activo" and v.get("wa_id"))
     return {"disponible": habilitado(), "vinculado": activo, "numero": _enmascarar(v.get("wa_id")) if activo else "",
             "avisos": _avisos_de(v), "baja": bool(v and v["estado"] == "baja"),
-            "enviados_mes": _salientes_mes(email), "tope_mes": int(_cfg("WA_MAX_MES", "90"))}
+            "enviados_mes": _salientes_mes(email), "tope_mes": int(_cfg("WA_MAX_MES", "90")),
+            "bot": f"+{numero()}" if habilitado() and numero() else "",
+            "bot_enlace": f"https://wa.me/{numero()}?text=HOLA" if habilitado() and numero() else ""}
 
 
 def nuevo_codigo(email: str) -> dict:
@@ -348,6 +350,36 @@ def _usd(x) -> str:
     return f"US$ {float(x):,.0f}".replace(",", ".")
 
 
+def _ars(x) -> str:
+    return f"$ {float(x):,.0f}".replace(",", ".")
+
+
+def texto_portafolio(v: dict, url: str) -> str:
+    """Resumen de la valuación de la cartera del usuario (portafolio.valuar) para mandar por WhatsApp."""
+    lin = [f"💼 *Tu cartera hoy* ({_fecha(v.get('fecha'))})"]
+    tot = _ars(v.get("total_ars") or 0)
+    if v.get("total_usd") is not None:
+        tot += f" · {_usd(v['total_usd'])}"
+    lin.append(f"Total: {tot}")
+    if v.get("ccl"):
+        lin.append(f"Dólar CCL: {_ars(v['ccl'])}")
+    pos = v.get("posiciones") or []
+    if pos:
+        lin.append("")
+    for x in pos[:12]:
+        peso = f"{x['peso']:.0%} · " if x.get("peso") is not None else ""
+        gan = f" · {_pct(x['ganancia_pct'])} desde la compra" if x.get("ganancia_pct") is not None else ""
+        lin.append(f"• *{x['ticker']}*: {peso}{_ars(x['valor_ars'])}{gan}")
+    if len(pos) > 12:
+        lin.append(f"…y {len(pos) - 12} activos más.")
+    if v.get("efectivo_ars"):
+        lin.append(f"• Efectivo: {_ars(v['efectivo_ars'])}")
+    if v.get("sin_precio"):
+        lin.append(f"\n⚠️ Sin precio hoy: {', '.join(v['sin_precio'][:8])}. El total no los incluye.")
+    lin.append(f"\nDetalle, frontera eficiente y simulaciones: {url}?v=portafolio\nNo es asesoramiento financiero.")
+    return "\n".join(lin)[:3900]
+
+
 def aviso_quant(email: str, res: dict, url: str, texto_largo: str) -> tuple[bool, str] | None:
     if not vinculado(email):
         return None
@@ -455,18 +487,21 @@ def procesar(payload: dict, ctx: "Contexto"):
 class Contexto:
     """Lo que el bot necesita de la aplicación, inyectado desde app.py (así este módulo no depende de app.py)."""
 
-    def __init__(self, url_base, analizar=None, ultimo_analisis=None, cartera_quant=None, seguidos=None):
+    def __init__(self, url_base, analizar=None, ultimo_analisis=None, cartera_quant=None, seguidos=None,
+                 portafolio=None):
         self.url_base = url_base            # función () -> url pública con «/» al final
         self.analizar = analizar            # función (email, ticker) -> (ok, mensaje)
         self.ultimo_analisis = ultimo_analisis or db.ultimo_analisis
         self.cartera_quant = cartera_quant  # función (email) -> texto o None
         self.seguidos = seguidos or (lambda e: [s["ticker"] for s in db.seguimientos(e)])
+        self.portafolio = portafolio        # función (email) -> texto o None (si no cargó su cartera)
 
 
 def _menu(url: str) -> str:
     return ("🤖 *TradingAgents-AR* — escribí:\n"
             "• Un ticker (ej. *AAPL*, *GGAL*): el último análisis\n"
             "• *ANALIZAR AAPL*: un análisis nuevo (tarda unos minutos, te aviso)\n"
+            "• *PORTAFOLIO*: cómo está tu cartera hoy\n"
             "• *CARTERA*: lo último del analista quant\n"
             "• *SEGUIDOS*: los activos que seguís\n"
             "• *BAJA*: dejar de recibir mensajes\n\n"
@@ -496,6 +531,10 @@ def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | No
     email = v["email"]
     if t in ("", "HOLA", "AYUDA", "MENU", "MENÚ", "?", "INICIO"):
         return _menu(url)
+    if t in ("PORTAFOLIO", "PORTFOLIO", "MI CARTERA", "MICARTERA", "TENENCIA"):
+        txt = ctx.portafolio(email) if ctx.portafolio else None
+        return txt or ("Todavía no cargaste tu cartera. Subila en la página, en Mi cartera hoy: "
+                       f"{url}?v=portafolio")
     if t in ("CARTERA", "QUANT"):
         txt = ctx.cartera_quant(email) if ctx.cartera_quant else None
         return txt or ("Todavía no tenés cartera del analista quant. Armala en la página, en Analista quant: "

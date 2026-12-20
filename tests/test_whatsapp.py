@@ -240,6 +240,10 @@ class WhatsAppTest(unittest.TestCase):
         self.assertEqual(preguntar("analizar ggal"), "Empecé GGAL")
         self.assertEqual(self.pedidos, [(EMAIL, "GGAL")])
         self.assertEqual(preguntar("cartera"), "Cartera de prueba")
+        self.assertIn("Mi cartera hoy", preguntar("portafolio"))      # sin cartera cargada
+        self.ctx.portafolio = lambda e: "Portafolio de prueba"
+        self.assertEqual(preguntar("Portafolio"), "Portafolio de prueba")
+        self.assertIn("PORTAFOLIO", preguntar("menu"))
         self.assertIn("AAPL, GGAL", preguntar("seguidos"))
         self.assertIn("No entendí", preguntar("¿qué hago con mi vida?"))
 
@@ -268,6 +272,16 @@ class WhatsAppTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(len(self.enviados), n + 1)          # ya va directo al formato que funcionó
         self.assertEqual(self.enviados[-1]["json"]["to"], "54351151234567")
+
+    def test_texto_portafolio(self):
+        v = {"fecha": "2026-12-20", "ccl": 1500.0, "total_ars": 1_500_000.0, "total_usd": 1000.0, "efectivo_ars": 150_000.0,
+             "sin_precio": ["AL30"], "posiciones": [
+                 {"ticker": "GGAL", "valor_ars": 900_000.0, "peso": 0.6, "ganancia_pct": 12.34},
+                 {"ticker": "AAPL", "valor_ars": 450_000.0, "peso": 0.3}]}
+        t = wa.texto_portafolio(v, "https://x/")
+        for pedazo in ("$ 1.500.000 · US$ 1.000", "*GGAL*: 60% · $ 900.000 · +12,3% desde la compra", "*AAPL*: 30%",
+                       "Efectivo: $ 150.000", "AL30", "https://x/?v=portafolio"):
+            self.assertIn(pedazo, t)
 
     def test_variantes_argentinas(self):
         # 549 + característica (3, 2 o 4 dígitos) + número  →  54 + característica + 15 + número
