@@ -230,7 +230,12 @@ def panel(hoy: dt.date | None = None) -> dict:
         if ny and ar:
             pares.append({"serie": "20" + serie, "global": ny["ticker"], "bonar": ar["ticker"],
                           "diferencia_tir": round(ar["tir"] - ny["tir"], 2)})
-    return {"soberanos": sob, "cer": _cer(hoy), "pares_ley": pares, "riesgo_pais": rp,
+    try:
+        from .renta_fija import letras
+        fija = letras()
+    except Exception:  # noqa: BLE001
+        fija = []
+    return {"soberanos": sob, "cer": _cer(hoy), "tasa_fija": fija, "pares_ley": pares, "riesgo_pais": rp,
             "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M"),
             "fuentes": "Precios: BYMA vía data912 (con demora). TIR CER: ArgentinaDatos (Docta Capital). "
                        "Soberanos en dólares: cálculo propio con las condiciones de emisión."}

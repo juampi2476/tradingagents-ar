@@ -1,9 +1,10 @@
 """Definición de instrumentos del mercado argentino.
 
-Cuatro tipos:
+Cinco tipos:
   - "cedear": se opera en BYMA en pesos (ticker.BA), el subyacente cotiza en EE.UU.
   - "local":  acción argentina en BYMA (ticker.BA), opcionalmente con ADR en NY.
   - "futuro": contrato de MATba-Rofex (hoy A3 Mercados), vía Primary API / pyRofex.
+  - "bono": bono o letra argentina (soberano en dólares, CER o tasa fija en pesos); se analiza por su tasa.
   - "exterior": acción, ETF o cripto que cotiza afuera (EE.UU., Brasil, Europa, Japón); se analiza en su moneda
     con el símbolo de Yahoo Finance (PLTR, BTC-USD, PETR4.SA, SAP.DE, 7203.T).
 
@@ -56,7 +57,14 @@ class Instrumento:
         return self.tipo == "exterior"
 
     @property
+    def es_bono(self):
+        return self.tipo == "bono"
+
+    @property
     def moneda(self) -> str:
+        if self.tipo == "bono":
+            from .bonos import SOBERANOS
+            return "USD" if self.ticker in SOBERANOS else "ARS"
         if self.tipo != "exterior":
             return "ARS"
         return moneda_exterior(self.ticker)
@@ -75,6 +83,9 @@ NOMBRE_MONEDA = {"ARS": "pesos", "USD": "dólares", "BRL": "reales", "EUR": "eur
 
 
 def moneda_de(ticker: str, tipo: str | None) -> str:
+    if tipo == "bono":
+        from .bonos import SOBERANOS
+        return "USD" if ticker.upper() in SOBERANOS else "ARS"
     return moneda_exterior(ticker) if tipo == "exterior" else "ARS"
 
 
@@ -151,6 +162,13 @@ NOMBRES = {
 def resolver(ticker: str, tipo: Optional[str] = None) -> Instrumento:
     """Convierte un ticker escrito a mano en un Instrumento."""
     t = ticker.upper().replace(".BA", "")
+    if tipo == "bono":
+        from .renta_fija import base
+        from .bonos import SOBERANOS
+        b = base(ticker)
+        nombre = SOBERANOS[b][2] if b in SOBERANOS else ("bonos CER Argentina" if b.startswith(("TZX", "TX", "X", "DIC", "PAR", "CUAP"))
+                                                       else "LECAP tasa fija Tesoro Argentina")
+        return Instrumento(b, "bono", None, None, None, nombre)
     if tipo == "exterior":
         sim = simbolo_exterior(ticker.upper().strip())
         return Instrumento(sim, "exterior", sim, None, None, nombre_exterior(sim))

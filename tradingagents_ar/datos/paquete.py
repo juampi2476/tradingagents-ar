@@ -186,14 +186,29 @@ def _futuro(inst, hasta: str) -> dict | None:
     return out
 
 
+def _consulta_noticias(inst, ficha: dict | None) -> str:
+    if ficha:
+        from ..renta_fija import NOTICIAS
+        return NOTICIAS[ficha["tipo"]]
+    return f'"{inst.nombre_busqueda}"'
+
+
 def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
     """Paquete completo para la página y el mail."""
     if inst.es_futuro:
         df = df_local if df_local is not None else rofex.historico(inst.ticker, hasta, 400)
         ext = pd.DataFrame()
+    elif getattr(inst, "es_bono", False):
+        from .. import renta_fija
+        df = df_local if df_local is not None else renta_fija.historia(inst.ticker)
+        ext = pd.DataFrame()
     else:
         df = df_local if df_local is not None else mercado.precios(inst.yahoo_local, hasta, 400)
         ext = mercado.precios(inst.yahoo_externo, hasta, 400) if inst.yahoo_externo else pd.DataFrame()
+    ficha = None
+    if getattr(inst, "es_bono", False):
+        from .. import renta_fija
+        ficha = renta_fija.ficha(inst.ticker)
     paq = {
         "instrumento": {"ticker": inst.ticker, "tipo": inst.tipo, "nombre": inst.nombre_busqueda,
                         "externo": inst.yahoo_externo, "ratio": inst.ratio,
@@ -208,9 +223,16 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
         "fundamentos": _fundamentos(inst, hasta),
         "futuro": _futuro(inst, hasta),
         "noticias": {
-            "activo": noticias.lista(f'"{inst.nombre_busqueda}"', hasta, 14, 12),
+            "activo": noticias.lista(_consulta_noticias(inst, ficha), hasta, 14, 12),
             "local": noticias.lista(noticias.CONSULTA_LOCAL, hasta, 7, 10),
             "global": noticias.lista(noticias.CONSULTA_GLOBAL, hasta, 7, 8),
         },
     }
+    if ficha:
+        from .. import renta_fija
+        paq["fundamentos"] = renta_fija.fundamentos_pagina(ficha)
+        paq["renta_fija"] = {k: v for k, v in ficha.items() if k != "metricas"} | {"metricas": {
+            k: v for k, v in ficha["metricas"].items() if k != "flujos"}, "flujos": ficha["metricas"].get("flujos")}
+        if not paq["resumen"]:
+            paq["resumen"] = {"ultimo": ficha.get("precio"), "var_1d": ficha.get("var_dia"), "fecha": hasta}
     return paq
