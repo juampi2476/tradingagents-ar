@@ -77,6 +77,28 @@ class Mapa(unittest.TestCase):
                         "Servicios públicos", "Inmobiliario"})
         self.assertEqual(m["moneda"], "USD")
 
+    def test_todos_los_indices(self):
+        esperado = {"sp500": 503, "ndx": 101, "dow": 30, "europa": 50}
+        for u in ("sp500", "ndx", "dow", "brasil", "europa", "japon", "cripto", "etfs"):
+            with self.subTest(u=u), patch.object(mapa_calor, "_cierres", side_effect=cierres_falsos):
+                mapa_calor._DESCARGAS.clear()
+                m = mapa_calor.calcular(u, "1M")
+                lista = mapa_calor._lista(u)
+                self.assertEqual(len(m["filas"]), len(lista))
+                if u in esperado:
+                    self.assertEqual(len(lista), esperado[u])
+                self.assertNotIn("Otros", {f["sector"] for f in m["filas"]})
+                self.assertEqual(len({f["ticker"] for f in m["filas"]}), len(m["filas"]))   # sin repetidos
+        self.assertEqual(mapa_calor.MONEDAS["japon"], "JPY")
+        self.assertIn(("BTC", "BTC-USD", "Bitcoin", "Capa 1"), mapa_calor._lista("cripto"))
+        self.assertIn("GOOGL", [x[0] for x in mapa_calor._lista("dow")])
+        self.assertNotIn("VZ", [x[0] for x in mapa_calor._lista("dow")])
+
+    def test_cripto_usa_el_volumen_en_dolares(self):
+        with patch.object(mapa_calor, "_cierres", side_effect=cierres_falsos):
+            m = mapa_calor.calcular("cripto", "1D")
+        self.assertTrue(all(f["monto"] == 1000 for f in m["filas"]))
+
     def test_variacion_por_periodo(self):
         idx = pd.bdate_range("2025-12-01", periods=60)
         s = pd.Series(np.arange(100.0, 160.0), index=idx)

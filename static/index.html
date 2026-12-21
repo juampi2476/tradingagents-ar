@@ -1926,7 +1926,12 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     <div class="workspace-title"><h2>Mapa de calor</h2><p>Todo el mercado de un vistazo, sector por sector: acciones argentinas, CEDEARs o el S&amp;P 500 completo. Tocá un sector para agrandarlo y un activo para analizarlo.</p></div>
     <div class="card hm">
       <div class="hm-bar">
-        <span>Mapa</span><select id="hmUni" aria-label="Mapa"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option><option value="sp500">S&amp;P 500 (EE.UU.)</option></select>
+        <span>Mapa</span><select id="hmUni" aria-label="Mapa">
+          <optgroup label="Argentina"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option></optgroup>
+          <optgroup label="Estados Unidos"><option value="sp500">S&amp;P 500</option><option value="ndx">Nasdaq 100</option><option value="dow">Dow Jones 30</option></optgroup>
+          <optgroup label="Resto del mundo"><option value="brasil">Brasil · Ibovespa (principales)</option><option value="europa">Europa · Euro Stoxx 50</option><option value="japon">Japón · Nikkei 225 (principales)</option></optgroup>
+          <optgroup label="Otros"><option value="cripto">Cripto (las 30 más grandes)</option><option value="etfs">ETFs (índices, sectores, países, materias primas, bonos)</option></optgroup>
+        </select>
         <span>Período</span><select id="hmPer" aria-label="Período"><option>1D</option><option>1S</option><option>1M</option><option>3M</option><option>YTD</option><option>1A</option></select>
         <input id="hmBus" placeholder="/ buscar ticker" aria-label="Buscar ticker" autocomplete="off" spellcheck="false">
         <span class="sp"></span><span class="hm-est" id="hmEstado"></span>
@@ -2910,14 +2915,15 @@ function squarify(items, x, y, w, h){
 }
 function pintarCalor(){
   if(!CALOR) return;
-  const filas = CALOR.filas || [], r = CALOR.resumen || {}, cur = CALOR.moneda === "USD" ? "US$" : "$";
-  const nombreMapa = {acciones:"Acciones BYMA", cedears:"CEDEARs BYMA", sp500:"S&P 500"}[CALOR.universo];
+  const filas = CALOR.filas || [], r = CALOR.resumen || {}, cur = ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥"}[CALOR.moneda] || "$");
+  const nombreMapa = {acciones:"Acciones BYMA", cedears:"CEDEARs BYMA", sp500:"S&P 500", ndx:"Nasdaq 100", dow:"Dow Jones 30",
+    brasil:"Brasil", europa:"Euro Stoxx 50", japon:"Japón", cripto:"Cripto", etfs:"ETFs"}[CALOR.universo] || CALOR.universo;
   $("#hmEstado").innerHTML = `<b>${esc(nombreMapa)}</b> · ${esc(CALOR.periodo)} · ${filas.length} activos · con demora · ${esc(CALOR.hora || "")}`;
   $("#calRes").innerHTML = filas.length ? `<span>▲ <b class="pos">${r.suben}</b> suben</span><span>▼ <b class="neg">${r.bajan}</b> bajan</span><span>= ${r.sin_cambio} sin cambio</span>` +
     (r.promedio != null ? `<span>Promedio ${pc(r.promedio)}</span>` : "") : "";
   const m = HM_ESCALA[CALOR.periodo] || 3, pasos = [-m, -m*2/3, -m/3, 0, m/3, m*2/3, m];
   $("#hmLey").innerHTML = pasos.map(v => `<i style="background:${colorCalor(v)}">${v > 0 ? "+" : ""}${nf(v, Number.isInteger(v) ? 0 : 1)}%</i>`).join("");
-  $("#calNota").textContent = `Color: variación ${({"1D":"del día","1S":"de la semana","1M":"del último mes","3M":"de los últimos 3 meses","YTD":"en lo que va del año","1A":"del último año"})[CALOR.periodo]}${CALOR.moneda === "USD" ? " en dólares" : " en pesos"}. Tamaño: ${CALOR.tamano}. Fuente: ${CALOR.fuente}. Es información de mercado, no una recomendación.`;
+  $("#calNota").textContent = `Color: variación ${({"1D":"del día","1S":"de la semana","1M":"del último mes","3M":"de los últimos 3 meses","YTD":"en lo que va del año","1A":"del último año"})[CALOR.periodo]}${({USD:" en dólares", BRL:" en reales", EUR:" en euros", JPY:" en yenes"})[CALOR.moneda] || " en pesos"}. Tamaño: ${CALOR.tamano}. Fuente: ${CALOR.fuente}. Es información de mercado, no una recomendación.`;
   const caja = $("#calGrid");
   if(!filas.length){ caja.innerHTML = `<div class="vacio" style="padding:20px">Todavía no hay operaciones para este mapa.</div>`; return; }
   const sec = {}; filas.forEach(f => (sec[f.sector] = sec[f.sector] || []).push(f));
@@ -2944,10 +2950,10 @@ function pintarCalor(){
 }
 window.addEventListener("resize", () => { if($("#v-calor")?.classList.contains("on")) { clearTimeout(window.__calR); window.__calR = setTimeout(pintarCalor, 150); } });
 function filaCalor(t){ return (CALOR?.filas || []).find(f => f.ticker === t); }
-function analizableCalor(t){ return CALOR?.universo !== "sp500" || (CFG?.sugerencias || []).some(s => s.ticker === t); }
+function analizableCalor(t){ return ["acciones", "cedears"].includes(CALOR?.universo) || (CFG?.sugerencias || []).some(s => s.ticker === t); }
 function tipCalor(ev, f){
   const tip = $("#hmTip"); if(!f){ tip.classList.add("oculto"); return; }
-  const cur = CALOR.moneda === "USD" ? "US$" : "$";
+  const cur = ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥"}[CALOR.moneda] || "$");
   tip.innerHTML = `<b>${esc(f.ticker)}</b> · ${esc(f.nombre)}<br><span style="color:#8a93a6">${esc(f.sector)}</span><br>` +
     `<span class="${cls(f.pct)}">${f.pct > 0 ? "+" : ""}${nf(f.pct, 2)}%</span> ${esc(CALOR.periodo)} · ${cur} ${nf(f.precio, 2)}<br>` +
     `<span style="color:#8a93a6">Operado: ${cur} ${nf(f.monto / 1e6, 1)} M</span>` + (analizableCalor(f.ticker) ? `<br><span style="color:#a5b4fc">Tocá para analizarlo</span>` : "");
@@ -2963,7 +2969,7 @@ async function cargarCalor(){
   clearInterval(CALOR_T); clearTimeout(CALOR_POLL);
   const uni = $("#hmUni").value, per = $("#hmPer").value;
   if(!CALOR || CALOR.universo !== uni || CALOR.periodo !== per)
-    $("#calGrid").innerHTML = `<div class="vacio" style="padding:20px"><span class="spin"></span> ${uni === "sp500" || per !== "1D" ? "Juntando los precios de cada activo (la primera vez tarda hasta un minuto)…" : "Cargando…"}</div>`;
+    $("#calGrid").innerHTML = `<div class="vacio" style="padding:20px"><span class="spin"></span> ${!["acciones", "cedears"].includes(uni) || per !== "1D" ? "Juntando los precios de cada activo (la primera vez tarda hasta un minuto)…" : "Cargando…"}</div>`;
   try {
     const r = await fetch(`api/mapa-calor?universo=${uni}&periodo=${per}`);
     if(r.status === 202){ CALOR_POLL = setTimeout(cargarCalor, 4000); return; }

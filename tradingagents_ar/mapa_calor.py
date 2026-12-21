@@ -24,7 +24,7 @@ from .instrumentos import NOMBRES
 AR = dt.timezone(dt.timedelta(hours=-3))
 MAX_ACCIONES = 70
 MAX_CEDEARS = 120
-UNIVERSOS = ("acciones", "cedears", "sp500")
+UNIVERSOS = ("acciones", "cedears", "sp500", "ndx", "dow", "brasil", "europa", "japon", "cripto", "etfs")
 PERIODOS = {"1D": 1, "1S": 5, "1M": 21, "3M": 63, "YTD": None, "1A": 252}
 TTL = {"1D": 300, "otro": 1800}          # segundos de caché
 
@@ -140,8 +140,8 @@ def _cierres_cache(simbolos: list[str], ttl: float = 1800) -> tuple[pd.DataFrame
         datos = _cierres(list(clave))
         if not datos[0].empty:
             _DESCARGAS[clave] = (time.time(), datos)
-            for vieja in sorted(_DESCARGAS, key=lambda k: _DESCARGAS[k][0])[:-3]:
-                del _DESCARGAS[vieja]           # a lo sumo 3 descargas en memoria (S&P 500, acciones y CEDEARs)
+            for vieja in sorted(_DESCARGAS, key=lambda k: _DESCARGAS[k][0])[:-6]:
+                del _DESCARGAS[vieja]           # a lo sumo 6 descargas en memoria a la vez
         return datos
 
 
@@ -178,19 +178,39 @@ def _con_periodo(filas: list, periodo: str, sufijo: str) -> list:
     return out
 
 
-def _sp500(periodo: str) -> list:
-    yahoo = {s: s.replace(".", "-") for s, _, _ in SP500}          # BRK.B -> BRK-B en Yahoo
-    cierre, volumen = _cierres_cache(list(yahoo.values()))
+def _lista(universo: str) -> list:
+    """(símbolo, símbolo en Yahoo, nombre, sector) de cada componente del índice."""
+    from .datos import indices_mundo as I
+    sp = {s: (n, sec) for s, n, sec in SP500}
+    if universo == "sp500":
+        return [(s, s.replace(".", "-"), n, sec) for s, n, sec in SP500]          # BRK.B -> BRK-B en Yahoo
+    if universo in ("ndx", "dow"):
+        out = []
+        for s in (I.NDX if universo == "ndx" else I.DOW):
+            n, sec = I.NDX_FUERA_SP500.get(s) or sp.get(s) or (s, "Otros")
+            out.append((s, s, n, sec))
+        return out
+    return {"brasil": I.BRASIL, "europa": I.EUROPA, "japon": I.JAPON, "cripto": I.CRIPTO, "etfs": I.ETFS}[universo]
+
+
+MONEDAS = {"sp500": "USD", "ndx": "USD", "dow": "USD", "cripto": "USD", "etfs": "USD", "brasil": "BRL", "europa": "EUR",
+           "japon": "JPY"}
+
+
+def _indice(universo: str, periodo: str) -> list:
+    lista = _lista(universo)
+    cierre, volumen = _cierres_cache([y for _, y, _, _ in lista])
     hoy, out = dt.date.today(), []
-    for s, nombre, sector in SP500:
-        col = yahoo[s]
+    for s, col, nombre, sector in lista:
         if col not in cierre:
             continue
         v = _variacion(cierre[col], periodo, hoy)
         c = cierre[col].dropna()
         if v is None or c.empty or abs(v) > 300:
             continue
-        monto = float((cierre[col] * volumen[col]).dropna().tail(20).mean() or 0)
+        # en cripto Yahoo ya informa el volumen en dólares; en el resto es cantidad de acciones
+        diario = volumen[col] if universo == "cripto" else cierre[col] * volumen[col]
+        monto = float(diario.dropna().tail(20).mean() or 0)
         if monto <= 0:
             continue
         out.append({"ticker": s, "nombre": nombre, "sector": sector, "pct": v, "precio": round(float(c.iloc[-1]), 2),
@@ -200,10 +220,11 @@ def _sp500(periodo: str) -> list:
 
 
 def calcular(universo: str, periodo: str) -> dict:
-    if universo == "sp500":
-        filas = _sp500(periodo)
-        moneda, fuente = "USD", "Yahoo Finance (cierres diarios, con demora)"
-        tam = "promedio de monto operado de los últimos 20 días, en dólares"
+    if universo not in ("acciones", "cedears"):
+        filas = _indice(universo, periodo)
+        moneda, fuente = MONEDAS[universo], "Yahoo Finance (cierres diarios, con demora)"
+        tam = "promedio de monto operado de los últimos 20 días, en " + \
+            {"USD": "dólares", "BRL": "reales", "EUR": "euros", "JPY": "yenes"}[moneda]
     else:
         panel = mercado_ar._live("arg_stocks" if universo == "acciones" else "arg_cedears")
         filas = _filas(panel, MAX_ACCIONES if universo == "acciones" else MAX_CEDEARS,
