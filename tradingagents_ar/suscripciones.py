@@ -11,6 +11,7 @@ Variables de entorno:
   MP_SUS_ACCESS_TOKEN     token de la cuenta que cobra (TEST-… en pruebas, APP_USR-… en producción)
   MP_SUS_WEBHOOK_SECRET   clave secreta de las notificaciones (panel de Mercado Pago → Webhooks)
   SUSCRIPCIONES_ACTIVAS   "1" aplica los límites por plan. Sin esto, todos usan todo como hasta ahora.
+  CUENTAS_SIN_CARGO       mails (separados por coma) con acceso completo, sin límites y sin cobro.
   MP_SUS_PAGADOR_PRUEBA   (solo pruebas) mail del usuario de prueba comprador de Mercado Pago
   PUBLIC_URL / RENDER_EXTERNAL_URL  url pública para la vuelta del checkout y las notificaciones
 """
@@ -85,6 +86,14 @@ def _piloto_valido(email: str | None) -> bool:
             and bool(permitido) and bool(email) and email.strip().casefold() == permitido
             and bool(re.fullmatch(r"test_user_[0-9]+@testuser\.com", comprador, re.I))
             and vendedor.isdigit())
+
+
+def sin_cargo(email: str | None) -> bool:
+    """Cuenta designada en CUENTAS_SIN_CARGO: acceso completo, sin límite de análisis y sin cobro."""
+    if not email:
+        return False
+    lista = {m.strip().casefold() for m in re.split(r"[,;\s]+", os.getenv("CUENTAS_SIN_CARGO", "")) if m.strip()}
+    return email.strip().casefold() in lista
 
 
 def activas(email: str | None = None) -> bool:
@@ -228,6 +237,8 @@ def plan_de(email: str | None) -> dict:
         return {"plan": "quantpro", "origen": "sin_limites"}
     if not email:
         return {"plan": "free", "origen": "free"}
+    if sin_cargo(email):
+        return {"plan": "quantpro", "origen": "sin_cargo"}
     f = _asegurar(email)
     p = _suscripcion_vigente(f)
     if p:
@@ -262,7 +273,7 @@ def uso_mes(email: str) -> int:
 
 def consumir_analisis(email: str | None) -> None:
     """Cuenta un análisis con IA del mes; corta con 402 si ya usó los de su plan."""
-    if not activas(email):
+    if not activas(email) or sin_cargo(email):
         return
     if not email:
         raise HTTPException(401, "Entrá con tu mail para pedir análisis con IA.")
@@ -373,6 +384,8 @@ def crear(email: str, plan: str, email_mp: str | None = None, confirmar_cambio: 
     """Crea la suscripción pendiente en Mercado Pago y devuelve el enlace donde el usuario carga su tarjeta."""
     if plan not in PAGOS:
         raise HTTPException(400, "Plan inválido.")
+    if sin_cargo(email):
+        raise HTTPException(409, "Tu cuenta ya tiene acceso completo sin cargo; no hace falta suscribirse.")
     if not cobro_habilitado(email):
         raise HTTPException(503, "Las suscripciones todavía no están habilitadas.")
     if piloto():
@@ -701,7 +714,8 @@ def estado(email: str) -> dict:
                         "pagado_hasta": f.get("pagado_hasta"),
                         "pendiente_link": f.get("init_point") if f.get("estado") == "pending" else None}
         if f.get("preapproval_id") else None,
-        "uso": {"analisis": uso_mes(email) if activas(email) else 0, "tope": PLANES[plan_actual]["analisis_mes"]},
+        "uso": {"analisis": uso_mes(email) if activas(email) else 0, "tope": PLANES[plan_actual]["analisis_mes"],
+                "ilimitado": p["origen"] == "sin_cargo"},
         "planes": [{"id": k, **{c: v[c] for c in ("nombre", "precio", "fundador", "analisis_mes")}} for k, v in PLANES.items()],
         "cupos_fundador": cupos_fundador_restantes(), "cobros_fundador": COBROS_FUNDADOR,
         "cobros_fundador_restantes": _fundador_restantes(email),

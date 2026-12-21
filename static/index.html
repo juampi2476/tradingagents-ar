@@ -2557,10 +2557,11 @@ async function cargarPlan(){
   const S = await cargarSuscripcion();
   if(!S || !S.plan){ return; }
   $("#plNombre").textContent = S.plan_nombre;
-  $("#plOrigen").textContent = S.origen === "prueba" ? "prueba gratis" : S.origen === "suscripcion" ? "suscripción activa" : S.origen === "sin_limites" ? "acceso completo" : "";
+  $("#plOrigen").textContent = S.origen === "prueba" ? "prueba gratis" : S.origen === "suscripcion" ? "suscripción activa" : S.origen === "sin_limites" ? "acceso completo" : S.origen === "sin_cargo" ? "acceso completo sin cargo" : "";
   $("#plDetalle").textContent = S.origen === "prueba" ? `Tu prueba de Quant Pro termina el ${fechaCorta(S.prueba_hasta)}.` :
-    S.origen === "sin_limites" ? "Por ahora todas las herramientas están habilitadas para todos." : "";
-  $("#plUso").textContent = S.activas ? `Análisis con IA este mes: ${S.uso.analisis} de ${S.uso.tope}.` : "";
+    S.origen === "sin_limites" ? "Por ahora todas las herramientas están habilitadas para todos." :
+    S.origen === "sin_cargo" ? "Tu cuenta tiene todas las herramientas habilitadas, sin límites y sin cobro." : "";
+  $("#plUso").textContent = S.activas && !S.uso.ilimitado ? `Análisis con IA este mes: ${S.uso.analisis} de ${S.uso.tope}.` : "";
   const sus = S.suscripcion;
   $("#plSus").classList.toggle("oculto", !sus);
   if(sus){
@@ -2581,7 +2582,7 @@ async function cargarPlan(){
   $("#plPlanes").innerHTML = S.planes.map(p => {
     const actual = S.plan === p.id && S.origen === "suscripcion";
     const precio = p.precio ? (fundador ? `<span style="text-decoration:line-through;opacity:.6">${pesos(p.precio)}</span> <b>${pesos(p.fundador)}</b>` : `<b>${pesos(p.precio)}</b>`) + " / mes" : "<b>$0</b>";
-    const boton = !p.precio ? "" : actual ? `<div class="sub" style="margin-top:8px">Tu plan actual</div>` :
+    const boton = !p.precio || S.origen === "sin_cargo" ? "" : actual ? `<div class="sub" style="margin-top:8px">Tu plan actual</div>` :
       `<button class="btn" style="margin-top:10px;width:100%" ${S.cobro ? "" : "disabled"} onclick="planSuscribir('${p.id}', this)">Suscribirme a ${esc(p.nombre)}</button>`;
     return `<div style="padding:14px;border:1px solid var(--line);border-radius:12px"><div style="font-weight:800;font-size:18px">${esc(p.nombre)}</div>
       <div style="margin:6px 0">${precio}</div><div class="sub">${p.analisis_mes} análisis con IA por mes</div>${boton}</div>`;
