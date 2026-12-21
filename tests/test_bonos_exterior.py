@@ -42,6 +42,16 @@ class Soberanos(unittest.TestCase):
         self.assertAlmostEqual(m["paridad"], 72.32, delta=0.1)
         self.assertAlmostEqual(m["valor_tecnico"], 96.03, delta=0.02)
 
+    def test_coincide_con_referencias_independientes(self):
+        # Puente, diciembre 2026 (paridad y valor técnico publicados -> precio; TIR y duration publicadas)
+        for tk, paridad, tecnico, tir, dur in [("AE38", 71.93, 102.26, 13.13, 3.86), ("GD46", 70.53, 92.61, 10.63, 5.62),
+                                               ("GD30", 87.57, 64.22, 9.52, 1.60)]:
+            m = B.metricas(tk, paridad / 100 * tecnico, dt.date(2026, 12, 21))
+            self.assertAlmostEqual(m["valor_tecnico"], tecnico, delta=0.01, msg=tk)
+            self.assertAlmostEqual(m["paridad"], paridad, delta=0.1, msg=tk)
+            self.assertAlmostEqual(m["tir"], tir, delta=0.15, msg=tk)
+            self.assertAlmostEqual(m["duration"], dur, delta=0.02, msg=tk)
+
     def test_hoy(self):
         m = B.metricas("AL30", 52.96, dt.date(2026, 12, 21))
         self.assertEqual(m["residual"], 64.0)
@@ -122,6 +132,43 @@ class Exterior(unittest.TestCase):
             self.assertIn("CEDEAR PLTR", grafo._nota_exterior(I.resolver("PLTR", "exterior")))
             self.assertIn("cripto", grafo._nota_exterior(I.resolver("ETH", "exterior")))
             self.assertIn("broker del exterior", grafo._nota_exterior(I.resolver("PETR4.SA", "exterior")))
+
+
+class ExteriorSinSesgoArgentino(unittest.TestCase):
+    def test_prompts(self):
+        from tradingagents_ar.agentes import prompts as P
+        ar, ext = P.version(False), P.version(True)
+        self.assertEqual(ar.TRADER, P.TRADER)                           # lo argentino no cambia
+        for nombre in ("ANALISTA_TECNICO", "ANALISTA_FUNDAMENTOS", "ANALISTA_NOTICIAS", "ANALISTA_MACRO",
+                       "INVESTIGADOR_ALCISTA", "INVESTIGADOR_BAJISTA", "FACILITADOR", "TRADER", "GESTOR"):
+            txt = getattr(ext, nombre)
+            self.assertNotIn(P.CONTEXTO_AR, txt, nombre)
+            self.assertNotIn("BYMA", txt, nombre)
+            self.assertIn(P.CONTEXTO_EXT, txt, nombre)
+        self.assertIn("{acciones}", ext.TRADER)
+        self.assertIn("```json```", ext.GESTOR)
+        self.assertNotIn("BYMA", ext.RIESGO["conservador"])
+
+    def test_costos_del_backtest(self):
+        from tradingagents_ar import backtest
+        from tradingagents_ar.config import CONFIG
+        self.assertAlmostEqual(backtest.costo_fraccion(I.resolver("NOW", "exterior"), 100), CONFIG["costo_exterior_acciones"])
+        self.assertAlmostEqual(backtest.costo_fraccion(I.resolver("BTC", "exterior"), 100), CONFIG["costo_exterior_cripto"])
+        self.assertGreater(backtest.costo_fraccion(I.resolver("AAPL"), 100), 0.006)     # BYMA: comisión + IVA + derechos
+
+    def test_moneda_en_mail_y_seguimiento(self):
+        from tradingagents_ar import reporte_mail, seguimiento
+        res = {"ticker": "NOW", "tipo": "exterior", "fecha": "2026-12-21",
+               "decision": {"decision": "COMPRAR", "exposicion": .5, "stop_loss_pct": 8, "take_profit_pct": 15,
+                            "horizonte_dias": 30, "confianza": .6, "resumen": "x"},
+               "paquete": {"instrumento": {"ticker": "NOW", "tipo": "exterior", "nombre": "ServiceNow", "moneda": "USD"},
+                           "resumen": {"ultimo": 900.0, "var_1d": 1.0}}}
+        _, cuerpo = reporte_mail.armar(res)
+        self.assertIn("US$ 900", cuerpo)
+        av = seguimiento.avance({"fecha": "2026-12-01", "decision": "COMPRAR", "precio": 800.0, "stop": 8, "objetivo": 15}, res)
+        self.assertIn("en dólares", av["texto"])
+        self.assertIn("US$ 800", av["texto"])
+        self.assertNotIn("en pesos", av["texto"])
 
 
 @unittest.skipUnless(os.getenv("DATABASE_URL") == "sqlite-local" and os.getenv("TA_SIN_PRECALENTAR") == "1"

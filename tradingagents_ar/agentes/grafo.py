@@ -22,7 +22,7 @@ from ..config import CONFIG
 from ..instrumentos import Instrumento, resolver
 from ..llm import LLM, extraer_json
 from ..datos import fundamentales, macro, mercado, noticias, rofex
-from . import prompts as P
+from . import prompts as P_BASE
 
 
 def _nota_exterior(inst: Instrumento) -> str:
@@ -129,6 +129,7 @@ class TradingAgentsAR:
         inst = resolver(ticker, tipo)
         avisar = progreso or (lambda etapa, texto: None)
         acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
+        P = P_BASE.version(inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
         self._log(f"\n=== {inst.ticker} ({inst.tipo}) al {fecha} ===")
         avisar("datos", "Descargando precios, CCL, macro, noticias y balances")
         d = self._datos(inst, fecha)
@@ -153,7 +154,7 @@ class TradingAgentsAR:
         # 1) Analistas
         inf = {}
         nombres_an = {"tecnico": "técnico", "fundamentos": "de fundamentos", "noticias": "de noticias",
-                      "macro": "macro argentino"}
+                      "macro": "macro y de sentimiento" if inst.es_exterior else "macro argentino"}
         avisar("analistas", "Los 4 analistas (técnico, fundamentos, noticias y macro) trabajando a la vez")
         tareas = {clave: pool.submit(self.llm.chat, sist, cab + datos, False, f"[mock {clave}] puntaje técnico {sc:+.2f}")
                   for clave, sist, datos in [("tecnico", P.ANALISTA_TECNICO, d["tecnico"]),

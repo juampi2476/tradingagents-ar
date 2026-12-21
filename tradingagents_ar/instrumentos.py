@@ -68,6 +68,16 @@ MERCADOS = {"BRL": "Brasil (B3)", "JPY": "Japón (Tokio)", "EUR": "Europa", "GBP
             "CAD": "Canadá", "MXN": "México", "USD": "EE.UU."}
 
 
+SIMBOLOS = {"ARS": "$", "USD": "US$", "BRL": "R$", "EUR": "€", "JPY": "¥", "GBP": "£", "CHF": "CHF", "CAD": "C$",
+            "MXN": "MX$"}
+NOMBRE_MONEDA = {"ARS": "pesos", "USD": "dólares", "BRL": "reales", "EUR": "euros", "JPY": "yenes", "GBP": "libras",
+                 "CHF": "francos suizos", "CAD": "dólares canadienses", "MXN": "pesos mexicanos"}
+
+
+def moneda_de(ticker: str, tipo: str | None) -> str:
+    return moneda_exterior(ticker) if tipo == "exterior" else "ARS"
+
+
 def moneda_exterior(simbolo: str) -> str:
     for suf, mon in SUFIJOS_MONEDA.items():
         if simbolo.upper().endswith(suf):

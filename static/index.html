@@ -2497,10 +2497,10 @@ function mostrar(res, mail){
   const k = [
     ["RSI 14", nf(R.rsi,1), R.rsi > 70 ? "sobrecompra" : R.rsi < 30 ? "sobreventa" : "neutral", R.rsi > 70 ? "neg" : R.rsi < 30 ? "pos" : ""],
     ["MACD hist.", nf(R.macd_hist,2), R.macd_hist > 0 ? "momentum alcista" : "momentum bajista", cls(R.macd_hist)],
-    ["Retorno 20d", pc(R.ret_20d), "en pesos", cls(R.ret_20d)],
-    A ? ["Retorno 20d USD", pc(A.ret_usd_20d), "en dólares CCL", cls(A.ret_usd_20d)] : ["Retorno 60d", pc(R.ret_60d), "en pesos", cls(R.ret_60d)],
+    ["Retorno 20d", pc(R.ret_20d), MON_NOMBRE(I), cls(R.ret_20d)],
+    A ? ["Retorno 20d USD", pc(A.ret_usd_20d), "en dólares CCL", cls(A.ret_usd_20d)] : ["Retorno 60d", pc(R.ret_60d), MON_NOMBRE(I), cls(R.ret_60d)],
     A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad", nf(R.volat,1)+"%", "anualizada 20d", ""],
-    ["Rango 52 sem.", nf(R.min_52s,0) + " – " + nf(R.max_52s,0), "mín – máx", ""],
+    ["Rango 52 sem.", nf(R.min_52s, R.max_52s < 100 ? 2 : 0) + " – " + nf(R.max_52s, R.max_52s < 100 ? 2 : 0), I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
   ];
   $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");
 
@@ -2532,6 +2532,7 @@ function tvExterior(t){
   for(const [k, v] of Object.entries(suf)) if(t.endsWith(k)) return v + t.slice(0, -k.length);
   return t.replace("-", ".");
 }
+function MON_NOMBRE(I){ return I && I.tipo === "exterior" ? "en " + ({USD:"dólares", BRL:"reales", EUR:"euros", JPY:"yenes", GBP:"libras"}[I.moneda] || I.moneda || "dólares") : "en pesos"; }
 function MON_RES(m){ return ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥", GBP:"£", CHF:"CHF", CAD:"C$", MXN:"MX$"}[m] || "US$"); }
 var TV_SIMBOLO = null;
 function fuenteGrafico(f){
@@ -2851,7 +2852,8 @@ function vista(v){
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
-  if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(g[0] && !CALOR){ $("#hmUni").value = g[0]; $("#hmPer").value = g[1] || "1D"; }
+  if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(!CALOR){ const opU = [...$("#hmUni").options].map(o => o.value), opP = [...$("#hmPer").options].map(o => o.value);
+      $("#hmUni").value = opU.includes(g[0]) ? g[0] : "acciones"; $("#hmPer").value = opP.includes(g[1]) ? g[1] : "1D"; }
     const m = new URLSearchParams(location.search).get("m"); mkTab(["ranking","screener","comparar","calendario","bonos"].includes(m) ? m : MK_TAB); } else clearInterval(CALOR_T);
   if(v === "plan") cargarPlan();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
@@ -3129,6 +3131,7 @@ function marcarBusqueda(){
   const q = ($("#hmBus")?.value || "").trim().toUpperCase().replace(/^\//, "");
   document.querySelectorAll("#calGrid .calor-t").forEach(b => b.classList.toggle("hl", !!q && b.dataset.t.toUpperCase().startsWith(q)));
 }
+var CALOR_ESPERA = 0;
 async function cargarCalor(){
   clearInterval(CALOR_T); clearTimeout(CALOR_POLL);
   const uni = $("#hmUni").value, per = $("#hmPer").value;
@@ -3136,7 +3139,14 @@ async function cargarCalor(){
     $("#calGrid").innerHTML = `<div class="vacio" style="padding:20px"><span class="spin"></span> ${!["acciones", "cedears"].includes(uni) || per !== "1D" ? "Juntando los precios de cada activo (la primera vez tarda hasta un minuto)…" : "Cargando…"}</div>`;
   try {
     const r = await fetch(`api/mapa-calor?universo=${uni}&periodo=${per}`);
-    if(r.status === 202){ CALOR_POLL = setTimeout(cargarCalor, 4000); return; }
+    if(r.status === 202){
+      CALOR_ESPERA = CALOR_ESPERA || Date.now(); CALOR_POLL = setTimeout(cargarCalor, 4000);
+      if(Date.now() - CALOR_ESPERA > 12000 && !["acciones", "cedears"].includes(uni) && !$("#calGrid .calor-t"))
+        $("#calGrid").innerHTML = `<div class="vacio" style="padding:20px"><span class="spin"></span> Juntando los precios de ${esc($("#hmUni").selectedOptions[0]?.textContent || uni)} (la primera vez del día tarda hasta un minuto)…
+          <div style="margin-top:12px"><button class="btn2" type="button" onclick="$('#hmUni').value='acciones';$('#hmPer').value='1D';CALOR_ESPERA=0;cargarCalor()">Mientras tanto, ver Acciones BYMA</button></div></div>`;
+      return;
+    }
+    CALOR_ESPERA = 0;
     const j = await r.json();
     if(!r.ok) throw new Error(j.detail || "Error " + r.status);
     if($("#hmUni").value !== uni || $("#hmPer").value !== per) return;
@@ -3145,7 +3155,7 @@ async function cargarCalor(){
   } catch(e){ $("#calGrid").innerHTML = `<div class="err" style="padding:20px">${esc(e.message)}</div>`; }
   CALOR_T = setInterval(() => { if($("#v-calor").classList.contains("on")) cargarCalor(); }, 300000);
 }
-document.addEventListener("change", ev => { if(ev.target.id === "hmUni" || ev.target.id === "hmPer"){ store.set("ta_hm", $("#hmUni").value + "|" + $("#hmPer").value); cargarCalor(); } });
+document.addEventListener("change", ev => { if(ev.target.id === "hmUni" || ev.target.id === "hmPer"){ store.set("ta_hm", $("#hmUni").value + "|" + $("#hmPer").value); CALOR_ESPERA = 0; cargarCalor(); } });
 document.addEventListener("input", ev => { if(ev.target.id === "hmBus") marcarBusqueda(); });
 document.addEventListener("keydown", ev => {
   if(ev.target.id === "hmBus" && ev.key === "Enter"){ const h = document.querySelector("#calGrid .calor-t.hl"); if(h && analizableCalor(h.dataset.t)) analizarDesdeMapa((CALOR.filas || []).find(x => x.ticker === h.dataset.t), CALOR.universo); }
@@ -3219,7 +3229,7 @@ function pintarBonos(){
   const B = BN || {};
   $("#bnHora").textContent = B.hora ? "Actualizado " + B.hora : "";
   $("#bnRp").innerHTML = B.riesgo_pais ? `Riesgo país: <b>${nf(B.riesgo_pais.valor, 0)} puntos</b> (${fDMA(B.riesgo_pais.fecha)}). Precios en dólares MEP (especie D) cada 100 de valor nominal original. Tocá un bono para ver qué paga y cuándo.` : "Precios en dólares MEP (especie D) cada 100 de valor nominal original. Tocá un bono para ver qué paga y cuándo.";
-  const cab = `<thead><tr><th>Bono</th><th>Ley</th><th>Precio US$</th><th>Hoy</th><th>TIR</th><th>Duration</th><th>Paridad</th><th>Valor técnico</th><th>Residual</th><th>Cupón</th><th>Próximo pago</th></tr></thead>`;
+  const cab = `<thead><tr><th>Bono</th><th>Ley</th><th>Precio US$</th><th>Hoy</th><th title="Tasa interna de retorno, efectiva anual">TIR</th><th title="Duration modificada, en años">Duration</th><th>Paridad</th><th>Valor técnico</th><th>Residual</th><th>Cupón</th><th>Próximo pago</th></tr></thead>`;
   const filas = (B.soberanos || []).map(b => {
     const pp = b.proximo_pago || {};
     let h = `<tr data-b="${esc(b.ticker)}" style="cursor:pointer"><td><b>${esc(b.ticker)}</b><div class="sub" style="font-size:11px">${esc(b.nombre)} · vence ${fDMA(b.vence)}</div></td>
@@ -3234,7 +3244,7 @@ function pintarBonos(){
         <div class="scroll" style="max-height:260px;overflow:auto;margin-top:6px"><table class="tbl" style="font-size:12px"><tr><th>Fecha</th><th>Interés</th><th>Amortización</th><th>Total</th></tr>
         ${fl.map(f => `<tr><td>${fDMA(f.fecha)}</td><td>${nf(f.interes, 3)}</td><td>${nf(f.amortizacion, 3)}</td><td><b>${nf(f.total, 3)}</b></td></tr>`).join("")}
         <tr><td><b>Total</b></td><td>${nf(fl.reduce((t, f) => t + f.interes, 0), 2)}</td><td>${nf(fl.reduce((t, f) => t + f.amortizacion, 0), 2)}</td><td><b>${nf(fl.reduce((t, f) => t + f.total, 0), 2)}</b></td></tr></table></div></div>
-        <div style="min-width:220px;max-width:340px" class="nota">Si comprás hoy a US$ ${nf(b.precio_usd, 2)} (+ ${nf(b.corridos, 3)} de intereses corridos) y lo tenés hasta el final, cobrás en total <b>US$ ${nf(fl.reduce((t, f) => t + f.total, 0), 2)}</b> cada 100 nominales: es una TIR de <b>${nf(b.tir, 2)}%</b> anual si el país paga todo en término.<br><br>
+        <div style="min-width:220px;max-width:340px" class="nota">Si comprás hoy pagás US$ ${nf(b.precio_usd, 2)} cada 100 nominales (en BYMA el precio ya incluye US$ ${nf(b.corridos, 3)} de intereses corridos). Si lo tenés hasta el final, cobrás en total <b>US$ ${nf(fl.reduce((t, f) => t + f.total, 0), 2)}</b>: es una TIR de <b>${nf(b.tir, 2)}%</b> efectiva anual, si el país paga todo en término y reinvertís los cobros a esa misma tasa.<br><br>
         Duration ${nf(b.duration, 2)}: si las tasas suben 1 punto, el precio baja cerca de ${nf(b.duration, 1)}%.${b.mep_implicito ? `<br><br>Dólar MEP implícito (${esc(b.ticker)} / ${esc(b.ticker)}D): $ ${nf(b.mep_implicito, 2)}.` : ""}</div></div></td></tr>`;
     }
     return h;
@@ -3251,7 +3261,7 @@ function pintarBonos(){
     (cer.map(b => `<tr><td><b>${esc(b.ticker)}</b>${b.cero_cupon ? `<div class="sub" style="font-size:11px">cero cupón</div>` : ""}</td><td>${fDMA(b.vence)}</td><td>${b.dias}</td><td>${nf(b.precio, 2)}</td>
       <td class="${cls(b.tir)}"><b>${b.tir > 0 ? "+" : ""}${nf(b.tir, 2)}%</b></td><td>${b.duration == null ? "–" : nf(b.duration, 2)}</td><td>${nf(b.volumen / 1e6, 1)} M</td></tr>`).join("") || `<tr><td colspan="7">Sin datos por el momento.</td></tr>`) + "</tbody>";
   curvaSVG("bnCurvaCer", [{nombre: "Bonos CER", color: "#22c55e", puntos: cer.filter(b => b.dias > 90).map(b => ({x: b.dias / 365, y: b.tir, t: b.ticker}))}], "Años al vencimiento", "TIR real %");
-  $("#bnNota").innerHTML = `${esc(B.fuentes || "")} La TIR y la duration de los soberanos usan las condiciones de emisión del canje 2020, liquidación a 24 h y base 30/360; pueden diferir unas centésimas de las de tu broker. La TIR real de un CER se suma a la inflación: si la inflación es 2% por mes, un bono con TIR real +5% rinde cerca de 2% mensual más 5% anual. No es una recomendación.`;
+  $("#bnNota").innerHTML = `${esc(B.fuentes || "")} La TIR (efectiva anual) y la duration modificada de los soberanos usan las condiciones de emisión del canje 2020, liquidación a 24 h, base 30/360 y el precio de BYMA, que ya incluye los intereses corridos; contrastadas con Puente difieren en menos de 0,1 punto. La TIR real de un bono CER es lo que rinde por encima de la inflación, en términos anuales: (1 + inflación anual) × (1 + TIR real) − 1. Por ejemplo, con 25% de inflación anual y TIR real de +5%, rinde cerca de 31% en el año (1,25 × 1,05 − 1). Una TIR real negativa significa que rinde menos que la inflación. No es una recomendación.`;
 }
 document.addEventListener("click", ev => { const tr = ev.target.closest("#bnSob tr[data-b]"); if(!tr) return; BN_ABIERTO = BN_ABIERTO === tr.dataset.b ? null : tr.dataset.b; pintarBonos(); });
 
@@ -3482,12 +3492,12 @@ function compartirRanking(){
 }
 function compartirAnalisis(){
   if(!RES || !RES.decision){ toast("Primero corré o abrí un análisis"); return; }
-  const d = RES.decision, P = RES.paquete || {}, R = P.resumen || {};
+  const d = RES.decision, P = RES.paquete || {}, R = P.resumen || {}, I0 = P.instrumento || {};
   compartirImagen("analisis-" + RES.ticker, "Análisis de " + RES.ticker, "Mesa de agentes de IA · " + (RES.fecha || ""), (g, A) => {
     const colorD = {COMPRAR:"#16a34a", LARGO:"#16a34a", VENDER:"#e11d48", CORTO:"#e11d48"}[d.decision] || "#b45309";
     g.fillStyle = colorD; g.beginPath(); g.roundRect(A.x, A.y, 360, 90, 20); g.fill();
     g.fillStyle = "#fff"; g.font = "800 46px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText(d.decision, A.x + 180, A.y + 47); g.textAlign = "left";
-    if(R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText("$ " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
+    if(R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText((I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
     const kp = [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", "-" + nf(d.stop_loss_pct, 1) + "%"], ["Objetivo", "+" + nf(d.take_profit_pct, 1) + "%"], ["Horizonte", d.horizonte_dias + " días"]];
     kp.forEach(([k, v], i) => { const x = A.x + i * (A.w / 4);
       g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, A.y + 130, A.w / 4 - 16, 120, 16); g.fill();
@@ -3516,7 +3526,7 @@ async function cargarEstrategias(){
     if(h.length >= 2 && h[0].precio && u.precio){ const v = (u.precio / h[0].precio - 1) * 100; av = `<div class="avance">Desde que lo seguís (${fc(h[0].fecha)}) el precio ${v >= 0 ? "subió" : "bajó"} <b class="${cls(v)}">${nf(Math.abs(v),1)}%</b> en pesos. ${h.length} análisis guardados.</div>`; }
     return `<div class="est-card"><div class="est-cab">
         <div><h3>${esc(s.ticker)} ${u ? `<span class="bd ${esc(u.decision)}">${esc(u.decision)}</span>` : ""}</h3>
-          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · $ ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
+          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · ${s.tipo === "exterior" ? MON_RES(s.ticker.endsWith(".SA") ? "BRL" : s.ticker.endsWith(".T") ? "JPY" : /\.(DE|PA|AS|MI|MC|BR|HE|IR)$/.test(s.ticker) ? "EUR" : "USD") : "$"} ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}', '${s.tipo === "exterior" ? "exterior" : ""}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
       ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
       ${av}

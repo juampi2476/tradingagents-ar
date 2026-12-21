@@ -5,10 +5,12 @@ fondos de las condiciones de emisión (canje 2020) y el precio en dólares MEP d
 usa la TIR real que publica ArgentinaDatos (Docta Capital).
 
 Convenciones (las de BYMA y la mayoría de los brokers):
-  - precios cada 100 de valor nominal ORIGINAL, limpios (sin intereses corridos);
+  - precios cada 100 de valor nominal ORIGINAL; en BYMA el precio de los bonos en dólares ya INCLUYE los intereses
+    corridos (precio sucio): la paridad es precio / valor técnico y la TIR se calcula sobre ese precio. Verificado
+    contra Puente (dic. 2026): AE38 TIR 13,12 % vs 13,13 %, GD46 10,62 % vs 10,63 %, duration ±0,01;
   - liquidación a 24 h (próximo día hábil) para calcular intereses corridos y TIR;
   - intereses con base 30/360, pagos el 9 de enero y el 9 de julio;
-  - TIR efectiva anual sobre el precio sucio (limpio + corridos);
+  - TIR efectiva anual;
   - duration modificada en años = Macaulay / (1 + TIR/2) (pagos semestrales).
 Es información, no una recomendación: verificá siempre en tu broker antes de operar.
 """
@@ -115,7 +117,8 @@ def _habil_siguiente(d: dt.date) -> dt.date:
 
 
 def metricas(ticker: str, precio: float, hoy: dt.date | None = None) -> dict | None:
-    """TIR, duration, paridad y valor técnico de un soberano en dólares, con su precio limpio en USD cada 100 VN."""
+    """TIR, duration, paridad y valor técnico de un soberano en dólares, con su precio de BYMA en USD cada 100 VN
+    original (precio sucio: ya incluye los intereses corridos)."""
     if ticker not in SOBERANOS or not precio or precio <= 0:
         return None
     serie, ley, nombre = SOBERANOS[ticker]
@@ -129,7 +132,7 @@ def metricas(ticker: str, precio: float, hoy: dt.date | None = None) -> dict | N
     residual = futuros[0]["residual_previo"]
     cupon = _cupon(serie, ultimo)
     corridos = residual * cupon / 100 * _d360(ultimo, liq) / 360
-    sucio = precio + corridos
+    sucio = precio
     t = [(f["fecha"] - liq).days / 365.0 for f in futuros]
     c = [f["total"] for f in futuros]
 
@@ -155,6 +158,7 @@ def metricas(ticker: str, precio: float, hoy: dt.date | None = None) -> dict | N
         "ticker": ticker, "nombre": nombre, "ley": ley, "serie": serie, "vence": max(f["fecha"] for f in fl).isoformat(),
         "precio_usd": round(precio, 2), "tir": round(tir * 100, 2), "duration": round(macaulay / (1 + semestral), 2),
         "macaulay": round(macaulay, 2), "residual": round(residual, 2), "corridos": round(corridos, 3),
+        "precio_limpio": round(precio - corridos, 2),
         "valor_tecnico": round(tecnico, 2), "paridad": round(precio / tecnico * 100, 1),
         "cupon": cupon, "current_yield": round(cupon * residual / precio, 2),
         "proximo_pago": {"fecha": prox["fecha"].isoformat(), "interes": round(prox["interes"], 4),

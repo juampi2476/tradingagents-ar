@@ -1849,8 +1849,24 @@ def tarea_precalcular_estado():
     return dict(PRECALCULO)
 
 
+def _calentar_mercados():
+    """Deja listos al arrancar los mapas de calor más vistos y los bonos, para que Mercados no aparezca vacío
+    mientras se juntan los precios (la primera vez el S&P 500 tarda cerca de un minuto)."""
+    time.sleep(20)
+    from tradingagents_ar import bonos
+    for clave, funcion in [(("acciones", "1D"), lambda: mapa_calor.calcular("acciones", "1D")),
+                           (("cedears", "1D"), lambda: mapa_calor.calcular("cedears", "1D")),
+                           (("bonos",), bonos.obtener),
+                           (("sp500", "1D"), lambda: mapa_calor.calcular("sp500", "1D"))]:
+        try:
+            mapa_calor.en_segundo_plano(clave, funcion, 600, esperar=120)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+
 if os.getenv("TA_SIN_PRECALENTAR") != "1":       # las pruebas lo apagan para no tocar la red al importar la app
     threading.Thread(target=_calentar_al_arrancar, daemon=True).start()
+    threading.Thread(target=_calentar_mercados, daemon=True).start()
 
 
 @app.get("/api/tareas/semanal")

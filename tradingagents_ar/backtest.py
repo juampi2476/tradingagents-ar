@@ -1,5 +1,5 @@
 """Backtest como el del paper (CR, AR, Sharpe, MDD + baselines), con:
-  - costos reales de BYMA (comisión + IVA + derechos) o por contrato en futuros,
+  - costos reales de BYMA (comisión + IVA + derechos), por contrato en futuros, o de un broker/exchange del exterior,
   - ejecución a la APERTURA de la rueda siguiente (el paper ejecuta al cierre),
   - resultados en pesos y en dólares CCL,
   - decisión cada N ruedas (el paper decide todos los días: ~11 llamadas LLM por día).
@@ -21,6 +21,9 @@ from .instrumentos import resolver
 def costo_fraccion(inst, precio: float) -> float:
     if inst.es_futuro:
         return CONFIG["costo_por_contrato_futuro"] / (precio * CONFIG["tamano_contrato_dlr"])
+    if getattr(inst, "es_exterior", False):
+        cripto = inst.ticker.endswith("-USD")
+        return CONFIG["costo_exterior_cripto" if cripto else "costo_exterior_acciones"]
     return CONFIG["comision_broker"] * (1 + CONFIG["iva_sobre_comision"]) + CONFIG["derechos_mercado"]
 
 
@@ -144,7 +147,7 @@ def correr(ticker: str, desde: str, hasta: str, cada_n_ruedas: int = 5, tipo: st
     if CONFIG["medir_en_ccl"] and not inst.es_futuro and not inst.es_exterior:
         ccl = mercado.serie_ccl(hasta, (pd.Timestamp(hasta) - pd.Timestamp(desde)).days + 30)
     for nombre, sim in resultados.items():
-        fila = {f"{k} (ARS)": v for k, v in metricas(sim["equity"]).items()}
+        fila = {f"{k} ({inst.moneda})": v for k, v in metricas(sim["equity"]).items()}
         if ccl is not None and not ccl.empty:
             j = pd.concat([sim["equity"], ccl], axis=1, keys=["e", "c"]).ffill().dropna()
             if len(j) > 5:

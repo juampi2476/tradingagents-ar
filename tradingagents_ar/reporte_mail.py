@@ -107,6 +107,9 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     inst = p.get("instrumento", {"ticker": res["ticker"], "tipo": res["tipo"], "nombre": res["ticker"]})
     r = p.get("resumen") or {}
     color = COLORES.get(d["decision"], "#6b7280")
+    from .instrumentos import NOMBRE_MONEDA, SIMBOLOS
+    mon = inst.get("moneda") or "ARS"
+    sim = SIMBOLOS.get(mon, mon)
     asunto = f"{res['ticker']}: {d['decision']} — TradingAgents-AR {res['fecha']}"
 
     # ---- cabecera y decisión
@@ -115,7 +118,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
   <div style="font-size:12px;opacity:.75">TradingAgents-AR · {res['fecha']} · {inst.get('tipo','').upper()}</div>
   <div style="font-size:26px;font-weight:700;margin:4px 0">{html.escape(inst.get('ticker',''))}
     <span style="font-size:15px;font-weight:400;opacity:.8">{html.escape(str(inst.get('nombre','')))}</span></div>
-  <div style="font-size:15px;opacity:.9">Último: <b>$ {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día</div>
+  <div style="font-size:15px;opacity:.9">Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día</div>
   <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{d['decision']}</div>
 </div>''']
     partes.append('<div style="margin-top:14px"></div>' + _tabla([
@@ -141,7 +144,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
             {"label": "Cierre", "data": pr["close"], "color": "#4f46e5", "ancho": 2},
             {"label": "SMA 50", "data": pr["sma50"], "color": "#f59e0b", "ancho": 1.5},
             {"label": "SMA 200", "data": pr["sma200"], "color": "#ef4444", "ancho": 1.5},
-        ], f"{inst.get('ticker')} en pesos (BYMA)")
+        ], f"{inst.get('ticker')} en pesos (BYMA)" if mon == "ARS" else f"{inst.get('ticker')} en {NOMBRE_MONEDA.get(mon, mon)}")
         g += _grafico_linea(pr["fechas"], [{"label": "RSI 14", "data": pr["rsi"], "color": "#8b5cf6"}],
                             "RSI 14 (sobrecompra > 70, sobreventa < 30)", h=170, ymin=0, ymax=100)
         g += _grafico_linea(pr["fechas"], [{"label": "MACD", "data": pr["macd"], "color": "#0ea5e9"},
