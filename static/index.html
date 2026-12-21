@@ -1968,7 +1968,7 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
           <button class="btn2" id="plBaja" onclick="planBaja()">Cancelar suscripción</button>
         </div>
       </div>
-      <div class="err" id="plErr"></div>
+      <div class="err" id="plSusErr"></div>
     </div>
     <div class="card" id="plElegir">
       <div class="ctit"><h4>Elegí tu plan</h4><span class="sub" id="plCupos"></span></div>
@@ -2547,7 +2547,7 @@ async function cargarSuscripcion(){
   return SUS;
 }
 async function cargarPlan(){
-  $("#plErr").textContent = "";
+  $("#plSusErr").textContent = "";
   const S = await cargarSuscripcion();
   if(!S || !S.plan){ return; }
   $("#plNombre").textContent = S.plan_nombre;
@@ -2582,7 +2582,7 @@ async function cargarPlan(){
   }).join("");
 }
 async function planSuscribir(plan, btn){
-  $("#plErr").textContent = "";
+  $("#plSusErr").textContent = "";
   const cambio = !!(SUS?.suscripcion && ["authorized","paused"].includes(SUS.suscripcion.estado) && SUS.suscripcion.plan !== plan);
   if(cambio && !confirm("¿Cambiar de plan? Se cancela la renovación automática anterior. Conservás el acceso ya pagado hasta que se acredite el nuevo plan. El nuevo plan se cobra al confirmar en Mercado Pago.")) return;
   btn.disabled = true;
@@ -2590,12 +2590,12 @@ async function planSuscribir(plan, btn){
     const mp = $("#plMailMp").value.trim();
     const j = await api("suscripcion", {method:"POST", body:{plan, email_mp: mp || null, confirmar_cambio:cambio}});
     toast("Te llevamos a Mercado Pago…"); location.href = j.init_point;
-  } catch(e){ $("#plErr").textContent = e.message; btn.disabled = false; }
+  } catch(e){ $("#plSusErr").textContent = e.message; btn.disabled = false; }
 }
 async function planBaja(){
   if(!confirm("¿Cancelar tu suscripción? No se te va a volver a cobrar y conservás tu plan hasta el final del mes pago.")) return;
   try { await api("suscripcion/baja", {method:"POST"}); toast("Suscripción cancelada"); cargarPlan(); }
-  catch(e){ $("#plErr").textContent = e.message; }
+  catch(e){ $("#plSusErr").textContent = e.message; }
 }
 
 function vista(v){
