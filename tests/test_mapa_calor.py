@@ -18,6 +18,7 @@ PANEL_ACC = {
 PANEL_CED = {
     "AAPL": {"symbol": "AAPL", "c": 17000.0, "pct_change": 0.8, "v": 1e6},
     "AAPLD": {"symbol": "AAPLD", "c": 11.0, "pct_change": 0.5, "v": 2e6},           # especie en dólares: fuera
+    "ZZZZ": {"symbol": "ZZZZ", "c": 100.0, "pct_change": -0.5, "v": 10.0},           # sin sector conocido
 }
 
 
@@ -25,8 +26,11 @@ class Mapa(unittest.TestCase):
     def test_filtra_ordena_y_resume(self):
         with patch.object(mapa_calor.mercado_ar, "_live", side_effect=lambda p: PANEL_ACC if p == "arg_stocks" else PANEL_CED):
             m = mapa_calor.mapa()
-        self.assertEqual([f["ticker"] for f in m["acciones"]], ["YPFD", "GGAL"])
-        self.assertEqual([f["ticker"] for f in m["cedears"]], ["AAPL"])
+        self.assertEqual([f["ticker"] for f in m["acciones"]], ["YPFD", "GGAL"])      # por monto operado
+        self.assertEqual([f["ticker"] for f in m["cedears"]], ["AAPL", "ZZZZ"])
+        self.assertEqual([f["sector"] for f in m["acciones"]], ["Petróleo y gas", "Bancos y financieras"])
+        self.assertEqual([f["sector"] for f in m["cedears"]], ["Tecnología", "Otros"])
+        self.assertEqual(m["acciones"][1]["monto"], round(5790.0 * 453856.0))
         self.assertEqual(m["resumen"]["acciones"], {"suben": 1, "bajan": 1, "sin_cambio": 0, "promedio": 1.19})
         self.assertIn("demora", m["fuente"])
 
@@ -79,3 +83,14 @@ class RutasHTTP(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Sectores(unittest.TestCase):
+    def test_cada_ticker_en_un_solo_sector_y_especies_en_dolares(self):
+        self.assertEqual(mapa_calor.SECTOR_EEUU["NVDA"], "Tecnología")
+        self.assertEqual(mapa_calor.SECTOR_AR["CEPU"], "Electricidad")
+        panel = {"KO": {}, "KOD": {}, "KOC": {}, "YPFD": {}, "BBAR": {}}
+        self.assertTrue(mapa_calor._es_especie_dolar("KOD", panel))
+        self.assertTrue(mapa_calor._es_especie_dolar("KOC", panel))
+        self.assertFalse(mapa_calor._es_especie_dolar("YPFD", panel))     # no existe "YPF" en el panel
+        self.assertFalse(mapa_calor._es_especie_dolar("KO", panel))

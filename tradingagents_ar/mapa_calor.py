@@ -1,4 +1,5 @@
-"""Mapa de calor del día: acciones argentinas y CEDEARs coloreados por la variación de hoy.
+"""Mapa de calor del día por sectores: acciones argentinas y CEDEARs coloreados por la variación de hoy
+y con un tamaño proporcional al monto operado.
 
 Usa los paneles en vivo de data912 (los mismos que ya usa "Mejor cartera"), con caché corta.
 Solo muestra precios y variaciones: no es una recomendación.
@@ -8,17 +9,60 @@ from __future__ import annotations
 import datetime as dt
 
 from . import mercado_ar
-from .instrumentos import CEDEARS, NOMBRES
+from .instrumentos import NOMBRES
 
 AR = dt.timezone(dt.timedelta(hours=-3))
-MAX_ACCIONES = 40
-MAX_CEDEARS = 60
+MAX_ACCIONES = 70
+MAX_CEDEARS = 120
+
+SECTORES_AR = {
+    "Bancos y financieras": "GGAL BMA BBAR SUPV VALO BHIP BPAT BYMA BRIO GBAN FIPL",
+    "Petróleo y gas": "YPFD PAMP TGSU2 TGNO4 CGPA2 DGCU2 CAPX GBAN METR VIST PGR",
+    "Electricidad": "CEPU EDN TRAN CECO2 DGCE CAPU EDSH GCDI",
+    "Materiales y construcción": "ALUA TXAR LOMA HARG FERR CELU CARC LONG GAMI CADO DYCA",
+    "Telecomunicaciones": "TECO2 CVH",
+    "Consumo y alimentos": "MOLI MOLA LEDE MORI SAMI INVJ PATA SEMI RIGO ESME GRIM",
+    "Agro e inmobiliario": "CRES IRSA AGRO IRCP POLL",
+    "Industria e infraestructura": "MIRG COME BOLT GARO INTR OEST AUSO CTIO FIPL",
+    "Salud": "RICH",
+}
+SECTORES_EEUU = {
+    "Tecnología": "AAPL MSFT NVDA AMD INTC ORCL CSCO IBM ADBE CRM QCOM AVGO TSM TXN SAP PLTR MU ASML GLOB SHOP "
+                  "SNOW UBER ARM SMCI DELL HPQ ACN INFY NOW PANW CRWD",
+    "Comunicaciones": "GOOGL GOOG META NFLX DIS T VZ SPOT BIDU SNAP TMUS",
+    "Consumo discrecional": "AMZN TSLA MELI BABA NKE MCD SBUX HD JD PDD GM F TM ABNB ARCO DESP LVS RACE BKNG LOW TGT",
+    "Consumo básico": "KO PEP WMT PG COST MO PM KMB BRFS MDLZ CL",
+    "Financiero": "JPM BAC C WFC GS MS V MA PYPL AXP BRKB HSBC ITUB BBD NU SCHW BLK SAN BCS",
+    "Salud": "JNJ PFE MRK ABBV LLY UNH AMGN GILD BMY NVO AZN MRNA ABT TMO",
+    "Energía": "XOM CVX SHEL BP PBR OXY SLB HAL COP VIST E",
+    "Materiales y minería": "VALE RIO BHP GOLD NEM FCX SCCO HMY AUY PAAS",
+    "Industria": "BA CAT GE MMM HON LMT UPS DE RTX",
+    "Cripto": "MSTR COIN IBIT ETHA",
+    "ETFs e índices": "SPY QQQ DIA IWM EEM EWZ GLD SLV XLE XLF ARKK EFA FXI VEA VWO XLK XLV URA",
+}
 
 
-def _filas(panel: dict, maximo: int, solo: set | None = None) -> list:
+def _mapa_sectores(d: dict) -> dict:
+    out = {}
+    for sector, tickers in d.items():
+        for t in tickers.split():
+            out.setdefault(t, sector)
+    return out
+
+
+SECTOR_AR = _mapa_sectores(SECTORES_AR)
+SECTOR_EEUU = _mapa_sectores(SECTORES_EEUU)
+
+
+def _es_especie_dolar(sym: str, panel: dict) -> bool:
+    """AAPLD / AAPLC son el mismo CEDEAR en dólares MEP o cable: se muestra solo la especie en pesos."""
+    return len(sym) > 2 and sym[-1] in ("D", "C") and sym[:-1] in panel
+
+
+def _filas(panel: dict, maximo: int, sectores: dict) -> list:
     out = []
     for sym, x in panel.items():
-        if solo is not None and sym not in solo:
+        if not sym or _es_especie_dolar(sym, panel):
             continue
         try:
             pct = float(x.get("pct_change"))
@@ -28,9 +72,9 @@ def _filas(panel: dict, maximo: int, solo: set | None = None) -> list:
             continue
         if precio <= 0 or vol <= 0 or abs(pct) > 60:      # sin operaciones hoy o dato roto
             continue
-        out.append({"ticker": sym, "nombre": NOMBRES.get(sym, sym), "pct": round(pct, 2),
-                    "precio": precio, "volumen": vol})
-    out.sort(key=lambda r: -r["volumen"])                   # los más operados primero
+        out.append({"ticker": sym, "nombre": NOMBRES.get(sym, sym), "sector": sectores.get(sym, "Otros"),
+                    "pct": round(pct, 2), "precio": precio, "monto": round(precio * vol)})
+    out.sort(key=lambda r: -r["monto"])                     # los de más monto operado primero
     return out[:maximo]
 
 
@@ -44,8 +88,8 @@ def _resumen(filas: list) -> dict:
 
 
 def mapa() -> dict:
-    acciones = _filas(mercado_ar._live("arg_stocks"), MAX_ACCIONES)
-    cedears = _filas(mercado_ar._live("arg_cedears"), MAX_CEDEARS, solo=set(CEDEARS))
+    acciones = _filas(mercado_ar._live("arg_stocks"), MAX_ACCIONES, SECTOR_AR)
+    cedears = _filas(mercado_ar._live("arg_cedears"), MAX_CEDEARS, SECTOR_EEUU)
     return {"acciones": acciones, "cedears": cedears,
             "resumen": {"acciones": _resumen(acciones), "cedears": _resumen(cedears)},
             "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M"),
