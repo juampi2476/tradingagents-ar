@@ -47,6 +47,32 @@ class PlanesHTTP(unittest.TestCase):
         r=self.cli.post('/api/quant/reiniciar',json={}); self.assertEqual(r.status_code,401)
         r=self.cli.post('/api/estrategias/enviar-ahora',headers=self.headers['free']);self.assertEqual(r.status_code,402)
 
+    def test_resumen_diario_segun_plan_y_baja(self):
+        for plan, h in self.headers.items():
+            with self.subTest(plan=plan):
+                email = A.db.email_de_sesion(h['x-sesion'])
+                permitido = plan != 'free'
+                self.assertEqual(self.cli.get('/api/yo', headers=h).json()['resumen_disponible'], permitido)
+                r = self.cli.post('/api/preferencias', headers=h, json={'resumen_diario': True})
+                self.assertEqual(r.status_code, 200 if permitido else 402)
+                self.assertEqual(bool(A.db.usuario(email)['resumen_diario']), permitido)
+                # No disparar hilos de correo reales durante la prueba.
+                with patch.object(A.threading, 'Thread') as hilo:
+                    r = self.cli.post('/api/resumen/probar', headers=h)
+                    self.assertEqual(r.status_code, 200 if permitido else 402)
+                    self.assertEqual(hilo.call_count, int(permitido))
+                # Incluso quien haya perdido el plan puede apagar la preferencia anterior.
+                A.db.actualizar_usuario(email, resumen_diario=1)
+                r = self.cli.post('/api/preferencias', headers=h, json={'resumen_diario': False})
+                self.assertEqual(r.status_code, 200)
+                self.assertFalse(r.json()['resumen_diario'])
+                # El resto de las preferencias sigue siendo independiente del resumen.
+                r = self.cli.post('/api/preferencias', headers=h, json={'dia_mail': 3})
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(r.json()['dia_mail'], 3)
+        self.assertEqual(self.cli.post('/api/resumen/probar').status_code, 401)
+        self.assertEqual(self.cli.post('/api/preferencias', json={'resumen_diario': True}).status_code, 401)
+
     def test_topes_plan_y_estado(self):
         for plan,h in self.headers.items():
             with self.subTest(plan=plan):

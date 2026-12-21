@@ -63,6 +63,7 @@ FUNCIONES = {
     "optima": ("quantpro", "la cartera óptima por simulación"),
     "whatsapp": ("quantpro", "los avisos y el bot por WhatsApp"),
     "frecuencia_alta": ("quantpro", "el mail diario o dos veces por día de tus estrategias"),
+    "resumen_diario": ("investor", "el resumen diario del mercado"),
     "screener": ("investor", "el screener de activos"),
     "comparador": ("investor", "el comparador de activos"),
     "mapa_cartera": ("investor", "el mapa de calor de tu cartera"),
@@ -240,7 +241,7 @@ def _suscripcion_vigente(f: dict | None) -> str | None:
     return None
 
 
-def plan_de(email: str | None) -> dict:
+def plan_de(email: str | None, *, iniciar_prueba: bool = True) -> dict:
     """{"plan", "origen": suscripcion|prueba|free|sin_limites, ...}. Con los planes apagados, todos tienen todo."""
     if not activas(email):
         return {"plan": "quantpro", "origen": "sin_limites"}
@@ -248,7 +249,9 @@ def plan_de(email: str | None) -> dict:
         return {"plan": "free", "origen": "free"}
     if sin_cargo(email):
         return {"plan": "quantpro", "origen": "sin_cargo"}
-    f = _asegurar(email)
+    f = _asegurar(email) if iniciar_prueba else _fila(email)
+    if not f:
+        return {"plan": "free", "origen": "free"}
     p = _suscripcion_vigente(f)
     if p:
         return {"plan": p, "origen": "suscripcion"}

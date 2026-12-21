@@ -503,6 +503,7 @@ def yo(request: Request):
     u = db.usuario(e)
     return {"email": e, "dia_mail": u.get("dia_mail", 0), "mail_semanal": bool(u.get("mail_semanal", 1)),
             "resumen_diario": bool(u.get("resumen_diario")),
+            "resumen_disponible": planes.alcanza(e, "investor"),
             "seguimientos": len(db.seguimientos(e)), "tiene_portafolio": bool(db.leer_portafolio(e))}
 
 
@@ -521,6 +522,8 @@ def preferencias(p: PedidoPrefs, request: Request):
     if p.mail_semanal is not None:
         cambios["mail_semanal"] = 1 if p.mail_semanal else 0
     if p.resumen_diario is not None:
+        if p.resumen_diario:
+            planes.requiere_plan(e, "resumen_diario")
         cambios["resumen_diario"] = 1 if p.resumen_diario else 0
     db.actualizar_usuario(e, **cambios)
     return yo(request)
@@ -1323,6 +1326,7 @@ def resumen_probar(request: Request):
     """Manda el resumen de hoy al usuario, para que vea cómo llega (una vez por hora)."""
     from tradingagents_ar import resumen
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "resumen_diario")
     if db.contar_intento(f"resumen|{e}", 3600) > 1:
         raise HTTPException(429, "Ya pediste el resumen en la última hora.")
     url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"

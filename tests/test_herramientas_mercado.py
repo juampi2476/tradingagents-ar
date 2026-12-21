@@ -149,6 +149,40 @@ class Resumen(Base):
         self.assertEqual(r["enviados"], 1)
         self.assertEqual(r2["enviados"], 0)
 
+    def test_resumen_solo_planes_pagos_y_prueba_vigente_no_inicia_pruebas(self):
+        from tradingagents_ar import suscripciones as sus
+        planes = ("free", "investor", "quantpro", "prueba", "sin_fila", "no_optin")
+        correos = {p: f"{p}-{self.email}" for p in planes}
+        with patch.dict(os.environ, {"SUSCRIPCIONES_ACTIVAS": "1", "PUBLIC_URL": "https://pruebas.example.invalid",
+                                     "MP_SUS_PILOTO": "0", "MP_SUS_ACCESS_TOKEN": "", "MP_SUS_PAGADOR_PRUEBA": "",
+                                     "CUENTAS_SIN_CARGO": ""}), patch.object(sus, "_INICIADO", False):
+            for p, email in correos.items():
+                db.ejecutar("INSERT INTO usuarios (email, creado) VALUES (?,?)", (email, db.ahora()))
+                db.actualizar_usuario(email, resumen_diario=int(p != "no_optin"))
+                if p != "sin_fila":
+                    sus._asegurar(email)
+                    if p != "prueba":
+                        sus._actualizar(email, prueba_hasta=sus._iso(sus._ahora()-dt.timedelta(days=1)),
+                                        plan_pagado=p if p in ("investor","quantpro") else None,
+                                        pagado_hasta=sus._iso(sus._ahora()+dt.timedelta(days=10)))
+            hoy = sus._ahora()
+            if hoy.weekday() >= 5:
+                hoy += dt.timedelta(days=7-hoy.weekday())
+            with patch.object(resumen, "comunes", return_value={}), patch.object(resumen.alertas, "cotizaciones", return_value={}), \
+                 patch.object(resumen, "armar", return_value=("asunto","cuerpo")), \
+                 patch.object(resumen.notificar, "enviar_html", return_value=(True,"ok")) as enviar, \
+                 patch.object(resumen.dt, "datetime", wraps=dt.datetime) as reloj:
+                # Usar un día hábil dentro del período pagado y de prueba, sin depender del día de ejecución.
+                reloj.now.return_value = hoy
+                r = resumen.correr("https://x/", {})
+                self.assertEqual(r["enviados"], 3)
+                self.assertEqual({x.args[0] for x in enviar.call_args_list},
+                                 {correos[p] for p in ("investor","quantpro","prueba")})
+                self.assertEqual(resumen.correr("https://x/", {}, forzar_email=correos["free"])["enviados"], 0)
+                self.assertEqual(resumen.correr("https://x/", {}, forzar_email=correos["investor"])["enviados"], 1)
+            self.assertIsNone(sus._fila(correos["sin_fila"]))
+
+
 
 class Calendario(unittest.TestCase):
     def test_macro_y_balances(self):

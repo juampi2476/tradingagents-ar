@@ -9,7 +9,7 @@ import datetime as dt
 import uuid
 import html
 
-from . import alertas, calendario, db, mapa_calor, notificar
+from . import alertas, calendario, db, mapa_calor, notificar, suscripciones
 
 AR = dt.timezone(dt.timedelta(hours=-3))
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
@@ -114,12 +114,18 @@ def armar(email: str, c: dict, url: str, precios: dict | None = None) -> tuple[s
     return asunto, cuerpo
 
 
+def _habilitado(email: str) -> bool:
+    # Las tareas automáticas no deben iniciar un nuevo período de prueba.
+    return suscripciones.plan_de(email, iniciar_prueba=False)["plan"] in ("investor", "quantpro")
+
+
 def correr(url: str, mercado: dict, log=print, forzar_email: str | None = None) -> dict:
     """Manda el resumen a quienes lo activaron (o a uno solo, para probar)."""
     hoy = dt.datetime.now(AR).date()
     if not forzar_email and hoy.weekday() >= 5:
         return {"enviados": 0, "motivo": "fin de semana"}
     usuarios = [forzar_email] if forzar_email else [u["email"] for u in db.usuarios_resumen_diario()]
+    usuarios = [email for email in usuarios if _habilitado(email)]
     if not usuarios:
         return {"enviados": 0}
     if not forzar_email:
@@ -129,6 +135,9 @@ def correr(url: str, mercado: dict, log=print, forzar_email: str | None = None) 
     precios = alertas.cotizaciones()
     enviados = fallidos = 0
     for email in usuarios:
+        # Revalidar después de calcular los datos comunes, antes del reclamo y el envío.
+        if not _habilitado(email) or (not forzar_email and not (db.usuario(email) or {}).get("resumen_diario")):
+            continue
         token = uuid.uuid4().hex
         dia = hoy.isoformat()
         if not forzar_email:
