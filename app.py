@@ -1314,7 +1314,6 @@ def resumen_probar(request: Request):
     return {"ok": True, "mensaje": "Te mandamos el resumen de hoy. Llega en un par de minutos."}
 
 
-@app.get("/api/calendario")
 def _lento(clave: tuple, datos):
     """Respuesta de un cálculo en segundo plano: el resultado, 202 si sigue calculando o 503 si falló."""
     if datos:

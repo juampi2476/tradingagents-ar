@@ -223,6 +223,17 @@ class Rutas(unittest.TestCase):
         r = self.cli.post("/api/preferencias", headers=self.h, json={"resumen_diario": True})
         self.assertTrue(r.json()["resumen_diario"])
 
+    def test_calendario_http(self):
+        from tradingagents_ar import calendario
+        with patch.object(calendario, "balances", return_value=[]):
+            r = self.cli.get("/api/calendario", headers=self.h)
+            for _ in range(20):
+                if r.status_code != 202:
+                    break
+                r = self.cli.get("/api/calendario", headers=self.h)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("eventos", r.json())
+
     def test_calculo_que_falla_responde_503_y_no_202_para_siempre(self):
         from tradingagents_ar import herramientas
         mapa_calor._CACHE.clear(); mapa_calor._ERRORES.clear()
