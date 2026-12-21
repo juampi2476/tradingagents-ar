@@ -89,7 +89,10 @@ class Sectores(unittest.TestCase):
     def test_cada_ticker_en_un_solo_sector_y_especies_en_dolares(self):
         self.assertEqual(mapa_calor.SECTOR_EEUU["NVDA"], "Tecnología")
         self.assertEqual(mapa_calor.SECTOR_AR["CEPU"], "Electricidad")
-        panel = {"KO": {}, "KOD": {}, "KOC": {}, "YPFD": {}, "BBAR": {}}
+        panel = {"KO": {}, "KOD": {}, "KOC": {}, "YPFD": {}, "BBAR": {}, "TGSU2": {}, "TGSUD": {}, "BMA.D": {}}
+        self.assertTrue(mapa_calor._es_especie_dolar("TGSUD", panel))
+        self.assertTrue(mapa_calor._es_especie_dolar("BMA.D", panel))
+        self.assertFalse(mapa_calor._es_especie_dolar("TGSU2", panel))
         self.assertTrue(mapa_calor._es_especie_dolar("KOD", panel))
         self.assertTrue(mapa_calor._es_especie_dolar("KOC", panel))
         self.assertFalse(mapa_calor._es_especie_dolar("YPFD", panel))     # no existe "YPF" en el panel

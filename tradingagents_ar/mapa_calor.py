@@ -16,29 +16,29 @@ MAX_ACCIONES = 70
 MAX_CEDEARS = 120
 
 SECTORES_AR = {
-    "Bancos y financieras": "GGAL BMA BBAR SUPV VALO BHIP BPAT BYMA BRIO GBAN FIPL",
-    "Petróleo y gas": "YPFD PAMP TGSU2 TGNO4 CGPA2 DGCU2 CAPX GBAN METR VIST PGR",
+    "Bancos y financieras": "GGAL BMA BBAR SUPV VALO BHIP BPAT BYMA BRIO FIPL A3 MTR",
+    "Petróleo y gas": "YPFD PAMP TGSU2 TGNO4 CGPA2 DGCU2 CAPX GBAN METR VIST PGR ECOG",
     "Electricidad": "CEPU EDN TRAN CECO2 DGCE CAPU EDSH GCDI",
-    "Materiales y construcción": "ALUA TXAR LOMA HARG FERR CELU CARC LONG GAMI CADO DYCA",
-    "Telecomunicaciones": "TECO2 CVH",
-    "Consumo y alimentos": "MOLI MOLA LEDE MORI SAMI INVJ PATA SEMI RIGO ESME GRIM",
-    "Agro e inmobiliario": "CRES IRSA AGRO IRCP POLL",
+    "Materiales y construcción": "ALUA TXAR LOMA HARG FERR CELU CARC LONG GAMI CADO DYCA IEB",
+    "Telecomunicaciones": "TECO2 CVH GCLA",
+    "Consumo y alimentos": "MOLI MOLA LEDE MORI SAMI INVJ PATA SEMI RIGO ESME GRIM HAVA",
+    "Agro e inmobiliario": "CRES IRSA AGRO IRCP POLL INAG",
     "Industria e infraestructura": "MIRG COME BOLT GARO INTR OEST AUSO CTIO FIPL",
-    "Salud": "RICH",
+    "Salud": "RICH ROSE",
 }
 SECTORES_EEUU = {
-    "Tecnología": "AAPL MSFT NVDA AMD INTC ORCL CSCO IBM ADBE CRM QCOM AVGO TSM TXN SAP PLTR MU ASML GLOB SHOP "
+    "Tecnología": "SNDK MRVL NBIS CRWV ALAB ANET SKHY AMAT LRCX RGTI KLAC ON AAPL MSFT NVDA AMD INTC ORCL CSCO IBM ADBE CRM QCOM AVGO TSM TXN SAP PLTR MU ASML GLOB SHOP "
                   "SNOW UBER ARM SMCI DELL HPQ ACN INFY NOW PANW CRWD",
-    "Comunicaciones": "GOOGL GOOG META NFLX DIS T VZ SPOT BIDU SNAP TMUS",
-    "Consumo discrecional": "AMZN TSLA MELI BABA NKE MCD SBUX HD JD PDD GM F TM ABNB ARCO DESP LVS RACE BKNG LOW TGT",
-    "Consumo básico": "KO PEP WMT PG COST MO PM KMB BRFS MDLZ CL",
-    "Financiero": "JPM BAC C WFC GS MS V MA PYPL AXP BRKB HSBC ITUB BBD NU SCHW BLK SAN BCS",
-    "Salud": "JNJ PFE MRK ABBV LLY UNH AMGN GILD BMY NVO AZN MRNA ABT TMO",
-    "Energía": "XOM CVX SHEL BP PBR OXY SLB HAL COP VIST E",
-    "Materiales y minería": "VALE RIO BHP GOLD NEM FCX SCCO HMY AUY PAAS",
-    "Industria": "BA CAT GE MMM HON LMT UPS DE RTX",
-    "Cripto": "MSTR COIN IBIT ETHA",
-    "ETFs e índices": "SPY QQQ DIA IWM EEM EWZ GLD SLV XLE XLF ARKK EFA FXI VEA VWO XLK XLV URA",
+    "Comunicaciones": "ASTS RBLX DISN GOOGL GOOG META NFLX DIS T VZ SPOT BIDU SNAP TMUS",
+    "Consumo discrecional": "XPEV NIO STLA EBAY ANF JMIA LI RIVN AMZN TSLA MELI BABA NKE MCD SBUX HD JD PDD GM F TM ABNB ARCO DESP LVS RACE BKNG LOW TGT",
+    "Consumo básico": "ADGO KO PEP WMT PG COST MO PM KMB BRFS MDLZ CL",
+    "Financiero": "XP JPM BAC C WFC GS MS V MA PYPL AXP BRKB HSBC ITUB BBD NU SCHW BLK SAN BCS",
+    "Salud": "RDOR3 JNJ PFE MRK ABBV LLY UNH AMGN GILD BMY NVO AZN MRNA ABT TMO",
+    "Energía": "VST CEG FSLR GPRK PETR3 ENPH XOM CVX SHEL BP PBR OXY SLB HAL COP VIST E",
+    "Materiales y minería": "B NG LAC MP SID VALE RIO BHP GOLD NEM FCX SCCO HMY AUY PAAS",
+    "Industria": "GEV RKLB SATL BA CAT GE MMM HON LMT UPS DE RTX",
+    "Cripto": "HUT RIOT IREN MARA MSTR COIN IBIT ETHA",
+    "ETFs e índices": "TQQQ IVV SMH CIBR RSP XLU XLP XLC SPXL ACWI VIG VXX EWY SPY QQQ DIA IWM EEM EWZ GLD SLV XLE XLF ARKK EFA FXI VEA VWO XLK XLV URA",
 }
 
 
@@ -55,8 +55,13 @@ SECTOR_EEUU = _mapa_sectores(SECTORES_EEUU)
 
 
 def _es_especie_dolar(sym: str, panel: dict) -> bool:
-    """AAPLD / AAPLC son el mismo CEDEAR en dólares MEP o cable: se muestra solo la especie en pesos."""
-    return len(sym) > 2 and sym[-1] in ("D", "C") and sym[:-1] in panel
+    """AAPLD / AAPLC (o TGSUD para TGSU2) son la misma especie en dólares MEP o cable: se muestra solo la de pesos."""
+    if "." in sym:
+        return True
+    if len(sym) < 3 or sym[-1] not in ("D", "C"):
+        return False
+    base = sym[:-1]
+    return base in panel or any(o != sym and o[:-1] == base and o[-1] not in ("D", "C") for o in panel)
 
 
 def _filas(panel: dict, maximo: int, sectores: dict) -> list:
