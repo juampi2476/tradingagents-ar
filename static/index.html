@@ -251,6 +251,27 @@ textarea:focus{border-color:var(--ind)}
 .est-card{border:1px solid var(--borde);border-radius:16px;padding:16px;background:linear-gradient(180deg,var(--card),var(--bg2));margin-bottom:12px}
 .est-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .est-cab h3{margin:0;font-size:22px;font-family:JetBrains Mono,monospace}
+.sc-filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px;align-items:end}
+.sc-filtros label{font-size:12px;color:var(--mut);margin:0}.sc-filtros select,.sc-filtros input{margin-top:4px}
+.sc-filtros .sc-chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--txt)}.sc-chk input{width:auto;margin:0}
+.sc-presets{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.tabla-scroll{overflow-x:auto}
+.sc-tabla{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.sc-tabla th{position:sticky;top:0;background:var(--bg2,#111933);text-align:right;padding:8px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px;cursor:pointer;white-space:nowrap;border-bottom:1px solid var(--line)}
+.sc-tabla th:first-child,.sc-tabla td:first-child,.sc-tabla th:nth-child(2),.sc-tabla td:nth-child(2){text-align:left}
+.sc-tabla td{padding:7px 8px;text-align:right;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap}
+.sc-tabla tbody tr{cursor:pointer}.sc-tabla tbody tr:hover{background:rgba(129,140,248,.08)}
+.rk-item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.rk-item .rk-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rk-item b{font-family:JetBrains Mono,monospace;font-size:16px}.rk-item .rk-p{font-size:18px;font-weight:800}
+.rk-item ul{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--mut)}.rk-item a{color:var(--ind2)}
+.cal-dia{margin:12px 0 4px;font-weight:800;font-size:13px;color:var(--txt)}
+.cal-ev{display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;font-size:13.5px}
+.cal-ev .tg{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:6px;background:#1e293b;color:#cbd5e1;white-space:nowrap}
+.cal-ev .tg.AR{background:#0c4a6e;color:#bae6fd}.cal-ev .tg.EEUU{background:#3b0764;color:#e9d5ff}.cal-ev .tg.balance{background:#14532d;color:#bbf7d0}
+.cal-ev.tuyo{border-color:var(--ind2)}
+.al-fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-top:6px;font-size:13.5px}
+.al-fila.off{opacity:.6}
 .hm{background:#05080f;border-color:#1c2433;font-family:JetBrains Mono,ui-monospace,monospace}
 .hm-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;letter-spacing:.6px;color:#7d8799;text-transform:uppercase}
 .hm-bar select,.hm-bar input{background:#0b111c;border:1px solid #273042;color:#e6e9f5;font:inherit;font-size:12px;letter-spacing:.3px;text-transform:none;padding:5px 8px;border-radius:4px;width:auto;margin:0}
@@ -994,7 +1015,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     <button data-v="analizar"><span class="nav-icon" aria-hidden="true">⌕</span><span>Analizar activos</span></button>
     <button data-v="portafolio"><span class="nav-icon" aria-hidden="true">▥</span><span>Mi portafolio</span></button>
     <button data-v="estrategias"><span class="nav-icon" aria-hidden="true">◇</span><span>Mis estrategias</span><span class="n oculto" id="nSeg"></span></button>
-    <button data-v="calor"><span class="nav-icon" aria-hidden="true">▩</span><span>Mapa de calor</span></button>
+    <button data-v="calor"><span class="nav-icon" aria-hidden="true">▩</span><span>Mercados</span></button>
     <button data-v="mercado"><span class="nav-icon" aria-hidden="true">▦</span><span>Mejor cartera</span></button>
     <button data-v="quant"><span class="nav-icon" aria-hidden="true">∿</span><span>Analista quant</span></button>
     <button data-v="academia"><span class="nav-icon" aria-hidden="true">▤</span><span>Academia</span></button>
@@ -1258,7 +1279,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div class="resumen" id="rResumen"></div>
         <div id="rAvance"></div>
         <div class="sub" id="rIA" style="margin-top:10px;font-size:12px"></div>
-        <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button></div>
+        <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button><button class="btn2" onclick="compartirAnalisis()">📤 Compartir como imagen</button></div>
       </div>
       <div class="card">
         <div class="ctit"><h4>Operación sugerida</h4><span class="sub" id="rProv"></span></div>
@@ -1423,6 +1444,11 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div class="card scroll"><div class="ctit"><h4>Tenencia</h4><span class="sub" id="pfFecha"></span></div><table class="tbl" id="pfTabla"></table></div>
       </div>
       </div>
+    <div class="card" style="margin-top:16px" id="pfMapaCard">
+      <div class="ctit"><h4>🔥 Mapa de calor de tu cartera</h4><span class="sub" id="pfMapaSub"></span></div>
+      <div class="calor-mapa" id="pfMapa" style="height:clamp(320px,48vh,520px)"><div class="vacio" style="padding:20px">Cargá tu portafolio para ver cómo se mueve hoy cada posición.</div></div>
+      <div class="nota">El tamaño de cada cuadro es lo que vale esa posición en pesos y el color, cómo se movió hoy en BYMA (con demora).</div>
+    </div>
     </div>
     <div id="pv-hacer" class="oculto">
       <div class="card vacio" id="hacerVacio"><span class="ic">🎯</span><h3>Primero cargá tu portafolio</h3>Andá a "Mi cartera hoy" y subí el archivo de tu broker o escribilo.</div>
@@ -1923,7 +1949,12 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     </div>
   </div>
   <div class="vista" id="v-calor">
-    <div class="workspace-title"><h2>Mapa de calor</h2><p>Todo el mercado de un vistazo, sector por sector: acciones argentinas, CEDEARs o el S&amp;P 500 completo. Tocá un sector para agrandarlo y un activo para analizarlo.</p></div>
+    <div class="workspace-title"><h2>Mercados</h2><p>Todo el mercado de un vistazo: mapa de calor, lo que más se movió en la semana, un filtro de activos, un comparador y la agenda de datos y balances.</p></div>
+    <div class="subtabs" id="mkTabs" style="margin:0 0 14px">
+      <button data-m="mapa" class="on">🔥 Mapa de calor</button><button data-m="ranking">🏆 Ranking semanal</button>
+      <button data-m="screener">🔎 Screener</button><button data-m="comparar">⚖️ Comparador</button><button data-m="calendario">📅 Calendario</button>
+    </div>
+    <div id="mk-mapa">
     <div class="card hm">
       <div class="hm-bar">
         <span>Mapa</span><select id="hmUni" aria-label="Mapa">
@@ -1941,6 +1972,71 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
       <div class="calor-mapa" id="calGrid"><div class="vacio" style="padding:20px"><span class="spin"></span> Cargando…</div></div>
       <div class="hm-pie"><div class="hm-ley" id="hmLey"></div><div class="nota" style="margin:0;max-width:620px" id="calNota"></div></div>
       <div class="hm-tip oculto" id="hmTip"></div>
+      <div style="margin-top:12px"><button class="btn2" type="button" onclick="compartirMapa()">📤 Compartir este mapa como imagen</button></div>
+    </div>
+    </div>
+
+    <div id="mk-ranking" class="oculto">
+      <div class="card">
+        <div class="ctit"><h4>🏆 Lo que más se movió en la semana</h4>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="rkUni" style="width:auto;margin:0"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option><option value="sp500">S&amp;P 500</option><option value="ndx">Nasdaq 100</option><option value="brasil">Brasil</option><option value="europa">Europa</option><option value="cripto">Cripto</option></select>
+          <button class="btn2" type="button" onclick="compartirRanking()">📤 Compartir</button></div></div>
+        <div class="sub" id="rkSub" style="margin-bottom:10px"></div>
+        <div class="g2" id="rkCuerpo"><div class="vacio"><span class="spin"></span> Cargando…</div></div>
+        <div class="nota">Variación de los últimos 5 días hábiles. Las noticias son las más recientes que encontramos de cada empresa y ayudan a entender el movimiento, pero no siempre lo explican. No es una recomendación.</div>
+      </div>
+    </div>
+
+    <div id="mk-screener" class="oculto">
+      <div class="card">
+        <div class="ctit"><h4>🔎 Screener: filtrá activos por lo que te importa</h4><span class="sub" id="scSub"></span></div>
+        <div class="sc-filtros">
+          <label>Mercado<select id="scUni"><option value="cedears">CEDEARs BYMA</option><option value="acciones">Acciones BYMA</option><option value="sp500">S&amp;P 500</option><option value="ndx">Nasdaq 100</option><option value="dow">Dow Jones 30</option><option value="brasil">Brasil</option><option value="europa">Europa</option><option value="japon">Japón</option><option value="cripto">Cripto</option><option value="etfs">ETFs</option></select></label>
+          <label>Sector<select id="scSec"><option value="">Todos</option></select></label>
+          <label>RSI desde<input id="scRsiMin" type="number" min="0" max="100" placeholder="0"></label>
+          <label>RSI hasta<input id="scRsiMax" type="number" min="0" max="100" placeholder="100"></label>
+          <label>En el año desde (%)<input id="scYtdMin" type="number" placeholder="-100"></label>
+          <label>En el año hasta (%)<input id="scYtdMax" type="number" placeholder="1000"></label>
+          <label class="sc-chk"><input type="checkbox" id="scSma"> Sobre su media de 200 días</label>
+          <label class="sc-chk"><input type="checkbox" id="scMax"> A menos de 5 % de su máximo del año</label>
+        </div>
+        <div class="sc-presets"><span class="sub">Atajos:</span>
+          <button type="button" class="mini" data-pre="sobreventa">RSI bajo (sobreventa)</button>
+          <button type="button" class="mini" data-pre="maximos">Cerca de máximos</button>
+          <button type="button" class="mini" data-pre="tendencia">En tendencia alcista</button>
+          <button type="button" class="mini" data-pre="castigados">Los más castigados del año</button>
+          <button type="button" class="mini" data-pre="limpiar">Limpiar</button></div>
+        <div class="tabla-scroll" style="margin-top:10px"><table class="sc-tabla" id="scTabla"><thead></thead><tbody><tr><td class="vacio"><span class="spin"></span> Cargando…</td></tr></tbody></table></div>
+        <div class="nota">Tocá una columna para ordenar y una fila para analizar el activo. RSI de 14 días (menos de 30: sobreventa; más de 70: sobrecompra). Volatilidad anualizada de los últimos 3 meses. Datos de Yahoo Finance con demora. Es un filtro de datos, no una recomendación.</div>
+      </div>
+    </div>
+
+    <div id="mk-comparar" class="oculto">
+      <div class="card">
+        <div class="ctit"><h4>⚖️ Comparador</h4><span class="sub">Hasta 3 activos de BYMA en el mismo gráfico</span></div>
+        <div class="fila" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">
+          <div><label for="cmpA">Activo 1</label><input id="cmpA" list="lista" placeholder="AAPL" style="text-transform:uppercase"></div>
+          <div><label for="cmpB">Activo 2</label><input id="cmpB" list="lista" placeholder="GGAL" style="text-transform:uppercase"></div>
+          <div><label for="cmpC">Activo 3 (opcional)</label><input id="cmpC" list="lista" placeholder="SPY" style="text-transform:uppercase"></div>
+          <div><label for="cmpMon">Moneda</label><select id="cmpMon"><option value="usd">Dólares CCL</option><option value="ars">Pesos</option></select></div>
+          <div><label for="cmpDias">Período</label><select id="cmpDias"><option value="182">6 meses</option><option value="365" selected>1 año</option><option value="1095">3 años</option><option value="1825">5 años</option></select></div>
+        </div>
+        <button class="btn" type="button" onclick="comparar()" id="cmpBtn">Comparar</button>
+        <div class="err" id="cmpErr"></div>
+        <div id="cmpRes" class="oculto">
+          <div style="height:340px;margin-top:14px"><canvas id="chCmp"></canvas></div>
+          <div class="tabla-scroll" style="margin-top:12px"><table class="sc-tabla" id="cmpTabla"></table></div>
+          <div class="nota" id="cmpNota"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="mk-calendario" class="oculto">
+      <div class="card">
+        <div class="ctit"><h4>📅 Agenda del mercado</h4><span class="sub">Próximas 6 semanas</span></div>
+        <div id="calLista"><div class="vacio"><span class="spin"></span> Cargando…</div></div>
+        <div class="nota">Datos de INDEC, Reserva Federal y BLS (EE.UU.) según sus calendarios oficiales. Los balances son fechas estimadas por Yahoo Finance hasta que cada empresa las confirma; en ⭐ los de activos que seguís.</div>
+      </div>
     </div>
   </div>
 
@@ -1963,7 +2059,25 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
         <select id="prefDia" onchange="guardarPrefs()"><option value="0">Lunes</option><option value="1">Martes</option><option value="2">Miércoles</option><option value="3">Jueves</option><option value="4">Viernes</option><option value="5">Sábado</option><option value="6">Domingo</option></select>
         <div class="nota">Llega a <b id="prefMail"></b> alrededor de las 10 de la mañana (y a las 17:30 para los activos con mail dos veces por día). Cada cuánto llega cada activo lo elegís en su tarjeta, abajo. El diario y el de dos veces por día son del plan Quant Pro.</div>
         <button class="btn2" style="margin-top:12px" id="ahoraBtn" onclick="enviarAhora()">📨 Mandarme el informe ahora</button>
+        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        <label class="switch"><input type="checkbox" id="prefRes" onchange="guardarPrefs()"> ☕ Mandarme el resumen del mercado cada mañana</label>
+        <div class="nota">Días hábiles a las 9:30: dólares, riesgo país, Merval y S&amp;P 500, lo que más se movió, tus activos y la agenda del día. Gratis.</div>
+        <button class="btn2" style="margin-top:8px" type="button" onclick="probarResumen()">👀 Mandarme el de hoy para verlo</button>
       </div>
+    </div>
+    <div class="card" style="margin-top:16px" id="alCard">
+      <div class="ctit"><h4>🔔 Alertas de precio</h4><span class="sub" id="alTope"></span></div>
+      <p class="sub" style="margin-top:0;line-height:1.55">Te avisamos por mail cuando un activo de BYMA llegue al precio que elegiste o se mueva fuerte en el día. Cada alerta salta una sola vez.</p>
+      <div class="fila" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end">
+        <div><label for="alTk">Activo</label><input id="alTk" list="lista" placeholder="GGAL" style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div>
+        <div><label for="alTipo">Avisame si…</label><select id="alTipo"><option value="debajo">Baja de (precio $)</option><option value="encima">Sube de (precio $)</option><option value="baja_dia">Baja más de (% en el día)</option><option value="sube_dia">Sube más de (% en el día)</option></select></div>
+        <div><label for="alVal">Valor</label><input id="alVal" type="number" step="any" min="0" placeholder="5000"></div>
+        <div><button class="btn" type="button" style="margin:0;width:100%" onclick="crearAlerta()">🔔 Crear alerta</button></div>
+      </div>
+      <div class="sub" id="alPrecio" style="margin-top:6px"></div>
+      <div class="err" id="alErr"></div>
+      <div id="alLista"></div>
+      <div class="nota">Se revisan cada 15 minutos, los días hábiles de 11 a 17:30, con precios de BYMA con demora. Es un aviso automático, no una recomendación.</div>
     </div>
     <div class="card oculto" id="waCard">
       <div class="ctit"><h4>💬 WhatsApp</h4><span class="sub" id="waEstado"></span></div>
@@ -2563,7 +2677,9 @@ async function api(ruta, opt={}){
   return j;
 }
 
-async function cargarUsuario(){
+var USR_LISTO;
+function cargarUsuario(){ return USR_LISTO = cargarUsuario_(); }
+async function cargarUsuario_(){
   try { USR = await api("yo"); } catch(e){ USR = {email:null}; }
   pintarUsuario();
 }
@@ -2694,10 +2810,11 @@ function vista(v){
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
-  if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(g[0] && !CALOR){ $("#hmUni").value = g[0]; $("#hmPer").value = g[1] || "1D"; } cargarCalor(); } else clearInterval(CALOR_T);
+  if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(g[0] && !CALOR){ $("#hmUni").value = g[0]; $("#hmPer").value = g[1] || "1D"; }
+    const m = new URLSearchParams(location.search).get("m"); mkTab(["ranking","screener","comparar","calendario"].includes(m) ? m : MK_TAB); } else clearInterval(CALOR_T);
   if(v === "plan") cargarPlan();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
-  const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v);
+  const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v); if(v !== "calor") q.delete("m");
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
 }
 
@@ -2742,7 +2859,7 @@ function pfModo(m){
   document.querySelectorAll("[data-pm]").forEach(d => d.classList.toggle("oculto", d.dataset.pm !== m));
 }
 async function cargarPortafolio(){
-  try { const j = await api("portafolio"); if(j.portafolio){ pintarPortafolio(j); pfSituacion(); if(!OPT) pfOptimizar(); } } catch(e){ $("#pfErr").textContent = e.message; }
+  try { const j = await api("portafolio"); if(j.portafolio){ pintarPortafolio(j); pfSituacion(); cargarMapaCartera(); if(!OPT) pfOptimizar(); } } catch(e){ $("#pfErr").textContent = e.message; }
 }
 let PF_BORRADOR = null, PF_IMPORTANDO = false;
 function pfDescartar(){ PF_BORRADOR = null; $("#pfPreview").classList.add("oculto"); $("#pfPreview").replaceChildren(); }
@@ -2993,11 +3110,280 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("mousemove", ev => { const t = ev.target.closest?.("#calGrid .calor-t"); if(t) tipCalor(ev, filaCalor(t.dataset.t)); else if(!$("#hmTip").classList.contains("oculto")) $("#hmTip").classList.add("oculto"); });
 
+// ================================================================ MERCADOS: pestañas
+var MK_TAB = "mapa";
+function mkTab(t){
+  MK_TAB = t;
+  document.querySelectorAll("#mkTabs button").forEach(b => b.classList.toggle("on", b.dataset.m === t));
+  ["mapa", "ranking", "screener", "comparar", "calendario"].forEach(k => $("#mk-" + k).classList.toggle("oculto", k !== t));
+  if(t === "mapa"){ if(CALOR) pintarCalor(); else cargarCalor(); }
+  if(t === "ranking") cargarRanking();
+  if(t === "screener") cargarScreener();
+  if(t === "calendario") cargarCalendario();
+  const q = new URLSearchParams(location.search); if(t === "mapa") q.delete("m"); else q.set("m", t);
+  history.replaceState(null, "", location.pathname + "?" + q);
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("#mkTabs button"); if(b) mkTab(b.dataset.m); });
+// pide un recurso que puede tardar (202 = se está calculando): reintenta cada 4 s
+async function pedirLento(ruta, enEspera){
+  for(let i = 0; i < 40; i++){
+    const r = await fetch("api/" + ruta);
+    if(r.status === 202){ if(enEspera) enEspera(i); await pausaRed(4000); continue; }
+    const j = await r.json().catch(() => ({}));
+    if(r.status === 402 && SUS && SUS.cobro) toast("Tu plan no incluye esto · mirá «Mi plan»");
+    if(!r.ok) throw Object.assign(new Error(j.detail || "Error " + r.status), {status: r.status});
+    return j;
+  }
+  throw new Error("Está tardando más de lo normal. Probá de nuevo en un minuto.");
+}
+const MON = m => ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥"}[m] || "$");
+
+// ================================================================ RANKING SEMANAL
+var RANK = null;
+async function cargarRanking(){
+  const u = $("#rkUni").value;
+  $("#rkCuerpo").innerHTML = `<div class="vacio"><span class="spin"></span> Buscando los que más se movieron y sus noticias (la primera vez tarda hasta un minuto)…</div>`;
+  try { RANK = await pedirLento("ranking?universo=" + u); if($("#rkUni").value !== u) return; }
+  catch(e){ $("#rkCuerpo").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const cur = MON(RANK.moneda);
+  const item = f => `<div class="rk-item"><div class="rk-top"><div><b>${esc(f.ticker)}</b> <span class="sub">${esc(f.nombre !== f.ticker ? f.nombre : "")} · ${esc(f.sector)}</span></div>
+      <div class="rk-p ${cls(f.pct)}">${f.pct > 0 ? "+" : ""}${nf(f.pct, 2)}%</div></div>
+      <div class="sub">${cur} ${nf(f.precio, f.precio < 100 ? 2 : 0)}</div>
+      ${(f.noticias || []).length ? `<ul>${f.noticias.map(n => `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.titulo)}</a> <span>· ${esc(n.fuente)}</span></li>`).join("")}</ul>` : `<div class="sub" style="margin-top:4px">Sin noticias recientes.</div>`}
+      ${analizableCalorU(f.ticker, RANK.universo) ? `<button class="mini" style="margin-top:8px" onclick="analizarTk('${esc(f.ticker)}')">Analizar</button>` : ""}</div>`;
+  $("#rkSub").textContent = `Semana al ${RANK.hora} · ${RANK.fuente}`;
+  $("#rkCuerpo").innerHTML = `<div><h4 class="pos" style="margin:0 0 8px">▲ Más subieron</h4>${RANK.suben.map(item).join("") || '<div class="sub">Ninguno subió esta semana.</div>'}</div>
+    <div><h4 class="neg" style="margin:0 0 8px">▼ Más bajaron</h4>${RANK.bajan.map(item).join("") || '<div class="sub">Ninguno bajó esta semana.</div>'}</div>`;
+}
+document.addEventListener("change", ev => { if(ev.target.id === "rkUni") cargarRanking(); });
+function analizableCalorU(t, u){ return ["acciones", "cedears"].includes(u) || (CFG?.sugerencias || []).some(s => s.ticker === t); }
+
+// ================================================================ SCREENER
+var SC = null, SC_ORDEN = {k: "monto", d: -1};
+const SC_COLS = [["ticker","Activo"],["sector","Sector"],["precio","Precio"],["d1","1D"],["s1","1S"],["m1","1M"],["ytd","Año"],["a1","1A"],["rsi","RSI"],["vol","Volat."],["dist_max","vs máx."],["sobre_sma200","SMA200"]];
+async function cargarScreener(){
+  for(let i = 0; i < 50 && !USR_LISTO; i++) await new Promise(r => setTimeout(r, 100));
+  if(USR_LISTO) await USR_LISTO;
+  if(!USR.email){ abrirLogin("Entrá para usar el screener.", () => { vista("calor"); mkTab("screener"); }); return; }
+  const u = $("#scUni").value;
+  $("#scTabla tbody").innerHTML = `<tr><td class="vacio" colspan="12"><span class="spin"></span> Calculando indicadores de cada activo (la primera vez tarda hasta un minuto)…</td></tr>`;
+  try { SC = await pedirLento("screener?universo=" + u); if($("#scUni").value !== u) return; }
+  catch(e){ $("#scTabla tbody").innerHTML = `<tr><td class="err" colspan="12">${esc(e.message)}</td></tr>`; return; }
+  const secs = [...new Set(SC.filas.map(f => f.sector))].sort();
+  $("#scSec").innerHTML = `<option value="">Todos</option>` + secs.map(x => `<option>${esc(x)}</option>`).join("");
+  pintarScreener();
+}
+function pintarScreener(){
+  if(!SC) return;
+  const num = id => { const v = $("#" + id).value; return v === "" ? null : +v; };
+  const f = {sec: $("#scSec").value, rmin: num("scRsiMin"), rmax: num("scRsiMax"), ymin: num("scYtdMin"), ymax: num("scYtdMax"), sma: $("#scSma").checked, max: $("#scMax").checked};
+  let filas = SC.filas.filter(x => (!f.sec || x.sector === f.sec) && (f.rmin == null || (x.rsi ?? -1) >= f.rmin) && (f.rmax == null || (x.rsi ?? 999) <= f.rmax)
+    && (f.ymin == null || (x.ytd ?? -1e9) >= f.ymin) && (f.ymax == null || (x.ytd ?? 1e9) <= f.ymax) && (!f.sma || x.sobre_sma200) && (!f.max || (x.dist_max ?? -100) >= -5));
+  const {k, d} = SC_ORDEN;
+  filas.sort((a, b) => { const x = a[k], y = b[k]; if(x == null) return 1; if(y == null) return -1; return (typeof x === "string" ? x.localeCompare(y) : x - y) * d; });
+  $("#scSub").textContent = `${filas.length} de ${SC.filas.length} activos · ${SC.hora}`;
+  $("#scTabla thead").innerHTML = "<tr>" + SC_COLS.map(([c, t]) => `<th data-k="${c}">${t}${k === c ? (d > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>";
+  const cur = MON(SC.moneda), p = v => v == null ? "–" : `<span class="${cls(v)}">${v > 0 ? "+" : ""}${nf(v, 1)}%</span>`;
+  $("#scTabla tbody").innerHTML = filas.slice(0, 300).map(x => `<tr data-t="${esc(x.ticker)}"><td><b>${esc(x.ticker)}</b><div class="sub" style="font-size:11px">${esc(x.nombre !== x.ticker ? x.nombre : "")}</div></td><td class="sub">${esc(x.sector)}</td>
+    <td>${cur} ${nf(x.precio, x.precio < 100 ? 2 : 0)}</td><td>${p(x.d1)}</td><td>${p(x.s1)}</td><td>${p(x.m1)}</td><td>${p(x.ytd)}</td><td>${p(x.a1)}</td>
+    <td class="${x.rsi > 70 ? "neg" : x.rsi < 30 ? "pos" : ""}">${x.rsi == null ? "–" : nf(x.rsi, 0)}</td><td>${x.vol == null ? "–" : nf(x.vol, 0) + "%"}</td><td>${x.dist_max == null ? "–" : nf(x.dist_max, 1) + "%"}</td>
+    <td>${x.sobre_sma200 == null ? "–" : x.sobre_sma200 ? "✓" : "✗"}</td></tr>`).join("") || `<tr><td colspan="12" class="vacio">Ningún activo cumple esos filtros.</td></tr>`;
+}
+document.addEventListener("click", ev => {
+  const th = ev.target.closest("#scTabla th"); if(th){ const k = th.dataset.k; SC_ORDEN = {k, d: SC_ORDEN.k === k ? -SC_ORDEN.d : (["ticker","sector"].includes(k) ? 1 : -1)}; pintarScreener(); return; }
+  const tr = ev.target.closest("#scTabla tbody tr[data-t]"); if(tr && SC && analizableCalorU(tr.dataset.t, SC.universo)) analizarTk(tr.dataset.t);
+  const pre = ev.target.closest(".sc-presets button"); if(pre){
+    ["scRsiMin","scRsiMax","scYtdMin","scYtdMax"].forEach(id => $("#" + id).value = ""); $("#scSma").checked = false; $("#scMax").checked = false;
+    if(pre.dataset.pre === "sobreventa") $("#scRsiMax").value = 30;
+    if(pre.dataset.pre === "maximos") $("#scMax").checked = true;
+    if(pre.dataset.pre === "tendencia"){ $("#scSma").checked = true; $("#scRsiMin").value = 50; }
+    if(pre.dataset.pre === "castigados"){ $("#scYtdMax").value = -20; SC_ORDEN = {k: "ytd", d: 1}; }
+    pintarScreener();
+  }
+});
+document.addEventListener("input", ev => { if(ev.target.closest(".sc-filtros") && ev.target.id !== "scUni") pintarScreener(); });
+document.addEventListener("change", ev => { if(ev.target.id === "scUni") cargarScreener(); else if(ev.target.closest?.(".sc-filtros")) pintarScreener(); });
+
+// ================================================================ COMPARADOR
+async function comparar(){
+  if(!USR.email){ abrirLogin("Entrá para usar el comparador.", () => { vista("calor"); mkTab("comparar"); }); return; }
+  const ts = ["cmpA","cmpB","cmpC"].map(id => $("#" + id).value.trim().toUpperCase()).filter(Boolean);
+  $("#cmpErr").textContent = "";
+  if(ts.length < 2){ $("#cmpErr").textContent = "Elegí al menos 2 activos."; return; }
+  const btn = $("#cmpBtn"); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Comparando…';
+  try {
+    const j = await api(`comparar?tickers=${encodeURIComponent(ts.join(","))}&moneda=${$("#cmpMon").value}&dias=${$("#cmpDias").value}`);
+    const cols = [C.ind, C.amb, C.cian], ks = Object.keys(j.series);
+    mk("chCmp", {type:"line", data:{labels:j.fechas, datasets: ks.map((k, i) => ({label:k, data:j.series[k], borderColor:cols[i], borderWidth:2, pointRadius:0, tension:.1}))},
+      options:{maintainAspectRatio:false, scales: escalas({ticks:{callback: v => nf(v, 0)}}), plugins:{legend:{position:"top", align:"end"}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.parsed.y, 1)}`}}}}});
+    const m = j.metricas, fila = (t, f) => `<tr><td>${t}</td>${ks.map(k => `<td>${f(m[k], k)}</td>`).join("")}</tr>`;
+    const p = v => v == null ? "–" : `<span class="${cls(v)}">${v > 0 ? "+" : ""}${nf(v, 1)}%</span>`;
+    $("#cmpTabla").innerHTML = `<thead><tr><th></th>${ks.map(k => `<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>` +
+      fila("Rendimiento del período", x => p(x.retorno)) + fila("Rendimiento anualizado", x => p(x.anual)) + fila("Volatilidad anual", x => x.vol == null ? "–" : nf(x.vol, 1) + "%") +
+      fila("Peor caída desde un máximo", x => p(x.max_caida)) + fila("Rendimiento por unidad de riesgo", x => x.ret_riesgo == null ? "–" : nf(x.ret_riesgo, 2)) +
+      ks.map(a => fila("Correlación con " + esc(a), (x, b) => b === a ? "1" : nf(j.correlacion[a][b], 2))).join("") + `</tbody>`;
+    $("#cmpNota").textContent = `Base 100 al inicio del período, en ${j.moneda === "usd" ? "dólares CCL (precio en BYMA dividido por el CCL de cada día)" : "pesos"}. ${j.faltan.length ? "Sin datos: " + j.faltan.join(", ") + ". " : ""}Rendimientos pasados; no anticipan los futuros.`;
+    $("#cmpRes").classList.remove("oculto");
+  } catch(e){ $("#cmpErr").textContent = e.message; }
+  btn.disabled = false; btn.textContent = "Comparar";
+}
+
+// ================================================================ CALENDARIO
+async function cargarCalendario(){
+  let j; try { j = await pedirLento("calendario"); } catch(e){ $("#calLista").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const hoy = new Date().toISOString().slice(0, 10), dia = f => f === hoy ? "Hoy" : new Date(f + "T12:00:00").toLocaleDateString("es-AR", {weekday:"long", day:"numeric", month:"long"});
+  let html = "", ult = "";
+  j.eventos.forEach(e => {
+    if(e.fecha !== ult){ html += `<div class="cal-dia">${esc(dia(e.fecha).replace(/^./, c => c.toUpperCase()))}</div>`; ult = e.fecha; }
+    const tg = e.tipo === "balance" ? `<span class="tg balance">BALANCE</span>` : `<span class="tg ${esc(e.pais)}">${e.pais === "AR" ? "ARGENTINA" : "EE.UU."}</span>`;
+    html += `<div class="cal-ev ${e.tuyo ? "tuyo" : ""}">${tg}<div style="flex:1">${e.tuyo ? "⭐ " : ""}${esc(e.titulo)}${e.hora ? ` <span class="sub">· ${esc(e.hora)} h</span>` : ""}</div><span class="sub">${esc(e.fuente)}</span></div>`;
+  });
+  $("#calLista").innerHTML = html || `<div class="vacio">No hay eventos en las próximas semanas.</div>`;
+}
+
+// ================================================================ ALERTAS
+async function cargarAlertas(){
+  try { pintarAlertas(await api("alertas")); } catch(e){ $("#alErr").textContent = e.message; }
+}
+function textoAlerta(a){
+  const v = +a.valor; return a.tipo === "debajo" ? `baja de $ ${nf(v, 2)}` : a.tipo === "encima" ? `sube de $ ${nf(v, 2)}` : a.tipo === "sube_dia" ? `sube más de ${nf(v, 1)}% en el día` : `baja más de ${nf(v, 1)}% en el día`;
+}
+function pintarAlertas(j){
+  const act = j.alertas.filter(a => a.activa);
+  $("#alTope").textContent = `${act.length} de ${j.tope} activas`;
+  $("#alLista").innerHTML = j.alertas.map(a => `<div class="al-fila ${a.activa ? "" : "off"}"><div><b style="font-family:JetBrains Mono,monospace">${esc(a.ticker)}</b> ${esc(textoAlerta(a))}
+    <div class="sub" style="font-size:12px">${a.activa ? "Activa" : `✅ Se cumplió el ${new Date(a.disparada).toLocaleString("es-AR", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})} a $ ${nf(a.precio_disparo, 2)}`}</div></div>
+    <button class="mini" title="Borrar" onclick="borrarAlerta('${esc(a.id)}')">✕</button></div>`).join("") || `<div class="sub" style="margin-top:8px">Todavía no creaste alertas.</div>`;
+}
+async function crearAlerta(){
+  $("#alErr").textContent = "";
+  try { pintarAlertas(await api("alertas", {method:"POST", body:{ticker: $("#alTk").value.trim().toUpperCase(), tipo: $("#alTipo").value, valor: +$("#alVal").value}}));
+    toast("🔔 Alerta creada"); $("#alVal").value = ""; }
+  catch(e){ $("#alErr").textContent = e.message; }
+}
+async function borrarAlerta(id){ try { pintarAlertas(await api("alertas/" + encodeURIComponent(id), {method:"DELETE"})); } catch(e){ toast(e.message); } }
+async function probarResumen(){ try { toast((await api("resumen/probar", {method:"POST"})).mensaje); } catch(e){ toast(e.message); } }
+document.addEventListener("change", async ev => {
+  if(ev.target.id !== "alTk" && ev.target.id !== "alTipo") return;
+  const t = $("#alTk").value.trim().toUpperCase(); if(!t){ $("#alPrecio").textContent = ""; return; }
+  try { const m = await (await fetch("api/mapa-calor?universo=acciones&periodo=1D")).json(); const c = await (await fetch("api/mapa-calor?universo=cedears&periodo=1D")).json();
+    const f = [...(m.filas || []), ...(c.filas || [])].find(x => x.ticker === t);
+    $("#alPrecio").textContent = f ? `${t} hoy: $ ${nf(f.precio, 2)} (${f.pct > 0 ? "+" : ""}${nf(f.pct, 2)}%)` : ""; } catch(e){}
+});
+
+// ================================================================ MAPA DE CALOR DE LA CARTERA
+async function cargarMapaCartera(){
+  const caja = $("#pfMapa"); if(!caja) return;
+  let j; try { j = await api("portafolio/mapa"); } catch(e){ caja.innerHTML = `<div class="vacio" style="padding:20px">${esc(e.message)}</div>`; return; }
+  $("#pfMapaSub").innerHTML = j.variacion_pct == null ? "" : `Hoy: <b class="${cls(j.variacion_pct)}">${j.variacion_pct > 0 ? "+" : ""}${nf(j.variacion_pct, 2)}%</b> · $ ${nf(j.variacion_ars, 0)}`;
+  dibujarTreemap(caja, j, "1D", t => analizarTk(t));
+}
+
+// dibuja un treemap con los mismos colores y estilo del mapa de calor (se usa para la cartera)
+function dibujarTreemap(caja, datos, periodo, alTocar){
+  const filas = datos.filas || []; if(!filas.length){ caja.innerHTML = `<div class="vacio" style="padding:20px">Sin posiciones con precio.</div>`; return; }
+  const viejo = CALOR; CALOR = {...(CALOR || {}), periodo};
+  const W = caja.clientWidth - 2, H = caja.clientHeight - 2, sec = {};
+  filas.forEach(f => (sec[f.sector] = sec[f.sector] || []).push(f));
+  let html = "";
+  squarify(Object.entries(sec).map(([n, fs]) => ({n, fs, valor: fs.reduce((t, f) => t + f.monto, 0)})).sort((a, b) => b.valor - a.valor), 0, 0, W, H).forEach(b => {
+    const cab = b.h > 40 && b.w > 50 ? 16 : 0;
+    html += `<div class="calor-sec" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${cab ? `<span>${esc(b.n)}</span>` : ""}`;
+    squarify(b.fs.map(f => ({...f, valor: f.monto})).sort((x, y) => y.valor - x.valor), 0, cab, b.w - 2, b.h - 2 - cab).forEach(t => {
+      const fz = Math.max(8.5, Math.min(24, Math.min(t.w / 4.2, t.h / 2.6)));
+      html += `<button type="button" class="calor-t" data-t="${esc(t.ticker)}" title="${esc(t.ticker)} · ${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}% · $ ${nf(t.monto, 0)}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${colorCalor(t.pct)}">${t.w > 26 && t.h > 14 ? `<b style="font-size:${fz}px">${esc(t.ticker)}</b>` + (t.h > 30 && t.w > 40 ? `<div class="p" style="font-size:${Math.max(8.5, fz * .72)}px">${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}%</div>` : "") + (t.h > 60 && t.w > 70 ? `<div class="s" style="font-size:${Math.max(8.5, fz * .46)}px">$ ${nf(t.monto / 1000, 0)} mil</div>` : "") : ""}</button>`;
+    });
+    html += `</div>`;
+  });
+  CALOR = viejo;
+  caja.innerHTML = html;
+  caja.onclick = ev => { const t = ev.target.closest(".calor-t"); if(t && alTocar) alTocar(t.dataset.t); };
+}
+
+// ================================================================ COMPARTIR COMO IMAGEN
+async function compartirImagen(nombre, titulo, subtitulo, dibujar){
+  const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  const fondo = g.createLinearGradient(0, 0, W, H); fondo.addColorStop(0, "#070b17"); fondo.addColorStop(1, "#111933");
+  g.fillStyle = fondo; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#6366f1"; g.beginPath(); g.roundRect(60, 56, 64, 64, 16); g.fill();
+  g.fillStyle = "#fff"; g.font = "800 30px Inter, system-ui, sans-serif"; g.textBaseline = "middle"; g.textAlign = "center"; g.fillText("TA", 92, 89);
+  g.textAlign = "left"; g.font = "800 34px Inter, system-ui, sans-serif"; g.fillText("TradingAgents AR", 142, 78);
+  g.fillStyle = "#aab1cf"; g.font = "400 22px Inter, system-ui, sans-serif"; g.fillText(new Date().toLocaleDateString("es-AR", {day:"numeric", month:"long", year:"numeric"}), 142, 110);
+  g.fillStyle = "#e6e9f5"; g.font = "800 54px Inter, system-ui, sans-serif"; g.fillText(titulo, 60, 200);
+  g.fillStyle = "#aab1cf"; g.font = "400 26px Inter, system-ui, sans-serif"; g.fillText(subtitulo || "", 60, 248);
+  dibujar(g, {x: 60, y: 290, w: W - 120, h: H - 290 - 130});
+  g.fillStyle = "#22d3ee"; g.font = "700 28px JetBrains Mono, monospace"; g.fillText("tradingagents-ar.onrender.com", 60, H - 78);
+  g.fillStyle = "#7d8799"; g.font = "400 20px Inter, system-ui, sans-serif"; g.fillText("Datos con demora. No es asesoramiento financiero.", 60, H - 40);
+  const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+  const archivo = new File([blob], nombre + ".png", {type: "image/png"});
+  if(navigator.canShare && navigator.canShare({files: [archivo]})){
+    try { await navigator.share({files: [archivo], title: titulo, text: titulo + " · TradingAgents AR"}); return; } catch(e){ if(e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = archivo.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("Imagen descargada: subila a Instagram o mandala por WhatsApp");
+}
+function texto(g, t, x, y, maxW){ let s = String(t); while(s.length > 1 && g.measureText(s).width > maxW) s = s.slice(0, -2) + "…"; g.fillText(s, x, y); }
+function compartirMapa(){
+  if(!CALOR || !(CALOR.filas || []).length){ toast("Esperá a que cargue el mapa"); return; }
+  const nombre = $("#hmUni").selectedOptions[0].textContent, r = CALOR.resumen || {};
+  compartirImagen("mapa-de-calor", "Mapa de calor · " + nombre, `${({"1D":"Hoy","1S":"Última semana","1M":"Último mes","3M":"Últimos 3 meses","YTD":"En lo que va del año","1A":"Último año"})[CALOR.periodo]} · ▲ ${r.suben} suben · ▼ ${r.bajan} bajan`, (g, A) => {
+    const sec = {}; CALOR.filas.forEach(f => (sec[f.sector] = sec[f.sector] || []).push(f));
+    const piso = CALOR.filas.reduce((t, f) => t + f.monto, 0) * .002, val = f => Math.max(f.monto, piso);
+    squarify(Object.entries(sec).map(([n, fs]) => ({n, fs, valor: fs.reduce((t, f) => t + val(f), 0)})).sort((a, b) => b.valor - a.valor), A.x, A.y, A.w, A.h).forEach(b => {
+      g.fillStyle = "#05080f"; g.fillRect(b.x, b.y, b.w, b.h);
+      const cab = b.h > 60 && b.w > 90 ? 26 : 0;
+      if(cab){ g.fillStyle = "#8a93a6"; g.font = "600 17px JetBrains Mono, monospace"; g.textAlign = "left"; texto(g, b.n.toUpperCase(), b.x + 8, b.y + 14, b.w - 16); }
+      squarify(b.fs.map(f => ({...f, valor: val(f)})).sort((x, y) => y.valor - x.valor), b.x + 2, b.y + cab, b.w - 4, b.h - cab - 2).forEach(t => {
+        g.fillStyle = colorCalor(t.pct); g.fillRect(t.x + 1, t.y + 1, t.w - 2, t.h - 2);
+        const fz = Math.min(44, t.w / 4.3, t.h / 2.6);
+        if(fz >= 11){ g.fillStyle = "#f1f4fa"; g.textAlign = "center"; g.font = `700 ${fz}px JetBrains Mono, monospace`;
+          texto(g, t.ticker, t.x + t.w / 2, t.y + t.h / 2 - (t.h > 50 ? fz * .45 : 0), t.w - 6);
+          if(t.h > 50){ g.font = `400 ${fz * .72}px JetBrains Mono, monospace`; g.fillText(`${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}%`, t.x + t.w / 2, t.y + t.h / 2 + fz * .55); } }
+      });
+    });
+    g.textAlign = "left";
+  });
+}
+function compartirRanking(){
+  if(!RANK){ toast("Esperá a que cargue el ranking"); return; }
+  compartirImagen("ranking-semanal", "Ranking de la semana", $("#rkUni").selectedOptions[0].textContent, (g, A) => {
+    const col = (lista, x, titulo, color) => {
+      g.fillStyle = color; g.font = "800 34px Inter, system-ui, sans-serif"; g.fillText(titulo, x, A.y + 20);
+      lista.slice(0, 5).forEach((f, i) => { const y = A.y + 100 + i * 150;
+        g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, y - 50, A.w / 2 - 20, 130, 18); g.fill();
+        g.fillStyle = "#e6e9f5"; g.font = "700 40px JetBrains Mono, monospace"; g.fillText(f.ticker, x + 24, y);
+        g.fillStyle = color; g.font = "800 44px Inter, system-ui, sans-serif"; g.textAlign = "right"; g.fillText(`${f.pct > 0 ? "+" : ""}${nf(f.pct, 1)}%`, x + A.w / 2 - 44, y); g.textAlign = "left";
+        g.fillStyle = "#aab1cf"; g.font = "400 22px Inter, system-ui, sans-serif"; texto(g, f.nombre !== f.ticker ? f.nombre : f.sector, x + 24, y + 46, A.w / 2 - 70); });
+    };
+    col(RANK.suben, A.x, "▲ Más subieron", "#34d399"); col(RANK.bajan, A.x + A.w / 2 + 20, "▼ Más bajaron", "#fb7185");
+  });
+}
+function compartirAnalisis(){
+  if(!RES || !RES.decision){ toast("Primero corré o abrí un análisis"); return; }
+  const d = RES.decision, P = RES.paquete || {}, R = P.resumen || {};
+  compartirImagen("analisis-" + RES.ticker, "Análisis de " + RES.ticker, "Mesa de agentes de IA · " + (RES.fecha || ""), (g, A) => {
+    const colorD = {COMPRAR:"#16a34a", LARGO:"#16a34a", VENDER:"#e11d48", CORTO:"#e11d48"}[d.decision] || "#b45309";
+    g.fillStyle = colorD; g.beginPath(); g.roundRect(A.x, A.y, 360, 90, 20); g.fill();
+    g.fillStyle = "#fff"; g.font = "800 46px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText(d.decision, A.x + 180, A.y + 47); g.textAlign = "left";
+    if(R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText("$ " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
+    const kp = [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", "-" + nf(d.stop_loss_pct, 1) + "%"], ["Objetivo", "+" + nf(d.take_profit_pct, 1) + "%"], ["Horizonte", d.horizonte_dias + " días"]];
+    kp.forEach(([k, v], i) => { const x = A.x + i * (A.w / 4);
+      g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, A.y + 130, A.w / 4 - 16, 120, 16); g.fill();
+      g.fillStyle = "#aab1cf"; g.font = "400 22px Inter, system-ui, sans-serif"; g.fillText(k, x + 20, A.y + 168);
+      g.fillStyle = "#e6e9f5"; g.font = "800 38px Inter, system-ui, sans-serif"; g.fillText(v, x + 20, A.y + 220); });
+    g.fillStyle = "#e6e9f5"; g.font = "400 30px Inter, system-ui, sans-serif";
+    const palabras = String(d.resumen || "").split(/\s+/); let linea = "", y = A.y + 320, n = 0;
+    for(const p of palabras){ if(g.measureText(linea + p).width > A.w){ g.fillText(linea, A.x, y); y += 44; linea = ""; if(++n >= 12) break; } linea += p + " "; }
+    if(n < 12 && linea) g.fillText(linea, A.x, y);
+  });
+}
+
 // ================================================================ ESTRATEGIAS
 let ESTR = null;
 async function cargarEstrategias(){
   cargarWhatsApp();
-  $("#prefMail").textContent = USR.email || ""; $("#prefSem").checked = !!USR.mail_semanal; $("#prefDia").value = USR.dia_mail || 0;
+  $("#prefMail").textContent = USR.email || ""; $("#prefSem").checked = !!USR.mail_semanal; $("#prefDia").value = USR.dia_mail || 0; $("#prefRes").checked = !!USR.resumen_diario; cargarAlertas();
   if(!ESTR) $("#estLista").innerHTML = `<div class="card vacio"><span class="spin"></span> Cargando…</div>`;
   try { ESTR = await api("estrategias"); } catch(e){ $("#estLista").innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
   USR.lista = ESTR.seguidos.map(s => s.ticker); USR.seguimientos = ESTR.seguidos.length; pintarUsuario();
@@ -3104,7 +3490,7 @@ async function guardarFrecuencia(el){
 }
 async function guardarEstrategia(el){ try { await api("estrategia", {method:"POST", body:{ticker: el.dataset.tk, estrategia: el.value}}); toast("Estrategia guardada"); } catch(e){ toast(e.message); } }
 async function dejarSeguir(t){ if(!confirm(`¿Dejar de seguir ${t}? El historial de análisis queda guardado.`)) return; try { await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); cargarEstrategias(); } catch(e){ toast(e.message); } }
-async function guardarPrefs(){ try { USR = {...USR, ...(await api("preferencias", {method:"POST", body:{dia_mail: +$("#prefDia").value, mail_semanal: $("#prefSem").checked}}))}; toast("Preferencias guardadas"); } catch(e){ toast(e.message); } }
+async function guardarPrefs(){ try { USR = {...USR, ...(await api("preferencias", {method:"POST", body:{dia_mail: +$("#prefDia").value, mail_semanal: $("#prefSem").checked, resumen_diario: $("#prefRes").checked}}))}; toast("Preferencias guardadas"); } catch(e){ toast(e.message); } }
 async function enviarAhora(){
   if(!(USR.lista || []).length){ toast("Primero seguí al menos un activo."); return; }
   $("#ahoraBtn").disabled = true;

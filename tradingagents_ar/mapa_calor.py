@@ -246,10 +246,10 @@ _EN_CURSO: set = set()
 _LOCK = threading.Lock()
 
 
-def _trabajo(clave):
+def _trabajo(clave, funcion):
     try:
-        datos = calcular(*clave)
-        if datos["filas"]:
+        datos = funcion()
+        if datos and datos.get("filas", True):
             _CACHE[clave] = (time.time(), datos)
     except Exception:  # noqa: BLE001
         traceback.print_exc()
@@ -258,18 +258,16 @@ def _trabajo(clave):
             _EN_CURSO.discard(clave)
 
 
-def obtener(universo: str, periodo: str, esperar: float = 8.0) -> dict | None:
-    """Devuelve el mapa (de la caché si está fresco). Si hay que calcularlo, lo hace en segundo plano y espera
-    unos segundos; si no termina, devuelve el último que haya o None (la página vuelve a preguntar)."""
-    clave = (universo, periodo)
-    ttl = TTL["1D"] if periodo == "1D" else TTL["otro"]
+def en_segundo_plano(clave: tuple, funcion, ttl: float, esperar: float = 8.0) -> dict | None:
+    """Devuelve el resultado de la caché si está fresco. Si hay que calcularlo, lo hace en segundo plano y espera
+    unos segundos; si no termina, devuelve None (la página vuelve a preguntar en unos segundos)."""
     previo = _CACHE.get(clave)
     if previo and time.time() - previo[0] < ttl:
         return previo[1]
     with _LOCK:
         if clave not in _EN_CURSO:
             _EN_CURSO.add(clave)
-            threading.Thread(target=_trabajo, args=(clave,), daemon=True).start()
+            threading.Thread(target=_trabajo, args=(clave, funcion), daemon=True).start()
     fin = time.time() + esperar
     while time.time() < fin:
         with _LOCK:
@@ -278,11 +276,14 @@ def obtener(universo: str, periodo: str, esperar: float = 8.0) -> dict | None:
             break
         time.sleep(0.25)
     nuevo = _CACHE.get(clave)
-    if nuevo:
-        return nuevo[1]
-    return None
+    return nuevo[1] if nuevo else None
 
 
-def calculando(universo: str, periodo: str) -> bool:
+def obtener(universo: str, periodo: str, esperar: float = 8.0) -> dict | None:
+    ttl = TTL["1D"] if periodo == "1D" else TTL["otro"]
+    return en_segundo_plano((universo, periodo), lambda: calcular(universo, periodo), ttl, esperar)
+
+
+def calculando(*clave) -> bool:
     with _LOCK:
-        return (universo, periodo) in _EN_CURSO
+        return tuple(clave) in _EN_CURSO

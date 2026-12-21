@@ -134,6 +134,7 @@ def iniciar():
     for s in ESQUEMA:
         ejecutar(s)
     _agregar_columna("seguimientos", "frecuencia", "TEXT DEFAULT 'semanal'")
+    _agregar_columna("usuarios", "resumen_diario", "INTEGER DEFAULT 0")
 
 
 def _agregar_columna(tabla: str, col: str, tipo: str):
@@ -238,12 +239,12 @@ def cerrar_sesion(token: str):
 
 
 def usuario(email: str) -> dict:
-    return ejecutar("SELECT email, creado, dia_mail, hora_mail, mail_semanal FROM usuarios WHERE email=?",
+    return ejecutar("SELECT email, creado, dia_mail, hora_mail, mail_semanal, resumen_diario FROM usuarios WHERE email=?",
                     (email,), uno=True) or {}
 
 
 def actualizar_usuario(email: str, **campos):
-    permitidos = {k: v for k, v in campos.items() if k in ("dia_mail", "hora_mail", "mail_semanal")}
+    permitidos = {k: v for k, v in campos.items() if k in ("dia_mail", "hora_mail", "mail_semanal", "resumen_diario")}
     for k, v in permitidos.items():
         ejecutar(f"UPDATE usuarios SET {k}=? WHERE email=?", (v, email))
 
@@ -314,6 +315,10 @@ def guardar_frecuencia(email: str, ticker: str, frecuencia: str):
 
 def marcar_envio(email: str, ticker: str):
     ejecutar("UPDATE seguimientos SET ultimo_envio=? WHERE email=? AND ticker=?", (ahora(), email, ticker))
+
+
+def usuarios_resumen_diario() -> list:
+    return ejecutar("SELECT email FROM usuarios WHERE resumen_diario=1", todos=True)
 
 
 def usuarios_con_seguimientos() -> list:

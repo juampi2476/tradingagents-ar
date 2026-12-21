@@ -48,7 +48,7 @@ from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR,
 from tradingagents_ar import quant as quant_mod, quant_envio, mercado_ar
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
-from tradingagents_ar import db, seguimiento
+from tradingagents_ar import db, seguimiento, mapa_calor
 from tradingagents_ar.datos.cache import cacheado
 from tradingagents_ar import portafolio as cartera
 from tradingagents_ar import expectativas as expect
@@ -502,12 +502,14 @@ def yo(request: Request):
         return {"email": None}
     u = db.usuario(e)
     return {"email": e, "dia_mail": u.get("dia_mail", 0), "mail_semanal": bool(u.get("mail_semanal", 1)),
+            "resumen_diario": bool(u.get("resumen_diario")),
             "seguimientos": len(db.seguimientos(e)), "tiene_portafolio": bool(db.leer_portafolio(e))}
 
 
 class PedidoPrefs(PedidoBase):
     dia_mail: Optional[int] = None
     mail_semanal: Optional[bool] = None
+    resumen_diario: Optional[bool] = None
 
 
 @app.post("/api/preferencias")
@@ -518,6 +520,8 @@ def preferencias(p: PedidoPrefs, request: Request):
         cambios["dia_mail"] = p.dia_mail
     if p.mail_semanal is not None:
         cambios["mail_semanal"] = 1 if p.mail_semanal else 0
+    if p.resumen_diario is not None:
+        cambios["resumen_diario"] = 1 if p.resumen_diario else 0
     db.actualizar_usuario(e, **cambios)
     return yo(request)
 
@@ -1223,6 +1227,153 @@ def mapa_de_calor(universo: str = "acciones", periodo: str = "1D"):
     if mapa_calor.calculando(universo, periodo):
         return JSONResponse({"calculando": True}, status_code=202)
     raise HTTPException(503, "Las cotizaciones no están disponibles por el momento.")
+
+
+# ================================================================== ALERTAS, CALENDARIO Y HERRAMIENTAS DE MERCADO
+
+class PedidoAlerta(PedidoBase):
+    ticker: str
+    tipo: str
+    valor: float
+
+
+@app.get("/api/alertas")
+def alertas_ver(request: Request):
+    from tradingagents_ar import alertas
+    e = _requiere_sesion(request)
+    return {"alertas": alertas.listar(e), "tope": alertas.tope(e)}
+
+
+@app.post("/api/alertas")
+def alertas_crear(p: PedidoAlerta, request: Request):
+    from tradingagents_ar import alertas
+    e = _requiere_sesion(request)
+    if db.contar_intento(f"alerta|{e}", 3600) > 60:
+        raise HTTPException(429, "Creaste muchas alertas en la última hora. Probá más tarde.")
+    alertas.crear(e, p.ticker, p.tipo, p.valor)
+    return alertas_ver(request)
+
+
+@app.delete("/api/alertas/{id_}")
+def alertas_borrar(id_: str, request: Request):
+    from tradingagents_ar import alertas
+    e = _requiere_sesion(request)
+    alertas.borrar(e, id_)
+    return alertas_ver(request)
+
+
+def _token_tarea(token: str):
+    if os.getenv("TAREA_TOKEN") and token != os.getenv("TAREA_TOKEN"):
+        raise HTTPException(401, "Token inválido.")
+
+
+@app.post("/api/tareas/alertas")
+def tarea_alertas(request: Request, token: str = ""):
+    """La llama GitHub Actions cada 15 minutos en horario de mercado."""
+    from tradingagents_ar import alertas
+    _token_tarea(token)
+    url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
+    return alertas.revisar(url)
+
+
+_RESUMEN = {"corriendo": False, "ultimo": None}
+
+
+@app.post("/api/tareas/resumen")
+def tarea_resumen(request: Request, token: str = ""):
+    """La llama GitHub Actions los días hábiles a las 9:30 (hora argentina)."""
+    from tradingagents_ar import resumen
+    _token_tarea(token)
+    if _RESUMEN["corriendo"]:
+        return {"iniciada": False, "corriendo": True}
+    url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
+
+    def correr():
+        _RESUMEN["corriendo"] = True
+        try:
+            _RESUMEN["ultimo"] = resumen.correr(url, mercado_hoy())
+            db.marcar_tarea("resumen", f"ok: {_RESUMEN['ultimo']}")
+        except Exception as err:  # noqa: BLE001
+            traceback.print_exc()
+            db.marcar_tarea("resumen", f"error: {err}")
+        finally:
+            _RESUMEN["corriendo"] = False
+    threading.Thread(target=correr, daemon=True).start()
+    return {"iniciada": True}
+
+
+@app.post("/api/resumen/probar")
+def resumen_probar(request: Request):
+    """Manda el resumen de hoy al usuario, para que vea cómo llega (una vez por hora)."""
+    from tradingagents_ar import resumen
+    e = _requiere_sesion(request)
+    if db.contar_intento(f"resumen|{e}", 3600) > 1:
+        raise HTTPException(429, "Ya pediste el resumen en la última hora.")
+    url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
+    threading.Thread(target=lambda: resumen.correr(url, mercado_hoy(), forzar_email=e), daemon=True).start()
+    return {"ok": True, "mensaje": "Te mandamos el resumen de hoy. Llega en un par de minutos."}
+
+
+@app.get("/api/calendario")
+def calendario_ver(request: Request, dias: int = 45):
+    from tradingagents_ar import calendario
+    e = _email_sesion(request)
+    seguidos = [s["ticker"] for s in db.seguimientos(e)] if e else []
+    clave = ("calendario", tuple(sorted(seguidos)), max(7, min(dias, 120)))
+    datos = mapa_calor.en_segundo_plano(clave, lambda: calendario.eventos(seguidos, clave[2]), 6 * 3600)
+    if datos:
+        return datos
+    return JSONResponse({"calculando": True}, status_code=202)
+
+
+@app.get("/api/screener")
+def screener_ver(request: Request, universo: str = "cedears"):
+    from tradingagents_ar import herramientas
+    planes.requiere_plan(_requiere_sesion(request), "screener")
+    if universo not in mapa_calor.UNIVERSOS:
+        raise HTTPException(400, "Mapa inválido.")
+    datos = mapa_calor.en_segundo_plano(("screener", universo), lambda: herramientas.screener(universo), 1800)
+    if datos:
+        return datos
+    return JSONResponse({"calculando": True}, status_code=202)
+
+
+@app.get("/api/comparar")
+def comparar_ver(request: Request, tickers: str, moneda: str = "ars", dias: int = 365):
+    from tradingagents_ar import herramientas
+    planes.requiere_plan(_requiere_sesion(request), "comparador")
+    ts = [t.strip().upper().replace(".BA", "") for t in tickers.split(",") if t.strip()][:3]
+    if len(ts) < 2 or any(not RE_TICKER.match(t) for t in ts):
+        raise HTTPException(400, "Elegí de 2 a 3 activos.")
+    if moneda not in ("ars", "usd") or not 30 <= dias <= 1825:
+        raise HTTPException(400, "Moneda o período inválido.")
+    clave = ("comparar", tuple(ts), moneda, dias, _hoy())
+    res = cacheado(json.dumps(clave), lambda: herramientas.comparar(ts, moneda, dias), ttl_horas=3)
+    if res.get("error"):
+        raise HTTPException(400, res["error"])
+    return _finito(json.loads(json.dumps(res, default=float)))
+
+
+@app.get("/api/ranking")
+def ranking_ver(universo: str = "acciones"):
+    from tradingagents_ar import herramientas
+    if universo not in mapa_calor.UNIVERSOS:
+        raise HTTPException(400, "Mapa inválido.")
+    datos = mapa_calor.en_segundo_plano(("ranking", universo), lambda: herramientas.ranking(universo), 6 * 3600)
+    if datos:
+        return datos
+    return JSONResponse({"calculando": True}, status_code=202)
+
+
+@app.get("/api/portafolio/mapa")
+def portafolio_mapa(request: Request):
+    from tradingagents_ar import herramientas
+    e = _requiere_sesion(request)
+    planes.requiere_plan(e, "mapa_cartera")
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(404, "Todavía no cargaste tu portafolio.")
+    return herramientas.mapa_cartera(cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy()))
 
 
 @app.get("/api/mercado")
