@@ -9,12 +9,15 @@ from __future__ import annotations
 import datetime as dt
 from concurrent.futures import ThreadPoolExecutor
 
+import logging
+
 import requests
 
 from .datos.cache import cacheado
 from .datos.calendario_macro import EVENTOS
 from .instrumentos import CEDEARS, NOMBRES, resolver
 
+log = logging.getLogger(__name__)
 AR = dt.timezone(dt.timedelta(hours=-3))
 DESTACADOS = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "MELI", "KO", "JPM", "XOM", "GGAL", "YPFD",
               "BMA", "PAMP", "VIST"]
@@ -46,7 +49,9 @@ def _simbolo_yahoo(ticker: str) -> str | None:
 HORAS_NASDAQ = {"time-pre-market": "antes de la apertura", "time-after-hours": "después del cierre"}
 CABECERAS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36", "Accept": "application/json, text/plain, */*",
+             "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip, deflate",
              "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
+ESTADO = {"nasdaq_ok": 0, "nasdaq_error": None}
 
 
 def _nasdaq_dia(fecha: dt.date) -> dict | None:
@@ -57,8 +62,11 @@ def _nasdaq_dia(fecha: dt.date) -> dict | None:
                              headers=CABECERAS, timeout=12)
             r.raise_for_status()
             filas = ((r.json() or {}).get("data") or {}).get("rows") or []
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            ESTADO["nasdaq_error"] = f"{type(e).__name__}: {str(e)[:120]}"
+            log.warning("Calendario de Nasdaq %s: %s", fecha, ESTADO["nasdaq_error"])
             return None                      # no se guarda: se vuelve a intentar la próxima vez
+        ESTADO["nasdaq_ok"] += 1
         return {"filas": {str(f.get("symbol", "")).upper(): HORAS_NASDAQ.get(f.get("time")) for f in filas if f.get("symbol")}}
     v = cacheado(f"nasdaq_balances|{fecha.isoformat()}", bajar, ttl_horas=12)
     return v["filas"] if v else None
@@ -119,4 +127,5 @@ def eventos(seguidos: list[str] | None = None, dias: int = 45) -> dict:
     for e in lista:
         e["tuyo"] = e.get("ticker") in seguidos
     lista.sort(key=lambda e: (e["fecha"], e["tipo"] != "macro", e["titulo"]))
-    return {"desde": hoy.isoformat(), "hasta": hasta.isoformat(), "eventos": lista}
+    return {"desde": hoy.isoformat(), "hasta": hasta.isoformat(), "eventos": lista,
+            "fuentes": {"nasdaq_dias_leidos": ESTADO["nasdaq_ok"], "nasdaq_ultimo_error": ESTADO["nasdaq_error"]}}
