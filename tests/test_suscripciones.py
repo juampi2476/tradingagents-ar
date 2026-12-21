@@ -185,6 +185,18 @@ class SuscripcionesTest(unittest.TestCase):
             self.assertFalse(sus.sin_cargo(None))
         self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
 
+    def test_cobro_real_solo_para_un_mail(self):
+        with patch.dict(os.environ, {"SUSCRIPCIONES_ACTIVAS": "", "COBRO_REAL_SOLO_PARA": "Prueba@Example.invalid",
+                                     "PUBLIC_URL": sus.PRODUCCION, "MP_SUS_ACCESS_TOKEN": "APP_USR-x",
+                                     "MP_SUS_PAGADOR_PRUEBA": "", "MP_SUS_PILOTO": ""}):
+            self.assertTrue(sus.activas("prueba@example.invalid"))
+            self.assertFalse(sus.activas(EMAIL))
+            self.assertFalse(sus.activas(None))
+            self.assertEqual(sus.plan_de(EMAIL)["origen"], "sin_limites")
+        with patch.dict(os.environ, {"SUSCRIPCIONES_ACTIVAS": "", "COBRO_REAL_SOLO_PARA": "prueba@example.invalid",
+                                     "PUBLIC_URL": sus.STAGING}):
+            self.assertFalse(sus.activas("prueba@example.invalid"))
+
     def test_analisis_sin_sesion_con_planes_activos(self):
         with self.assertRaises(HTTPException) as c:
             sus.consumir_analisis(None)

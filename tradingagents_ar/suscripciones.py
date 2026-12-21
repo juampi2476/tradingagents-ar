@@ -11,6 +11,8 @@ Variables de entorno:
   MP_SUS_ACCESS_TOKEN     token de la cuenta que cobra (TEST-… en pruebas, APP_USR-… en producción)
   MP_SUS_WEBHOOK_SECRET   clave secreta de las notificaciones (panel de Mercado Pago → Webhooks)
   SUSCRIPCIONES_ACTIVAS   "1" aplica los límites por plan. Sin esto, todos usan todo como hasta ahora.
+  COBRO_REAL_SOLO_PARA    (solo producción, con SUSCRIPCIONES_ACTIVAS apagado) mail único para el que se prenden
+                          planes y cobros reales, para probar un pago de verdad sin afectar a los demás.
   CUENTAS_SIN_CARGO       mails (separados por coma) con acceso completo, sin límites y sin cobro.
   MP_SUS_PAGADOR_PRUEBA   (solo pruebas) mail del usuario de prueba comprador de Mercado Pago
   PUBLIC_URL / RENDER_EXTERNAL_URL  url pública para la vuelta del checkout y las notificaciones
@@ -103,7 +105,10 @@ def activas(email: str | None = None) -> bool:
         return False  # nunca activar cobros/límites para todos los visitantes del staging público
     if url_base() == PRODUCCION and modo_prueba():
         return False  # las claves/datos de prueba jamás habilitan la producción
-    return os.getenv("SUSCRIPCIONES_ACTIVAS") == "1"
+    if os.getenv("SUSCRIPCIONES_ACTIVAS") == "1":
+        return True
+    solo = os.getenv("COBRO_REAL_SOLO_PARA", "").strip().casefold()
+    return bool(solo) and url_base() == PRODUCCION and bool(email) and email.strip().casefold() == solo
 
 
 def cobro_configurado() -> bool:
