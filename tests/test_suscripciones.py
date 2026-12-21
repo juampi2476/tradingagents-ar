@@ -31,6 +31,7 @@ class MPFalso:
 
     def __init__(self):
         self.subs, self.pagos, self.pedidos, self.n, self.devoluciones = {}, [], [], 0, []
+        self.pago_actual = {}
 
     def __call__(self, metodo, url, json=None, headers=None, **kw):
         self.pedidos.append((metodo, url, json))
@@ -51,11 +52,20 @@ class MPFalso:
                 if "auto_recurring" in json:
                     self.subs[pid]["auto_recurring"].update(json["auto_recurring"])
             return Respuesta(200, self.subs[pid])
+        if metodo == "GET" and ruta.startswith("/v1/payments/"):
+            pago_id=ruta.split("/")[3]
+            for c in self.pagos:
+                if str(c["payment"]["id"])==pago_id:
+                    estado=self.pago_actual.get(pago_id,c["payment"]["status"])
+                    return Respuesta(200,{"id":int(pago_id),"status":estado,
+                                          "transaction_amount":5900,"transaction_amount_refunded":5900 if estado=="refunded" else 0})
+            return Respuesta(404,{})
         if ruta.startswith("/v1/payments/") and ruta.endswith("/refunds"):
             self.devoluciones.append(ruta.split("/")[3])
             for c in self.pagos:
                 if str(c["payment"]["id"]) == ruta.split("/")[3]:
                     c["payment"]["status"] = "refunded"
+                    self.pago_actual[str(c["payment"]["id"])] = "refunded"
             return Respuesta(201, {"id": 1, "status": "approved"})
         if ruta.startswith("/authorized_payments/search"):
             from urllib.parse import parse_qs, urlsplit
@@ -754,6 +764,22 @@ class SuscripcionesTest(unittest.TestCase):
         self.mp.pagos[0]["payment"]["status"]="approved"
         sus.sincronizar(EMAIL,forzar=True)
         self.assertEqual(sus.plan_de(EMAIL)["plan"],"free")
+
+    def test_cuota_desactualizada_no_oculta_reintegro_real(self):
+        self._vencer_prueba()
+        _,pid=self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL,forzar=True)
+        _,mails=self._tramite("arrepentimiento")
+        pago_id=str(self.mp.pagos[0]["payment"]["id"])
+        self.mp.pago_actual[pago_id]="refunded"
+        self.assertEqual(self.mp.pagos[0]["payment"]["status"],"approved")
+        sus.sincronizar(EMAIL,forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"],"free")
+        r=self._confirmar(mails)
+        self.assertIn("1 cobro(s) devuelto",r.text)
+        self.assertEqual(self.mp.devoluciones,[])
 
     def test_reintegro_ya_realizado_se_reconoce_sin_repetirlo(self):
         self._vencer_prueba()

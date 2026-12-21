@@ -542,6 +542,26 @@ def _facturas(pid: str) -> list[dict]:
     raise ErrorMP("demasiadas páginas de facturas; revisar suscripción")
 
 
+def _pago_real(pago_id: str) -> dict:
+    if not pago_id.isdigit():
+        raise ErrorMP("identificador de pago inválido")
+    j = _mp("GET",f"/v1/payments/{pago_id}")
+    if str(j.get("id")) != pago_id or not j.get("status"):
+        raise ErrorMP("respuesta de pago inesperada")
+    return j
+
+
+def _pago_reintegrado(j: dict) -> bool:
+    if j.get("status") == "refunded":
+        return True
+    try:
+        importe = float(j.get("transaction_amount") or 0)
+        devuelto = float(j.get("transaction_amount_refunded") or 0)
+        return importe > 0 and devuelto >= importe
+    except (TypeError,ValueError):
+        raise ErrorMP("importe de pago inesperado") from None
+
+
 def _pagos_aprobados(pid: str, facturas: list[dict] | None = None) -> list[dt.datetime]:
     """Fechas de los cobros aprobados de una suscripción (cuotas de Mercado Pago)."""
     fechas = []
@@ -555,6 +575,12 @@ def _pagos_aprobados(pid: str, facturas: list[dict] | None = None) -> list[dt.da
             d = _fecha(c.get("date") or c.get("debit_date") or c.get("date_created") or c.get("last_modified"))
             if d:
                 vistos.add(pago_id)
+                # Las cuotas pueden estar desactualizadas tras un reembolso externo.
+                # Consultar el pago individual si puede otorgar acceso en el período vigente.
+                if _mes_siguiente(d) > _ahora():
+                    real = _pago_real(pago_id)
+                    if real.get("status") != "approved" or _pago_reintegrado(real):
+                        continue
                 fechas.append(d)
     return sorted(fechas)
 
@@ -733,11 +759,19 @@ def _devolver_cobros(pid: str) -> int:
             continue
         if not pago_id.isdigit():
             raise ErrorMP("identificador de pago inválido")
-        if estado_pago == "approved":
-            j = _mp("POST", f"/v1/payments/{pago_id}/refunds", json={},
-                    headers={"X-Idempotency-Key": f"arrepentimiento-{pago_id}"})
-            if j.get("status") != "approved" or (j.get("payment_id") is not None and str(j["payment_id"]) != pago_id):
-                raise ErrorMP("Mercado Pago no confirmó la devolución")
+        real = _pago_real(pago_id)
+        if not _pago_reintegrado(real):
+            if real.get("status") != "approved":
+                raise ErrorMP("el pago individual todavía no permite confirmar el reintegro")
+            try:
+                j = _mp("POST", f"/v1/payments/{pago_id}/refunds", json={},
+                        headers={"X-Idempotency-Key": f"arrepentimiento-{pago_id}"})
+                if j.get("status") != "approved" or (j.get("payment_id") is not None and str(j["payment_id"]) != pago_id):
+                    raise ErrorMP("Mercado Pago no confirmó la devolución")
+            except ErrorMP:
+                # Es posible que se haya devuelto externamente durante el intento.
+                if not _pago_reintegrado(_pago_real(pago_id)):
+                    raise
         # En un reintento, incluye también los importes ya reintegrados por el proveedor.
         vistos.add(pago_id)
         n += 1
