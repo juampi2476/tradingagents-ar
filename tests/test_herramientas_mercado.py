@@ -223,6 +223,14 @@ class Rutas(unittest.TestCase):
         r = self.cli.post("/api/preferencias", headers=self.h, json={"resumen_diario": True})
         self.assertTrue(r.json()["resumen_diario"])
 
+    def test_calculo_que_falla_responde_503_y_no_202_para_siempre(self):
+        from tradingagents_ar import herramientas
+        mapa_calor._CACHE.clear(); mapa_calor._ERRORES.clear()
+        with patch.object(herramientas, "ranking", side_effect=RuntimeError("sin cotizaciones")):
+            r = self.cli.get("/api/ranking?universo=dow")
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("sin cotizaciones", r.json()["detail"])
+
     def test_herramientas_piden_sesion_y_parametros(self):
         self.assertEqual(self.cli.get("/api/screener?universo=dow").status_code, 401)
         self.assertEqual(self.cli.get("/api/comparar?tickers=AAPL").status_code, 401)

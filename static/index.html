@@ -3126,7 +3126,7 @@ function mkTab(t){
 document.addEventListener("click", ev => { const b = ev.target.closest("#mkTabs button"); if(b) mkTab(b.dataset.m); });
 // pide un recurso que puede tardar (202 = se está calculando): reintenta cada 4 s
 async function pedirLento(ruta, enEspera){
-  for(let i = 0; i < 40; i++){
+  for(let i = 0; i < 75; i++){
     const r = await fetch("api/" + ruta);
     if(r.status === 202){ if(enEspera) enEspera(i); await pausaRed(4000); continue; }
     const j = await r.json().catch(() => ({}));

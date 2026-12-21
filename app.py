@@ -1315,15 +1315,25 @@ def resumen_probar(request: Request):
 
 
 @app.get("/api/calendario")
+def _lento(clave: tuple, datos):
+    """Respuesta de un cálculo en segundo plano: el resultado, 202 si sigue calculando o 503 si falló."""
+    if datos:
+        return datos
+    if mapa_calor.calculando(*clave):
+        return JSONResponse({"calculando": True}, status_code=202)
+    motivo = mapa_calor.ultimo_error(*clave)
+    raise HTTPException(503, "No pudimos traer los datos en este momento. Probá de nuevo en unos minutos."
+                        + (f" (detalle: {motivo})" if motivo else ""))
+
+
+@app.get("/api/calendario")
 def calendario_ver(request: Request, dias: int = 45):
     from tradingagents_ar import calendario
     e = _email_sesion(request)
     seguidos = [s["ticker"] for s in db.seguimientos(e)] if e else []
     clave = ("calendario", tuple(sorted(seguidos)), max(7, min(dias, 120)))
     datos = mapa_calor.en_segundo_plano(clave, lambda: calendario.eventos(seguidos, clave[2]), 6 * 3600)
-    if datos:
-        return datos
-    return JSONResponse({"calculando": True}, status_code=202)
+    return _lento(clave, datos)
 
 
 @app.get("/api/screener")
@@ -1333,9 +1343,7 @@ def screener_ver(request: Request, universo: str = "cedears"):
     if universo not in mapa_calor.UNIVERSOS:
         raise HTTPException(400, "Mapa inválido.")
     datos = mapa_calor.en_segundo_plano(("screener", universo), lambda: herramientas.screener(universo), 1800)
-    if datos:
-        return datos
-    return JSONResponse({"calculando": True}, status_code=202)
+    return _lento(("screener", universo), datos)
 
 
 @app.get("/api/comparar")
@@ -1360,9 +1368,7 @@ def ranking_ver(universo: str = "acciones"):
     if universo not in mapa_calor.UNIVERSOS:
         raise HTTPException(400, "Mapa inválido.")
     datos = mapa_calor.en_segundo_plano(("ranking", universo), lambda: herramientas.ranking(universo), 6 * 3600)
-    if datos:
-        return datos
-    return JSONResponse({"calculando": True}, status_code=202)
+    return _lento(("ranking", universo), datos)
 
 
 @app.get("/api/portafolio/mapa")

@@ -246,13 +246,20 @@ _EN_CURSO: set = set()
 _LOCK = threading.Lock()
 
 
+_ERRORES: dict = {}
+
+
 def _trabajo(clave, funcion):
     try:
         datos = funcion()
         if datos and datos.get("filas", True):
             _CACHE[clave] = (time.time(), datos)
-    except Exception:  # noqa: BLE001
+            _ERRORES.pop(clave, None)
+        else:
+            _ERRORES[clave] = "no hubo datos"
+    except Exception as e:  # noqa: BLE001
         traceback.print_exc()
+        _ERRORES[clave] = f"{type(e).__name__}: {str(e)[:150]}"
     finally:
         with _LOCK:
             _EN_CURSO.discard(clave)
@@ -282,6 +289,10 @@ def en_segundo_plano(clave: tuple, funcion, ttl: float, esperar: float = 8.0) ->
 def obtener(universo: str, periodo: str, esperar: float = 8.0) -> dict | None:
     ttl = TTL["1D"] if periodo == "1D" else TTL["otro"]
     return en_segundo_plano((universo, periodo), lambda: calcular(universo, periodo), ttl, esperar)
+
+
+def ultimo_error(*clave) -> str | None:
+    return _ERRORES.get(tuple(clave))
 
 
 def calculando(*clave) -> bool:
