@@ -251,16 +251,26 @@ textarea:focus{border-color:var(--ind)}
 .est-card{border:1px solid var(--borde);border-radius:16px;padding:16px;background:linear-gradient(180deg,var(--card),var(--bg2));margin-bottom:12px}
 .est-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .est-cab h3{margin:0;font-size:22px;font-family:JetBrains Mono,monospace}
-.calor-mapa{position:relative;width:100%;height:clamp(520px,72vh,820px);margin-top:12px;border-radius:12px;overflow:hidden;background:#0b1222}
-.calor-sec{position:absolute;box-sizing:border-box;border:2px solid #0b1222;overflow:hidden}
-.calor-sec>span{position:absolute;left:0;top:0;right:0;height:20px;padding:2px 7px;font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#e6e9f5;background:rgba(7,11,23,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1}
-.calor-t{position:absolute;box-sizing:border-box;border:1px solid rgba(7,11,23,.85);cursor:pointer;color:#fff;font:inherit;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden;transition:filter .12s}
-.calor-t:hover{filter:brightness(1.25);z-index:2;outline:2px solid #fff}
-.calor-t b{font-family:JetBrains Mono,monospace;letter-spacing:.3px;line-height:1.1}
-.calor-t .p{font-weight:800;line-height:1.15}.calor-t .s{opacity:.82;line-height:1.1}
-.calor-res{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
-.calor-escala{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut)}
-.calor-escala i{display:inline-block;width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgba(225,29,72,.95),rgba(100,116,139,.35),rgba(22,163,74,.95))}
+.hm{background:#05080f;border-color:#1c2433;font-family:JetBrains Mono,ui-monospace,monospace}
+.hm-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;letter-spacing:.6px;color:#7d8799;text-transform:uppercase}
+.hm-bar select,.hm-bar input{background:#0b111c;border:1px solid #273042;color:#e6e9f5;font:inherit;font-size:12px;letter-spacing:.3px;text-transform:none;padding:5px 8px;border-radius:4px;width:auto;margin:0}
+.hm-bar input,.hm-bar input:focus{width:150px;height:auto;min-height:0;padding:5px 8px;font-size:12px;box-shadow:none}.hm-bar .sp{flex:1}
+.hm-est{color:#7d8799}.hm-est b{color:#cfd6e6;font-weight:600}
+.hm-res{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#8a93a6;margin-top:10px}
+.hm-zoom{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:#cfd6e6;text-transform:uppercase;letter-spacing:.6px}
+.hm-zoom button{background:#0b111c;border:1px solid #273042;color:#cfd6e6;font:inherit;padding:4px 9px;border-radius:4px;cursor:pointer;text-transform:none}
+.calor-mapa{position:relative;width:100%;height:clamp(540px,74vh,860px);margin-top:10px;overflow:hidden;background:#05080f;border:1px solid #1c2433}
+.calor-sec{position:absolute;box-sizing:border-box;overflow:hidden;border:1px solid #05080f}
+.calor-sec>span{position:absolute;left:0;top:0;right:0;height:16px;padding:2px 6px;font-size:9.5px;letter-spacing:.8px;text-transform:uppercase;color:#8a93a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;cursor:zoom-in;background:#05080f}
+.calor-sec>span:hover{color:#fff}
+.calor-t{position:absolute;box-sizing:border-box;border:1px solid #05080f;cursor:pointer;color:#f1f4fa;font:inherit;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.calor-t:hover,.calor-t.hl{outline:2px solid #e6e9f5;outline-offset:-2px;z-index:2}
+.calor-t b{font-weight:700;letter-spacing:.3px;line-height:1.1}
+.calor-t .p{line-height:1.2;opacity:.95}.calor-t .s{opacity:.7;line-height:1.1}
+.hm-pie{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.hm-ley{display:flex;align-items:stretch;height:12px;width:min(420px,100%);font-size:9.5px;color:#7d8799}
+.hm-ley i{flex:1;display:flex;align-items:center;justify-content:center;font-style:normal;color:#e6e9f5}
+.hm-tip{position:fixed;z-index:60;pointer-events:none;background:#0b111c;border:1px solid #2c3648;color:#e6e9f5;padding:8px 10px;font:12px/1.45 JetBrains Mono,monospace;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:280px}
 #tvBox{height:520px}
 .bd{font-size:12px;font-weight:800;padding:4px 10px;border-radius:8px;color:#fff;letter-spacing:.5px}
 .bd.COMPRAR,.bd.LARGO{background:#16a34a}.bd.VENDER,.bd.CORTO{background:#e11d48}.bd.MANTENER,.bd.NEUTRAL{background:#b45309}
@@ -1913,16 +1923,19 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     </div>
   </div>
   <div class="vista" id="v-calor">
-    <div class="workspace-title"><h2>Mapa de calor del día</h2><p>Cómo se mueven hoy, sector por sector, las acciones argentinas y los CEDEARs más operados en BYMA. Tocá uno para analizarlo.</p></div>
-    <div class="card">
-      <div class="ctit"><h4 id="calTit">Acciones argentinas</h4>
-        <div class="seg" id="segCalor"><button data-c="acciones" class="on">Acciones</button><button data-c="cedears">CEDEARs</button></div></div>
-      <div class="calor-res" id="calRes"></div>
-      <div class="calor-mapa" id="calGrid"><div class="vacio" style="padding:20px"><span class="spin"></span> Cargando…</div></div>
-      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px">
-        <div class="calor-escala">-5 % <i></i> +5 %</div>
-        <div class="nota" style="margin:0" id="calNota">Agrupado por sector. El tamaño de cada cuadro es el monto operado hoy y el color, la variación del día en pesos. Precios de BYMA con demora. Es información de mercado, no una recomendación.</div>
+    <div class="workspace-title"><h2>Mapa de calor</h2><p>Todo el mercado de un vistazo, sector por sector: acciones argentinas, CEDEARs o el S&amp;P 500 completo. Tocá un sector para agrandarlo y un activo para analizarlo.</p></div>
+    <div class="card hm">
+      <div class="hm-bar">
+        <span>Mapa</span><select id="hmUni" aria-label="Mapa"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option><option value="sp500">S&amp;P 500 (EE.UU.)</option></select>
+        <span>Período</span><select id="hmPer" aria-label="Período"><option>1D</option><option>1S</option><option>1M</option><option>3M</option><option>YTD</option><option>1A</option></select>
+        <input id="hmBus" placeholder="/ buscar ticker" aria-label="Buscar ticker" autocomplete="off" spellcheck="false">
+        <span class="sp"></span><span class="hm-est" id="hmEstado"></span>
       </div>
+      <div class="hm-res" id="calRes"></div>
+      <div class="hm-zoom oculto" id="hmZoom"><button type="button" onclick="CALOR_ZOOM=null;pintarCalor()">← Todos los sectores</button><span id="hmZoomN"></span></div>
+      <div class="calor-mapa" id="calGrid"><div class="vacio" style="padding:20px"><span class="spin"></span> Cargando…</div></div>
+      <div class="hm-pie"><div class="hm-ley" id="hmLey"></div><div class="nota" style="margin:0;max-width:620px" id="calNota"></div></div>
+      <div class="hm-tip oculto" id="hmTip"></div>
     </div>
   </div>
 
@@ -2676,7 +2689,7 @@ function vista(v){
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
-  if(v === "calor") cargarCalor(); else clearInterval(CALOR_T);
+  if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(g[0] && !CALOR){ $("#hmUni").value = g[0]; $("#hmPer").value = g[1] || "1D"; } cargarCalor(); } else clearInterval(CALOR_T);
   if(v === "plan") cargarPlan();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v);
@@ -2870,11 +2883,14 @@ async function seguirTk(t, b){
 }
 
 // ================================================================ MAPA DE CALOR
-var CALOR = null, CALOR_SEG = "acciones", CALOR_T = null;
+var CALOR = null, CALOR_T = null, CALOR_ZOOM = null, CALOR_POLL = null;
+const HM_ESCALA = {"1D":3, "1S":6, "1M":10, "3M":20, "YTD":30, "1A":40};
 function colorCalor(p){
-  const a = Math.min(1, Math.abs(p) / 5), base = .18 + .77 * a;
-  if(Math.abs(p) < .05) return "rgba(100,116,139,.35)";
-  return p > 0 ? `rgba(22,163,74,${base.toFixed(2)})` : `rgba(225,29,72,${base.toFixed(2)})`;
+  const m = HM_ESCALA[CALOR?.periodo || "1D"] || 3, a = Math.min(1, Math.abs(p) / m);
+  const base = [33, 41, 46], fin = p >= 0 ? [52, 168, 98] : [214, 74, 74];
+  if(Math.abs(p) < .01) return `rgb(${base})`;
+  const c = base.map((b, i) => Math.round(b + (fin[i] - b) * (.18 + .82 * a)));
+  return `rgb(${c})`;
 }
 // treemap "squarified" (Bruls, Huizing y van Wijk): rectángulos lo más cuadrados posible
 function squarify(items, x, y, w, h){
@@ -2894,41 +2910,82 @@ function squarify(items, x, y, w, h){
 }
 function pintarCalor(){
   if(!CALOR) return;
-  const filas = CALOR[CALOR_SEG] || [], r = (CALOR.resumen || {})[CALOR_SEG] || {};
-  $("#calTit").textContent = CALOR_SEG === "acciones" ? "Acciones argentinas por sector" : "CEDEARs por sector";
-  document.querySelectorAll("#segCalor button").forEach(b => b.classList.toggle("on", b.dataset.c === CALOR_SEG));
+  const filas = CALOR.filas || [], r = CALOR.resumen || {}, cur = CALOR.moneda === "USD" ? "US$" : "$";
+  const nombreMapa = {acciones:"Acciones BYMA", cedears:"CEDEARs BYMA", sp500:"S&P 500"}[CALOR.universo];
+  $("#hmEstado").innerHTML = `<b>${esc(nombreMapa)}</b> · ${esc(CALOR.periodo)} · ${filas.length} activos · con demora · ${esc(CALOR.hora || "")}`;
   $("#calRes").innerHTML = filas.length ? `<span>▲ <b class="pos">${r.suben}</b> suben</span><span>▼ <b class="neg">${r.bajan}</b> bajan</span><span>= ${r.sin_cambio} sin cambio</span>` +
-    (r.promedio != null ? `<span>Promedio: <b class="${cls(r.promedio)}">${pc(r.promedio)}</b></span>` : "") + `<span>Actualizado ${esc(CALOR.hora || "")}</span>` : "";
+    (r.promedio != null ? `<span>Promedio ${pc(r.promedio)}</span>` : "") : "";
+  const m = HM_ESCALA[CALOR.periodo] || 3, pasos = [-m, -m*2/3, -m/3, 0, m/3, m*2/3, m];
+  $("#hmLey").innerHTML = pasos.map(v => `<i style="background:${colorCalor(v)}">${v > 0 ? "+" : ""}${nf(v, Number.isInteger(v) ? 0 : 1)}%</i>`).join("");
+  $("#calNota").textContent = `Color: variación ${({"1D":"del día","1S":"de la semana","1M":"del último mes","3M":"de los últimos 3 meses","YTD":"en lo que va del año","1A":"del último año"})[CALOR.periodo]}${CALOR.moneda === "USD" ? " en dólares" : " en pesos"}. Tamaño: ${CALOR.tamano}. Fuente: ${CALOR.fuente}. Es información de mercado, no una recomendación.`;
   const caja = $("#calGrid");
-  if(!filas.length){ caja.innerHTML = `<div class="vacio" style="padding:20px">Hoy todavía no hay operaciones en este panel.</div>`; return; }
-  const W = caja.clientWidth, H = caja.clientHeight, sec = {};
-  filas.forEach(f => (sec[f.sector] = sec[f.sector] || []).push(f));
-  // los sectores sin peso propio se ven igual: cada activo cuenta al menos como el 0,4 % del total
-  const piso = filas.reduce((t, f) => t + f.monto, 0) * .004, val = f => Math.max(f.monto, piso);
-  const bloques = squarify(Object.entries(sec).map(([n, fs]) => ({n, fs, valor: fs.reduce((t, f) => t + val(f), 0)})).sort((a, b) => b.valor - a.valor), 0, 0, W, H);
+  if(!filas.length){ caja.innerHTML = `<div class="vacio" style="padding:20px">Todavía no hay operaciones para este mapa.</div>`; return; }
+  const sec = {}; filas.forEach(f => (sec[f.sector] = sec[f.sector] || []).push(f));
+  if(CALOR_ZOOM && !sec[CALOR_ZOOM]) CALOR_ZOOM = null;
+  $("#hmZoom").classList.toggle("oculto", !CALOR_ZOOM); $("#hmZoomN").textContent = CALOR_ZOOM || "";
+  const W = caja.clientWidth - 2, H = caja.clientHeight - 2;
+  const piso = filas.reduce((t, f) => t + f.monto, 0) * .0015, val = f => Math.max(f.monto, piso);
+  const grupos = Object.entries(sec).filter(([n]) => !CALOR_ZOOM || n === CALOR_ZOOM)
+    .map(([n, fs]) => ({n, fs, valor: fs.reduce((t, f) => t + val(f), 0)})).sort((a, b) => b.valor - a.valor);
   let html = "";
-  bloques.forEach(b => {
-    const cab = b.h > 46 && b.w > 60 ? 20 : 0;
-    html += `<div class="calor-sec" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${cab ? `<span title="${esc(b.n)}">${esc(b.n)}</span>` : ""}`;
-    squarify(b.fs.map(f => ({...f, valor: val(f)})), 0, cab, b.w - 4, b.h - 4 - cab).forEach(t => {
-      const min = Math.min(t.w, t.h), fz = Math.max(9, Math.min(26, min / 3.6));
-      const texto = min > 26 ? `<b style="font-size:${fz}px">${esc(t.ticker)}</b>` + (min > 44 ? `<div class="p" style="font-size:${Math.max(9, fz * .78)}px">${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}%</div>` : "") +
-        (min > 78 ? `<div class="s" style="font-size:${Math.max(9, fz * .5)}px">$ ${nf(t.precio, t.precio < 100 ? 2 : 0)}</div>` : "") : "";
-      html += `<button type="button" class="calor-t" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${colorCalor(t.pct)}"
-        title="${esc(t.ticker)} · ${esc(t.nombre)} · ${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}% · $ ${nf(t.precio, 2)} · operado $ ${nf(t.monto / 1e6, 1)} M" onclick="analizarTk('${esc(t.ticker)}')">${texto}</button>`;
+  squarify(grupos, 0, 0, W, H).forEach(b => {
+    const cab = b.h > 40 && b.w > 50 ? 16 : 0;
+    html += `<div class="calor-sec" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${cab ? `<span data-sec="${esc(b.n)}" title="Agrandar ${esc(b.n)}">${esc(b.n)}</span>` : ""}`;
+    squarify(b.fs.map(f => ({...f, valor: val(f)})).sort((x, y) => y.valor - x.valor), 0, cab, b.w - 2, b.h - 2 - cab).forEach(t => {
+      const min = Math.min(t.w, t.h), fz = Math.max(8.5, Math.min(24, Math.min(t.w / 4.2, t.h / 2.6)));
+      const texto = (t.w > 26 && t.h > 14) ? `<b style="font-size:${fz}px">${esc(t.ticker)}</b>` + (t.h > 30 && t.w > 40 ? `<div class="p" style="font-size:${Math.max(8.5, fz * .72)}px">${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}%</div>` : "") +
+        (min > 80 ? `<div class="s" style="font-size:${Math.max(8.5, fz * .46)}px">${cur} ${nf(t.precio, t.precio < 100 ? 2 : 0)}</div>` : "") : "";
+      html += `<button type="button" class="calor-t" data-t="${esc(t.ticker)}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${colorCalor(t.pct)}">${texto}</button>`;
     });
     html += `</div>`;
   });
   caja.innerHTML = html;
+  marcarBusqueda();
 }
 window.addEventListener("resize", () => { if($("#v-calor")?.classList.contains("on")) { clearTimeout(window.__calR); window.__calR = setTimeout(pintarCalor, 150); } });
+function filaCalor(t){ return (CALOR?.filas || []).find(f => f.ticker === t); }
+function analizableCalor(t){ return CALOR?.universo !== "sp500" || (CFG?.sugerencias || []).some(s => s.ticker === t); }
+function tipCalor(ev, f){
+  const tip = $("#hmTip"); if(!f){ tip.classList.add("oculto"); return; }
+  const cur = CALOR.moneda === "USD" ? "US$" : "$";
+  tip.innerHTML = `<b>${esc(f.ticker)}</b> · ${esc(f.nombre)}<br><span style="color:#8a93a6">${esc(f.sector)}</span><br>` +
+    `<span class="${cls(f.pct)}">${f.pct > 0 ? "+" : ""}${nf(f.pct, 2)}%</span> ${esc(CALOR.periodo)} · ${cur} ${nf(f.precio, 2)}<br>` +
+    `<span style="color:#8a93a6">Operado: ${cur} ${nf(f.monto / 1e6, 1)} M</span>` + (analizableCalor(f.ticker) ? `<br><span style="color:#a5b4fc">Tocá para analizarlo</span>` : "");
+  tip.classList.remove("oculto");
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function marcarBusqueda(){
+  const q = ($("#hmBus")?.value || "").trim().toUpperCase().replace(/^\//, "");
+  document.querySelectorAll("#calGrid .calor-t").forEach(b => b.classList.toggle("hl", !!q && b.dataset.t.startsWith(q)));
+}
 async function cargarCalor(){
-  clearInterval(CALOR_T);
-  try { CALOR = await api("mapa-calor"); pintarCalor(); }
-  catch(e){ if(!CALOR) $("#calGrid").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  clearInterval(CALOR_T); clearTimeout(CALOR_POLL);
+  const uni = $("#hmUni").value, per = $("#hmPer").value;
+  if(!CALOR || CALOR.universo !== uni || CALOR.periodo !== per)
+    $("#calGrid").innerHTML = `<div class="vacio" style="padding:20px"><span class="spin"></span> ${uni === "sp500" || per !== "1D" ? "Juntando los precios de cada activo (la primera vez tarda hasta un minuto)…" : "Cargando…"}</div>`;
+  try {
+    const r = await fetch(`api/mapa-calor?universo=${uni}&periodo=${per}`);
+    if(r.status === 202){ CALOR_POLL = setTimeout(cargarCalor, 4000); return; }
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.detail || "Error " + r.status);
+    if($("#hmUni").value !== uni || $("#hmPer").value !== per) return;
+    if(CALOR && (CALOR.universo !== uni)) CALOR_ZOOM = null;
+    CALOR = j; pintarCalor();
+  } catch(e){ $("#calGrid").innerHTML = `<div class="err" style="padding:20px">${esc(e.message)}</div>`; }
   CALOR_T = setInterval(() => { if($("#v-calor").classList.contains("on")) cargarCalor(); }, 300000);
 }
-document.addEventListener("click", ev => { const b = ev.target.closest("#segCalor button"); if(b){ CALOR_SEG = b.dataset.c; pintarCalor(); } });
+document.addEventListener("change", ev => { if(ev.target.id === "hmUni" || ev.target.id === "hmPer"){ store.set("ta_hm", $("#hmUni").value + "|" + $("#hmPer").value); cargarCalor(); } });
+document.addEventListener("input", ev => { if(ev.target.id === "hmBus") marcarBusqueda(); });
+document.addEventListener("keydown", ev => {
+  if(ev.target.id === "hmBus" && ev.key === "Enter"){ const h = document.querySelector("#calGrid .calor-t.hl"); if(h && analizableCalor(h.dataset.t)) analizarTk(h.dataset.t); }
+  if(ev.key === "/" && $("#v-calor")?.classList.contains("on") && document.activeElement?.tagName !== "INPUT"){ ev.preventDefault(); $("#hmBus").focus(); }
+});
+document.addEventListener("click", ev => {
+  const s = ev.target.closest("#calGrid .calor-sec>span"); if(s){ CALOR_ZOOM = s.dataset.sec; pintarCalor(); return; }
+  const t = ev.target.closest("#calGrid .calor-t"); if(t && analizableCalor(t.dataset.t)) analizarTk(t.dataset.t);
+});
+document.addEventListener("mousemove", ev => { const t = ev.target.closest?.("#calGrid .calor-t"); if(t) tipCalor(ev, filaCalor(t.dataset.t)); else if(!$("#hmTip").classList.contains("oculto")) $("#hmTip").classList.add("oculto"); });
 
 // ================================================================ ESTRATEGIAS
 let ESTR = null;

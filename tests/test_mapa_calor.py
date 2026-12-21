@@ -1,9 +1,12 @@
-"""Mapa de calor del día y gráfico de decisiones del seguimiento (sin red: los datos se simulan)."""
+"""Mapa de calor por sectores: BYMA (acciones y CEDEARs) y S&P 500, con períodos (sin red: datos simulados)."""
+import datetime as dt
 import os
+import time
 import unittest
 import uuid
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 
 from tradingagents_ar import mapa_calor
@@ -22,23 +25,90 @@ PANEL_CED = {
 }
 
 
-class Mapa(unittest.TestCase):
-    def test_filtra_ordena_y_resume(self):
-        with patch.object(mapa_calor.mercado_ar, "_live", side_effect=lambda p: PANEL_ACC if p == "arg_stocks" else PANEL_CED):
-            m = mapa_calor.mapa()
-        self.assertEqual([f["ticker"] for f in m["acciones"]], ["YPFD", "GGAL"])      # por monto operado
-        self.assertEqual([f["ticker"] for f in m["cedears"]], ["AAPL", "ZZZZ"])
-        self.assertEqual([f["sector"] for f in m["acciones"]], ["Petróleo y gas", "Bancos y financieras"])
-        self.assertEqual([f["sector"] for f in m["cedears"]], ["Tecnología", "Otros"])
-        self.assertEqual(m["acciones"][1]["monto"], round(5790.0 * 453856.0))
-        self.assertEqual(m["resumen"]["acciones"], {"suben": 1, "bajan": 1, "sin_cambio": 0, "promedio": 1.19})
-        self.assertIn("demora", m["fuente"])
+def live(p):
+    return PANEL_ACC if p == "arg_stocks" else PANEL_CED
 
-    def test_sin_datos(self):
-        with patch.object(mapa_calor.mercado_ar, "_live", return_value={}):
-            m = mapa_calor.mapa()
-        self.assertEqual((m["acciones"], m["cedears"]), ([], []))
-        self.assertIsNone(m["resumen"]["acciones"]["promedio"])
+
+def cierres_falsos(simbolos):
+    idx = pd.bdate_range(end=dt.date.today(), periods=300)
+    c = pd.DataFrame({s: np.linspace(100, 100 + 10 * (k + 1), 300) for k, s in enumerate(simbolos)}, index=idx)
+    v = pd.DataFrame({s: 1000.0 for s in simbolos}, index=idx)
+    return c, v
+
+
+class Mapa(unittest.TestCase):
+    def setUp(self):
+        mapa_calor._CACHE.clear()
+        mapa_calor._DESCARGAS.clear()
+
+    def test_una_sola_descarga_para_varios_periodos(self):
+        with patch.object(mapa_calor, "_cierres", side_effect=cierres_falsos) as cz:
+            mapa_calor.calcular("sp500", "1D"); mapa_calor.calcular("sp500", "1M"); mapa_calor.calcular("sp500", "YTD")
+        self.assertEqual(cz.call_count, 1)
+
+    def test_byma_1d_filtra_ordena_y_resume(self):
+        with patch.object(mapa_calor.mercado_ar, "_live", side_effect=live):
+            a = mapa_calor.calcular("acciones", "1D")
+            c = mapa_calor.calcular("cedears", "1D")
+        self.assertEqual([f["ticker"] for f in a["filas"]], ["YPFD", "GGAL"])          # por monto operado
+        self.assertEqual([f["sector"] for f in a["filas"]], ["Petróleo y gas", "Bancos y financieras"])
+        self.assertEqual(a["filas"][1]["monto"], round(5790.0 * 453856.0))
+        self.assertEqual(a["resumen"], {"suben": 1, "bajan": 1, "sin_cambio": 0, "promedio": 1.19})
+        self.assertEqual([(f["ticker"], f["sector"]) for f in c["filas"]], [("AAPL", "Tecnología"), ("ZZZZ", "Otros")])
+        self.assertEqual(a["moneda"], "ARS")
+
+    def test_byma_otro_periodo_usa_cierres_ba(self):
+        with patch.object(mapa_calor.mercado_ar, "_live", side_effect=live), \
+             patch.object(mapa_calor, "_cierres", side_effect=cierres_falsos) as cz:
+            a = mapa_calor.calcular("acciones", "1M")
+        self.assertEqual(sorted(cz.call_args[0][0]), ["GGAL.BA", "YPFD.BA"])
+        self.assertTrue(all(f["pct"] > 0 for f in a["filas"]))
+        self.assertIn("Yahoo", a["fuente"])
+
+    def test_sp500_todas_las_empresas_con_sector(self):
+        with patch.object(mapa_calor, "_cierres", side_effect=cierres_falsos) as cz:
+            m = mapa_calor.calcular("sp500", "1D")
+        pedidos = cz.call_args[0][0]
+        self.assertEqual(len(pedidos), len(mapa_calor.SP500))
+        self.assertIn("BRK-B", pedidos)                       # formato de Yahoo
+        self.assertEqual(len(m["filas"]), len(mapa_calor.SP500))
+        self.assertTrue({f["sector"] for f in m["filas"]} <= {"Tecnología", "Comunicaciones", "Consumo discrecional",
+                        "Consumo básico", "Financiero", "Salud", "Energía", "Materiales", "Industria",
+                        "Servicios públicos", "Inmobiliario"})
+        self.assertEqual(m["moneda"], "USD")
+
+    def test_variacion_por_periodo(self):
+        idx = pd.bdate_range("2025-12-01", periods=60)
+        s = pd.Series(np.arange(100.0, 160.0), index=idx)
+        hoy = idx[-1].date()
+        self.assertEqual(mapa_calor._variacion(s, "1D", hoy), round((159 / 158 - 1) * 100, 2))
+        self.assertEqual(mapa_calor._variacion(s, "1S", hoy), round((159 / 154 - 1) * 100, 2))
+        base_ytd = float(s[s.index < pd.Timestamp(hoy.year, 1, 1)].iloc[-1])
+        self.assertEqual(mapa_calor._variacion(s, "YTD", hoy), round((159 / base_ytd - 1) * 100, 2))
+        self.assertIsNone(mapa_calor._variacion(s, "1A", hoy))      # no hay un año de datos
+
+    def test_calculo_en_segundo_plano_y_cache(self):
+        lento = lambda u, p: (time.sleep(0.6), {"filas": [{"ticker": "X"}]})[1]
+        with patch.object(mapa_calor, "calcular", side_effect=lento):
+            self.assertIsNone(mapa_calor.obtener("sp500", "1A", esperar=0.1))
+            self.assertTrue(mapa_calor.calculando("sp500", "1A"))
+            time.sleep(0.8)
+            self.assertEqual(mapa_calor.obtener("sp500", "1A", esperar=0.1)["filas"][0]["ticker"], "X")
+            self.assertFalse(mapa_calor.calculando("sp500", "1A"))
+
+
+class Sectores(unittest.TestCase):
+    def test_cada_ticker_en_un_solo_sector_y_especies_en_dolares(self):
+        self.assertEqual(mapa_calor.SECTOR_EEUU["NVDA"], "Tecnología")
+        self.assertEqual(mapa_calor.SECTOR_AR["CEPU"], "Electricidad")
+        panel = {"KO": {}, "KOD": {}, "KOC": {}, "YPFD": {}, "BBAR": {}, "TGSU2": {}, "TGSUD": {}, "BMA.D": {}}
+        self.assertTrue(mapa_calor._es_especie_dolar("TGSUD", panel))
+        self.assertTrue(mapa_calor._es_especie_dolar("BMA.D", panel))
+        self.assertFalse(mapa_calor._es_especie_dolar("TGSU2", panel))
+        self.assertTrue(mapa_calor._es_especie_dolar("KOD", panel))
+        self.assertTrue(mapa_calor._es_especie_dolar("KOC", panel))
+        self.assertFalse(mapa_calor._es_especie_dolar("YPFD", panel))
+        self.assertFalse(mapa_calor._es_especie_dolar("KO", panel))
 
 
 @unittest.skipUnless(os.getenv("DATABASE_URL") == "sqlite-local" and os.getenv("TA_SIN_PRECALENTAR") == "1"
@@ -49,18 +119,29 @@ class RutasHTTP(unittest.TestCase):
         import app as A
         self.A = A
         self.cli = TestClient(A.app)
-        A._MAPA.update(t=0.0, datos=None)
+        mapa_calor._CACHE.clear()
+        mapa_calor._DESCARGAS.clear()
 
     def test_mapa_calor_publico_y_cacheado(self):
-        with patch.object(mapa_calor.mercado_ar, "_live", side_effect=lambda p: PANEL_ACC if p == "arg_stocks" else PANEL_CED) as live:
-            r1 = self.cli.get("/api/mapa-calor"); r2 = self.cli.get("/api/mapa-calor")
-        self.assertEqual(r1.status_code, 200)
+        with patch.object(mapa_calor.mercado_ar, "_live", side_effect=live) as lv:
+            r1 = self.cli.get("/api/mapa-calor?universo=acciones&periodo=1D")
+            r2 = self.cli.get("/api/mapa-calor?universo=acciones&periodo=1D")
+        self.assertEqual(r1.status_code, 200, r1.text)
         self.assertEqual(r1.json(), r2.json())
-        self.assertEqual(live.call_count, 2)          # la segunda vez sale de la caché
+        self.assertEqual(lv.call_count, 1)            # la segunda vez sale de la caché
 
-    def test_mapa_calor_sin_datos_503(self):
+    def test_parametros_invalidos_y_sin_datos(self):
+        self.assertEqual(self.cli.get("/api/mapa-calor?universo=nasdaq").status_code, 400)
+        self.assertEqual(self.cli.get("/api/mapa-calor?periodo=5A").status_code, 400)
         with patch.object(mapa_calor.mercado_ar, "_live", return_value={}):
-            self.assertEqual(self.cli.get("/api/mapa-calor").status_code, 503)
+            self.assertEqual(self.cli.get("/api/mapa-calor?universo=cedears&periodo=1D").status_code, 503)
+
+    def test_mientras_calcula_responde_202(self):
+        lento = lambda u, p: (time.sleep(9.5), {"filas": []})[1]
+        with patch.object(mapa_calor, "calcular", side_effect=lento):
+            r = self.cli.get("/api/mapa-calor?universo=sp500&periodo=3M")
+        self.assertEqual(r.status_code, 202)
+        self.assertTrue(r.json()["calculando"])
 
     def test_grafico_de_decisiones(self):
         A = self.A
@@ -83,17 +164,3 @@ class RutasHTTP(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class Sectores(unittest.TestCase):
-    def test_cada_ticker_en_un_solo_sector_y_especies_en_dolares(self):
-        self.assertEqual(mapa_calor.SECTOR_EEUU["NVDA"], "Tecnología")
-        self.assertEqual(mapa_calor.SECTOR_AR["CEPU"], "Electricidad")
-        panel = {"KO": {}, "KOD": {}, "KOC": {}, "YPFD": {}, "BBAR": {}, "TGSU2": {}, "TGSUD": {}, "BMA.D": {}}
-        self.assertTrue(mapa_calor._es_especie_dolar("TGSUD", panel))
-        self.assertTrue(mapa_calor._es_especie_dolar("BMA.D", panel))
-        self.assertFalse(mapa_calor._es_especie_dolar("TGSU2", panel))
-        self.assertTrue(mapa_calor._es_especie_dolar("KOD", panel))
-        self.assertTrue(mapa_calor._es_especie_dolar("KOC", panel))
-        self.assertFalse(mapa_calor._es_especie_dolar("YPFD", panel))     # no existe "YPF" en el panel
-        self.assertFalse(mapa_calor._es_especie_dolar("KO", panel))

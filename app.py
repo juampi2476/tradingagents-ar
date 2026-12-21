@@ -1210,26 +1210,19 @@ def portafolio_optima(p: PedidoOptima, request: Request):
     B["optimas"][clave] = res
     return JSONResponse(res)
 
-_MAPA = {"t": 0.0, "datos": None}
-
-
 @app.get("/api/mapa-calor")
-def mapa_de_calor():
-    """Acciones argentinas y CEDEARs con la variación de hoy (paneles de BYMA vía data912, con demora)."""
-    if _MAPA["datos"] and time.time() - _MAPA["t"] < 300:
-        return _MAPA["datos"]
+def mapa_de_calor(universo: str = "acciones", periodo: str = "1D"):
+    """Mapa de calor por sectores (acciones de BYMA, CEDEARs o S&P 500) para el período pedido.
+    Si todavía se está calculando, responde 202 y la página vuelve a preguntar en unos segundos."""
     from tradingagents_ar import mapa_calor
-    try:
-        datos = mapa_calor.mapa()
-    except Exception:  # noqa: BLE001
-        traceback.print_exc()
-        datos = None
-    if not datos or not (datos["acciones"] or datos["cedears"]):
-        if _MAPA["datos"]:
-            return _MAPA["datos"]
-        raise HTTPException(503, "Las cotizaciones del día no están disponibles por el momento.")
-    _MAPA.update(t=time.time(), datos=datos)
-    return datos
+    if universo not in mapa_calor.UNIVERSOS or periodo not in mapa_calor.PERIODOS:
+        raise HTTPException(400, "Mapa o período inválido.")
+    datos = mapa_calor.obtener(universo, periodo)
+    if datos:
+        return datos
+    if mapa_calor.calculando(universo, periodo):
+        return JSONResponse({"calculando": True}, status_code=202)
+    raise HTTPException(503, "Las cotizaciones no están disponibles por el momento.")
 
 
 @app.get("/api/mercado")
