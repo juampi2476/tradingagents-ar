@@ -63,6 +63,9 @@ FUNCIONES = {
     "optima": ("quantpro", "la cartera óptima por simulación"),
     "whatsapp": ("quantpro", "los avisos y el bot por WhatsApp"),
     "frecuencia_alta": ("quantpro", "el mail diario o dos veces por día de tus estrategias"),
+    "screener": ("investor", "el screener de activos"),
+    "comparador": ("investor", "el comparador de activos"),
+    "mapa_cartera": ("investor", "el mapa de calor de tu cartera"),
 }
 
 RE_ID = re.compile(r"[A-Za-z0-9-]{1,64}\Z")

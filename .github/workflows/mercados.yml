@@ -1,0 +1,61 @@
+# UTC: Argentina = UTC-3. GitHub puede demorar las ejecuciones programadas.
+name: Alertas y resumen de mercados
+on:
+  schedule:
+    - cron: '0,15,30,45 14-19 * * 1-5'
+    - cron: '0,15,30 20 * * 1-5'
+    - cron: '30,45 12 * * 1-5'
+permissions:
+  contents: read
+jobs:
+  alertas:
+    if: github.event.schedule != '30,45 12 * * 1-5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: alertas-mercados-produccion
+      cancel-in-progress: false
+    env:
+      URL: ${{ vars.PAGINA_URL || 'https://tradingagents-ar.onrender.com' }}
+      TOKEN: ${{ secrets.TAREA_TOKEN }}
+    steps:
+      - name: Revisar alertas de precio
+        shell: bash
+        run: |
+          set -eu
+          test -n "$TOKEN"
+          hora=$(TZ=America/Argentina/Cordoba date +%H%M)
+          if (( 10#$hora < 1100 || 10#$hora > 1745 )); then echo 'Fuera de horario de revisión'; exit 0; fi
+          curl --fail --silent --show-error --retry 4 --retry-delay 10 --max-time 60 "$URL/salud" > /dev/null
+          curl --fail --silent --show-error --max-time 180 --header "Authorization: Bearer $TOKEN" -X POST "$URL/api/tareas/alertas"
+  resumen:
+    if: github.event.schedule == '30,45 12 * * 1-5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: resumen-mercados-produccion
+      cancel-in-progress: false
+    env:
+      URL: ${{ vars.PAGINA_URL || 'https://tradingagents-ar.onrender.com' }}
+      TOKEN: ${{ secrets.TAREA_TOKEN }}
+    steps:
+      - name: Enviar resumen de la mañana
+        shell: bash
+        run: |
+          set -eu
+          test -n "$TOKEN"
+          hora=$(TZ=America/Argentina/Cordoba date +%H%M)
+          if (( 10#$hora < 930 || 10#$hora > 1100 )); then echo 'Fuera de horario del resumen'; exit 0; fi
+          curl --fail --silent --show-error --retry 4 --retry-delay 10 --max-time 60 "$URL/salud" > /dev/null
+          curl --fail --silent --show-error --max-time 60 --header "Authorization: Bearer $TOKEN" -X POST "$URL/api/tareas/resumen"
+          for i in $(seq 1 40); do
+            sleep 10
+            estado=$(curl --fail --silent --show-error --max-time 30 --header "Authorization: Bearer $TOKEN" "$URL/api/tareas/resumen")
+            echo "$estado"
+            if jq -e '.corriendo == false' <<< "$estado" >/dev/null; then
+              jq -e '.error == false and .ultimo != null' <<< "$estado" >/dev/null
+              exit $?
+            fi
+          done
+          echo 'El envío no terminó dentro del plazo.' >&2
+          exit 1

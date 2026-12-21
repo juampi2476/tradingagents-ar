@@ -1,0 +1,48 @@
+"""Fechas estimadas de presentación de balances, tomadas del calendario de resultados de Nasdaq
+(api.nasdaq.com/api/calendar/earnings) el 21/12/2026, para las empresas del S&P 500, el Nasdaq 100 y los CEDEARs/ADRs
+más operados. Se usan cuando el servidor no puede consultar Nasdaq ni Yahoo en el momento.
+
+Formato: fecha -> "SIMBOLO SIMBOLO@a SIMBOLO@c" (a = antes de la apertura, c = después del cierre).
+Actualizar cada temporada de balances (próxima: mediados de marzo de 2027).
+"""
+ACTUALIZADO = "2026-12-21"
+
+POR_FECHA = {
+    "2026-12-22": "BHP PAYX@a",
+    "2027-01-06": "STZ@c",
+    "2027-01-12": "BNY DAL",
+    "2027-01-13": "INFY",
+    "2027-01-14": "C@a JPM@a WFC@a",
+    "2027-01-15": "BAC@a CFG@a HDB IBN MTB PNC@a STT@a USB@a WIT",
+    "2027-01-19": "DHI@a FAST@a FITB@a IBKR KEY MMM UAL",
+    "2027-01-20": "KMI SCHW TDY TEL TFC@a",
+    "2027-01-21": "BLK GS JBHT MS NFLX@c PLD@a TRV@a TSM",
+    "2027-01-22": "ERIC@a PG@a RF@a SLB",
+    "2027-01-25": "ARE@c BKR BRO WRB",
+    "2027-01-26": "AAL BA BXP COF@c FFIV HAL@a HCA IVZ JNJ@a KMB NEE NOC@a PCAR PKG@c PPG@c ROP RTX STX SYF SYY TXN UNH UNP UPS",
+    "2027-01-27": "ADP APH ASML CHRW DHR EDU ELV FICO GD GEV GLW GM@a IBM LII LPL LRCX LUV LVS META MSCI MSFT NOW NUE@c NVR OTIS PGR RJF SBUX SCCO STLD@c T@a TSLA TXT UMC URI WM",
+    "2027-01-28": "ABT CMCSA@a CSX DOV@a FCX GE HBAN INTC ISRG MKC NOK@a NTRS PHM@a TMUS@c VLO@a WY@c",
+    "2027-01-29": "AON APD AXP@a BEN BSAC CHD CHTR CL CVX LYB REGN@a SMFG VZ XOM",
+    "2027-02-01": "APTV DIS DOC DVA IDXX NXPI PLTR RVTY SPG TER TSN",
+    "2027-02-02": "ADM AMCR AMD AME AMGN ATO BALL BCH BMY@a BR CB CHT CLX CMG@c EMR ETN GWW HUBB IP@a IT ITW J JKHY LITE MDLZ MPC@a MRK PEP PFE PNR PRU PSX@a PYPL SAN SMCI SU SWKS TDG TTWO VLTO WTW",
+    "2027-02-03": "ABBV AFL ALGN ALL ARM AVY BAM BG BSX CCI CDW CME@a COHR COR CPAY CTSH EFX EG ESS FLEX FOX FOXA FTV GEHC GL GOOG GOOGL IEX IRS ITUB JCI LLY MAA MCK MET MUFG NVO ODFL ORLY PTC QCOM STE SWK TROW UBER UBS YUM YUMC",
+    "2027-02-04": "AAPL AFRM AJG AMP AMZN AOS ARES ASX B BBVA BE BX CAH CARR CAT CI CMI CMS COP@a CPT CX DECK DLR DOW EL FTNT GEN GOLD HIG HII HON HSY ICE ILMN ING IQV KKR KLAC LHX LIN LMT LYG MA MCHP MGM MO MPWR MRSH MSTR MT@a MTD NDAQ NSC NWS NWSA PH PKX RBLX RCL RDDT REG RL RMD ROK SAP SHEL SHW SNA SNDK SONY SYK TAL TEAM TMO TPR TRI TSCO TT V VRSN VTR WDC WEC XEL",
+    "2027-02-05": "BBD BIIB CBOE@a CNC KIM@a PM TM",
+    "2027-02-08": "ACGL APO BDX CINF L ON PFG UDR WAT",
+    "2027-02-09": "AIG AIZ ALAB AZN BCS BP CRESY CVS DD DDOG DGX DUK ECL EW F FISV GILD HAS HMC HOOD INCY KO LYFT MAR MAS NET RACE SPGI SPOT TRMB WELL WMB XYL ZBH",
+    "2027-02-10": "AEE ALB APP CSCO EQIX GNRC HLT HST@c HUM IFF IFS KHC MCD MLM MSI NI NTES ROL SHOP SN SW TTE TYL U VRT WAB",
+    "2027-02-11": "ABEV ABNB AEM AEP ALNY AMAT AMX ANET BAP BAX CBRE COIN DXCM ES ETR EXC EXPE FRT HWM IR IRM NBIS PCG PSA TWLO VALE VRTX WST WYNN XP ZBRA ZTS",
+    "2027-02-12": "ENB MRNA TRP",
+}
+
+HORA = {"a": "antes de la apertura", "c": "después del cierre"}
+
+
+def balances() -> dict:
+    """{símbolo: (fecha, hora o None)}."""
+    out = {}
+    for fecha, texto in POR_FECHA.items():
+        for item in texto.split():
+            s, _, h = item.partition("@")
+            out.setdefault(s, (fecha, HORA.get(h)))
+    return out
