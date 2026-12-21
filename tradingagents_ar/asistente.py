@@ -165,7 +165,9 @@ def responder(texto: str) -> dict:
         raise HTTPException(400, "Escribí tu consulta.")
     if len(texto) > MAX_MENSAJE:
         texto = texto[:MAX_MENSAJE]
-    if _norm(texto).strip() in ("persona", "hablar con una persona", "humano", "una persona", "atencion"):
+    n = _norm(texto).strip()
+    if n in ("persona", "humano", "una persona", "atencion", "soporte") or re.search(
+            r"\b(hablar|comunicar|contactar|atender|escribir)\w*\b.*\b(persona|humano|alguien|equipo|soporte|vendedor)", n):
         return {"respuesta": "Te paso con una persona del equipo por WhatsApp. Contale tu consulta ahí y te contestamos "
                              "lo antes posible.", "persona": link_persona(), "origen": "persona"}
     if _norm(texto).strip() in ("hola", "buenas", "buen dia", "buenas tardes", "buenas noches", "hey", "holis"):

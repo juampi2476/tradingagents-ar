@@ -53,6 +53,8 @@ class AsistenteTest(unittest.TestCase):
         self.assertEqual(j["origen"], "persona")
         self.assertTrue(j["persona"].startswith("https://wa.me/"))
         self.assertEqual(self.cli.post("/api/asistente", json={"boton": "x"}).status_code, 400)
+        for t in ("quiero hablar con una persona", "Necesito contactar a alguien del equipo", "humano"):
+            self.assertEqual(self.preguntar(mensaje=t)["origen"], "persona", t)
 
     def test_sin_faq_usa_ia_y_puede_derivar(self):
         with patch.object(asistente, "_preguntar_ia", return_value="Un CEDEAR es un certificado que representa acciones del exterior."):
