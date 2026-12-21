@@ -253,7 +253,8 @@ def comparador() -> dict:
         pass
     base_tc = may or mep            # el REM pronostica el dólar mayorista: la brecha se supone constante
     dev = (r["tc"] / base_tc - 1) if r.get("tc") and base_tc else None      # devaluación esperada a 12 meses
-    ls, cer = letras(), [b for b in bonos._cer(hoy) if b["dias"] > 20]
+    # los CER de menos de 2 meses tienen TIR muy ruidosas (unas pocas operaciones mueven mucho la tasa): no se comparan
+    ls, cer = letras(), [b for b in bonos._cer(hoy) if b["dias"] >= 60 and -10 < b["tir"] < 15]
     sob = {m["ticker"]: m for m in bonos.panel(hoy)["soberanos"]}
 
     def en_usd(tea_ars):

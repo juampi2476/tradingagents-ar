@@ -114,6 +114,8 @@ class Comparador(Base):
         self.assertTrue(any(n.startswith("Bono en dólares GD30") for n in nombres))
         dolar = next(o for o in p90["opciones"] if o["que"] == "Dólar MEP quieto")
         self.assertEqual(dolar["usd"], 0.0)
+        p30 = next(p for p in c["plazos"] if p["dias"] == 30)
+        self.assertFalse(any(o["que"].startswith("CER") for o in p30["opciones"]))      # CER de menos de 2 meses: no
         pf = next(o for o in p90["opciones"] if o["que"].startswith("Plazo fijo"))
         self.assertAlmostEqual(pf["usd"], ((1 + pf["ars"] / 100) / (1900 / 1600) - 1) * 100, places=0)
 
