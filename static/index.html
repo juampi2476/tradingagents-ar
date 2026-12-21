@@ -1150,10 +1150,10 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
 <section id="lp-planes" style="max-width: 1200px; margin: 0 auto; padding: 100px 28px 40px">
   <div style="text-align:center">
     <h2 style="margin:14px auto 0;font-size:clamp(32px,3.8vw,48px);line-height:1.08;letter-spacing:-1.4px;font-weight:800;max-width:700px">Elegí el plan que va con vos.</h2>
-    <p style="margin:16px auto 0;max-width:640px;color:#aab1cf;font-size:15px;line-height:1.6" id="lpPlanesTxt">Precios mensuales en pesos argentinos (ARS). Próximamente podrás contratar una suscripción. Mientras tanto, seguí explorando la plataforma.</p>
+    <p style="margin:16px auto 0;max-width:640px;color:#aab1cf;font-size:15px;line-height:1.6" id="lpPlanesTxt">Precios mensuales en pesos argentinos (ARS). Compará las opciones y elegí tu plan.</p>
   </div>
   <div style="margin-top:36px;padding:20px 24px;border:1px solid rgba(34,211,238,.25);border-radius:16px;background:rgba(34,211,238,.055);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px">
-    <div><p style="margin:0;font-size:15px;font-weight:700;color:#67e8f9">Oferta para los primeros 100 suscriptores</p><p style="margin:7px 0 0;font-size:14px;color:#aab1cf;line-height:1.6">Precio fundador durante los primeros tres meses y 7 días de prueba sin tarjeta, una vez habilitadas las suscripciones.</p></div>
+    <div><p style="margin:0;font-size:15px;font-weight:700;color:#67e8f9">Oferta para los primeros 100 suscriptores</p><p style="margin:7px 0 0;font-size:14px;color:#aab1cf;line-height:1.6">Precio fundador durante los primeros tres cobros y 7 días de prueba sin tarjeta. Consultá la disponibilidad de la oferta.</p></div>
   </div>
   <div style="margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:stretch">
     <article style="padding:clamp(22px,3vw,32px);min-width:0;border-radius:20px;border:1px solid rgba(148,163,255,.18);background:#0c1224;display:flex;flex-direction:column;gap:20px;">
@@ -1175,7 +1175,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <a class="cta" href="?v=quant" data-ir="quant" data-plan-cta="quantpro" style="text-decoration:none;text-align:center;color:#fff;font-weight:700;padding:14px;border-radius:12px;background:#6366f1;box-shadow:0 10px 30px rgba(99,102,241,.35)">Explorar el analista quant</a>
     </article>
   </div>
-  <p id="lpPlanesNota" style="text-align:center;max-width:760px;margin:24px auto 0;color:#aab1cf;font-size:13px;line-height:1.65">La oferta y los cupos se aplicarán al lanzamiento de las suscripciones. Los cobros y las alertas por WhatsApp están en preparación; hoy no se generan cargos ni se restringen las herramientas por plan.</p>
+  <p id="lpPlanesNota" style="text-align:center;max-width:760px;margin:24px auto 0;color:#aab1cf;font-size:13px;line-height:1.65">Consultá la disponibilidad y las condiciones de contratación desde Mi plan.</p>
 </section>
 
 <section aria-labelledby="lp-faq" style="max-width: 860px; margin: 0 auto; padding: 100px 28px 40px">
@@ -2623,6 +2623,9 @@ async function cargarSuscripcion(){
     $("#lpPlanesTxt").textContent = "Precios mensuales en pesos argentinos (ARS). Suscribite con Mercado Pago y cancelá cuando quieras.";
     $("#lpPlanesNota").textContent = (SUS.cupos_fundador > 0 ? `Quedan ${SUS.cupos_fundador} lugares con precio fundador. ` : "") + "Al registrarte tenés 7 días de prueba de Quant Pro sin tarjeta.";
     document.querySelectorAll("[data-plan-cta]").forEach(a => a.textContent = "Suscribirme");
+  } else {
+    $("#lpPlanesTxt").textContent = "Precios mensuales en pesos argentinos (ARS). Compará las opciones y elegí tu plan.";
+    $("#lpPlanesNota").textContent = SUS && !SUS.prueba_mp ? "La contratación de suscripciones no está disponible en este momento." : "Consultá la disponibilidad y las condiciones de contratación desde Mi plan.";
   }
   const q = new URLSearchParams(location.search);
   if(q.get("mp") === "volver"){ q.delete("mp"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
