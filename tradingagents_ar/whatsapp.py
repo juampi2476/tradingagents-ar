@@ -31,6 +31,7 @@ import os
 import re
 import secrets
 import threading
+import unicodedata
 
 import requests
 from fastapi import BackgroundTasks, HTTPException, Request
@@ -503,20 +504,41 @@ class Contexto:
 
 
 def _menu(url: str) -> str:
-    return ("🤖 *TradingAgents-AR* — escribí:\n"
+    return ("🤖 *TradingAgents-AR* — escribí en mayúsculas o minúsculas:\n"
             "• Un ticker (ej. *AAPL*, *GGAL*): el último análisis\n"
             "• *ANALIZAR AAPL*: un análisis nuevo (tarda unos minutos, te aviso)\n"
             "• *PORTAFOLIO*: cómo está tu cartera hoy\n"
             "• *CARTERA*: la cartera modelo que seguís y sus cambios\n"
             "• *SEGUIDOS*: los activos que seguís\n"
             "• *PLANES*: precios y opciones de suscripción\n"
+            "• *PAGAR INVESTOR* o *PAGAR QUANT PRO*: obtener el enlace de pago, si está habilitado\n"
             "• *BAJA*: dejar de recibir mensajes\n\n"
             f"Todo lo demás, en la página: {url}\nNo es asesoramiento financiero.")
 
 
+def _normalizar_comando(texto: str) -> str:
+    """Acepta las variantes de escritura/copia de WhatsApp sin interpretar texto libre como comandos."""
+    texto = unicodedata.normalize("NFKC", texto)
+    # Los mensajes copiados pueden incluir marcas invisibles de formato/dirección.
+    texto = "".join(c for c in texto if unicodedata.category(c) != "Cf")
+    t = re.sub(r"\s+", " ", texto).strip()
+    # Elimina solo envolturas completas y equilibradas (Markdown/comillas).
+    # El contenido sigue sujeto a los patrones exactos de cada comando.
+    pares = (("```", "```"), ("**", "**"), ("*", "*"), ("`", "`"),
+             ("_", "_"), ('"', '"'), ("'", "'"), ("«", "»"), ("“", "”"), ("‘", "’"))
+    for _ in range(4):
+        for inicio, fin in pares:
+            if len(t) > len(inicio) + len(fin) and t.startswith(inicio) and t.endswith(fin):
+                t = t[len(inicio):-len(fin)].strip()
+                break
+        else:
+            break
+    return t.upper()
+
+
 def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | None:
     url = ctx.url_base()
-    t = re.sub(r"\s+", " ", texto.strip()).upper()
+    t = _normalizar_comando(texto)
     m = re.fullmatch(r"(?:ALTA|VINCULAR)\s*([A-Z0-9]{6})", t)
     if m:
         email = _vincular(m.group(1), wa_id)

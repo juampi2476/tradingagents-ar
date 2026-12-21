@@ -111,6 +111,29 @@ class WhatsAppTest(unittest.TestCase):
             self.assertIn("5.900",msg)
             self.assertNotIn(EMAIL,msg)
 
+    def test_comandos_de_pago_con_minusculas_y_formato_whatsapp(self):
+        from tradingagents_ar import suscripciones as sus
+        self._vincular()
+        resultado = {"monto":5900,"fundador":True,"init_point":"https://www.mercadopago.com.ar/subscriptions/checkout"}
+        with patch.object(sus, "cobro_habilitado", return_value=True), patch.object(sus, "piloto", return_value=True), patch.object(sus, "crear", return_value=resultado) as crear:
+            for i, comando in enumerate(("planes", "Planes", "\u200bplanes\u2060", "*planes*", "`planes`")):
+                with self.subTest(comando=comando):
+                    self._webhook(self._payload([self._texto(comando, wamid=f"wamid.PL{i}")]))
+                    self.assertIn("PILOTO DE PRUEBA", self.enviados[-1]["json"]["text"]["body"])
+            crear.assert_not_called()
+            for i, comando in enumerate(("pagar investor", "Pagar Investor", "  pagar\u00a0investor  ", "\u200epagar\u200b investor\u200f", "`pagar investor`", "*PAGAR INVESTOR*", "**Pagar Investor**", "«pagar investor»")):
+                with self.subTest(comando=comando):
+                    self._webhook(self._payload([self._texto(comando, wamid=f"wamid.PG{i}")]))
+                    msg = self.enviados[-1]["json"]["text"]["body"]
+                    self.assertIn("https://www.mercadopago.com.ar/", msg)
+                    self.assertEqual(crear.call_args.args, (EMAIL, "investor"))
+            self.assertEqual(crear.call_count, 8)
+            self._webhook(self._payload([self._texto("pagar quant pro", wamid="wamid.QP")] ))
+            self.assertEqual(crear.call_args.args, (EMAIL, "quantpro"))
+            self._webhook(self._payload([self._texto("no pagar investor", wamid="wamid.NO")] ))
+            self.assertEqual(crear.call_count, 9)
+            self.assertIn("No entendí", self.enviados[-1]["json"]["text"]["body"])
+
     # --------------------------------------------------------- webhook y firma
     def test_verificacion_del_webhook(self):
         ok = self.cli.get("/api/whatsapp/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verificar-123",
