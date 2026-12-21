@@ -584,7 +584,7 @@ def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | No
         except HTTPException as exc:
             return f"No se pudo generar el enlace: {exc.detail}"
         monto = f"$ {j['monto']:,.0f}".replace(",", ".")
-        fundador = (f" Durante los primeros 3 cobros; después $ {sus.PLANES[plan]['precio']:,.0f}."
+        fundador = (f" Durante tus próximos {j.get('cobros_fundador_restantes',3)} cobros con descuento; después $ {sus.PLANES[plan]['precio']:,.0f}."
                     .replace(",", ".") if j["fundador"] else "")
         modo = "PILOTO DE PRUEBA — sin dinero real.\n" if sus.piloto() else ""
         return (f"{modo}*TradingAgents AR – {sus.PLANES[plan]['nombre']}*\n{monto} ARS por mes."

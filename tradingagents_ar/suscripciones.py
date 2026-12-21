@@ -27,7 +27,7 @@ import threading
 from urllib.parse import urlsplit
 
 import requests
-from fastapi import BackgroundTasks, HTTPException, Request
+from fastapi import BackgroundTasks, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
@@ -156,7 +156,27 @@ def iniciar() -> None:
             clave TEXT PRIMARY KEY, recibido TEXT)""")
         db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_tramites (
             numero TEXT PRIMARY KEY, tipo TEXT NOT NULL, email TEXT NOT NULL, token_hash TEXT, creado TEXT NOT NULL,
-            confirmado TEXT, resultado TEXT)""")
+            confirmado TEXT, resultado TEXT, preapproval_id TEXT, iniciado TEXT)""")
+        for col in ("preapproval_id","iniciado"):
+            if db.ES_PG:
+                db.ejecutar(f"ALTER TABLE suscripciones_tramites ADD COLUMN IF NOT EXISTS {col} TEXT")
+            elif not any(c.get("name") == col for c in db.ejecutar("PRAGMA table_info(suscripciones_tramites)",todos=True)):
+                db.ejecutar(f"ALTER TABLE suscripciones_tramites ADD COLUMN {col} TEXT")
+        # Enlaces viejos no se asocian a ciegas con una suscripción nueva.
+        db.ejecutar("UPDATE suscripciones_tramites SET preapproval_id=(SELECT s.preapproval_id FROM suscripciones s "
+                    "WHERE s.email=suscripciones_tramites.email AND s.alta IS NOT NULL AND s.alta<=suscripciones_tramites.creado) "
+                    "WHERE preapproval_id IS NULL AND token_hash IS NOT NULL")
+        # Reserva persistente, con unicidad por cupo y por cuenta. Incluye checkouts abiertos.
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_fundadores (
+            email TEXT PRIMARY KEY, cupo INTEGER NOT NULL UNIQUE, asignado TEXT NOT NULL)""")
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_fundadores_cobros (
+            pid TEXT PRIMARY KEY, email TEXT NOT NULL, cobros INTEGER NOT NULL DEFAULT 0)""")
+        # Migración idempotente del historial que aún existe en la tabla antigua.
+        for f in db.ejecutar("SELECT email,preapproval_id,cobros FROM suscripciones WHERE fundador=1 AND preapproval_id IS NOT NULL ORDER BY alta,actualizado,email", todos=True) or []:
+            if _reservar_fundador(f["email"]):
+                _guardar_cobros_fundador(f["email"], f["preapproval_id"], int(f.get("cobros") or 0))
+            else:
+                LOG.error("historial fundador supera el cupo; requiere conciliación")
         _INICIADO = True
 
 
@@ -180,6 +200,13 @@ def _actualizar(email: str, **campos) -> None:
     campos["actualizado"] = _iso(_ahora())
     sets = ", ".join(f"{k}=?" for k in campos)
     db.ejecutar(f"UPDATE suscripciones SET {sets} WHERE email=?", tuple(campos.values()) + (email,))
+
+
+def _actualizar_pid(email: str, pid: str, **campos) -> bool:
+    campos["actualizado"] = _iso(_ahora())
+    sets = ", ".join(f"{k}=?" for k in campos)
+    return bool(db.ejecutar(f"UPDATE suscripciones SET {sets} WHERE email=? AND preapproval_id=? RETURNING email",
+                            tuple(campos.values()) + (email,pid), uno=True))
 
 
 # ------------------------------------------------------------------ plan efectivo y límites
@@ -287,13 +314,62 @@ def _mp(metodo: str, ruta: str, **kw) -> dict:
     return j
 
 
+def _tiene_cupo(email: str) -> bool:
+    return bool(db.ejecutar("SELECT cupo FROM suscripciones_fundadores WHERE email=?", (email,), uno=True))
+
+
+def _reservar_fundador(email: str) -> bool:
+    """La restricción UNIQUE arbitra solicitudes concurrentes, incluso en distintos procesos."""
+    if _tiene_cupo(email):
+        return True
+    ocupados = {r["cupo"] for r in db.ejecutar("SELECT cupo FROM suscripciones_fundadores", todos=True) or []}
+    for cupo in range(1, CUPO_FUNDADOR + 1):
+        if cupo in ocupados:
+            continue
+        if db.ejecutar("INSERT INTO suscripciones_fundadores (email,cupo,asignado) VALUES (?,?,?) "
+                       "ON CONFLICT DO NOTHING RETURNING cupo", (email, cupo, _iso(_ahora())), uno=True):
+            return True
+        if _tiene_cupo(email):
+            return True
+    return False
+
+
+def _guardar_cobros_fundador(email: str, pid: str, n: int) -> None:
+    # El conteo por contrato no retrocede con un reintegro ni se reinicia al cambiar de plan.
+    db.ejecutar("INSERT INTO suscripciones_fundadores_cobros (pid,email,cobros) VALUES (?,?,?) "
+                "ON CONFLICT (pid) DO UPDATE SET cobros=CASE WHEN excluded.cobros > suscripciones_fundadores_cobros.cobros "
+                "THEN excluded.cobros ELSE suscripciones_fundadores_cobros.cobros END "
+                "WHERE suscripciones_fundadores_cobros.email=excluded.email",
+                (pid, email, n))
+
+
+def _cobros_fundador(email: str) -> int:
+    f = db.ejecutar("SELECT COALESCE(SUM(cobros),0) AS n FROM suscripciones_fundadores_cobros WHERE email=?", (email,), uno=True)
+    return int((f or {}).get("n") or 0)
+
+
+def _registrar_fundador(email: str, pid: str, facturas: list[dict]) -> None:
+    if not _tiene_cupo(email):
+        return
+    ids = {str(c["payment"]["id"]) for c in facturas
+           if str(c.get("preapproval_id")) == pid and isinstance(c.get("payment"), dict)
+           and c["payment"].get("id") and c["payment"].get("status") in ("approved", "refunded", "charged_back")}
+    _guardar_cobros_fundador(email, pid, len(ids))
+
+
 def cupos_fundador_restantes() -> int:
     iniciar()
-    f = db.ejecutar("SELECT COUNT(*) AS n FROM suscripciones WHERE fundador=1 AND alta IS NOT NULL", uno=True)
+    f = db.ejecutar("SELECT COUNT(*) AS n FROM suscripciones_fundadores", uno=True)
     return max(0, CUPO_FUNDADOR - int((f or {}).get("n") or 0))
 
 
-def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
+def _fundador_restantes(email: str) -> int:
+    if not (_tiene_cupo(email) or cupos_fundador_restantes() > 0):
+        return 0
+    return max(0, COBROS_FUNDADOR - _cobros_fundador(email))
+
+
+def crear(email: str, plan: str, email_mp: str | None = None, confirmar_cambio: bool = False) -> dict:
     """Crea la suscripción pendiente en Mercado Pago y devuelve el enlace donde el usuario carga su tarjeta."""
     if plan not in PAGOS:
         raise HTTPException(400, "Plan inválido.")
@@ -316,7 +392,7 @@ def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
                        "ON CONFLICT (clave) DO NOTHING RETURNING clave", (reserva, _iso(_ahora())), uno=True):
         raise HTTPException(409, "Ya hay una solicitud en revisión. Revisá Mi plan o contactá a soporte.")
     try:
-        return _crear_reservada(email, plan, email_mp, reserva)
+        return _crear_reservada(email, plan, email_mp, reserva, confirmar_cambio)
     except HTTPException as exc:
         # Ante un resultado remoto incierto no repetir automáticamente la creación.
         # Una reserva retenida requiere reconciliación con Mercado Pago antes de quitarla.
@@ -325,20 +401,44 @@ def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
         raise
 
 
-def _crear_reservada(email: str, plan: str, email_mp: str | None, reserva: str) -> dict:
+def _crear_reservada(email: str, plan: str, email_mp: str | None, reserva: str, confirmar_cambio: bool) -> dict:
     f = _fila(email)
+    if db.ejecutar("SELECT numero FROM suscripciones_tramites WHERE email=? AND tipo='arrepentimiento' "
+                   "AND iniciado IS NOT NULL AND confirmado IS NULL AND preapproval_id=?",
+                   (email,f.get("preapproval_id")),uno=True):
+        raise HTTPException(409, "Hay un reintegro pendiente. Reintentá desde el enlace de tu trámite antes de contratar otro plan.")
     if f.get("estado") == "pending" and f.get("preapproval_id") and f.get("init_point"):
         if f.get("plan") != plan:
             raise HTTPException(409, "Tenés una suscripción pendiente. Cancelala antes de elegir otra.")
         if not _link_mp_valido(f["init_point"]):
             raise HTTPException(502, "El enlace pendiente requiere revisión.")
         resultado = {"init_point": f["init_point"], "monto": f["monto"],
-                     "fundador": bool(f["fundador"]), "plan": plan}
+                     "fundador": bool(f["fundador"]), "plan": plan,
+                     "cobros_fundador_restantes": _fundador_restantes(email)}
         db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (reserva,))
         return resultado
     if f.get("estado") == "authorized" and f.get("plan") == plan:
         raise HTTPException(409, "Ya tenés ese plan activo.")
-    fundador = cupos_fundador_restantes() > 0 or bool(f.get("fundador"))
+    # No superponer dos débitos automáticos: el usuario conserva lo ya pagado, pero la
+    # renovación anterior debe quedar cancelada antes de abrir el nuevo checkout.
+    if f.get("preapproval_id") and f.get("estado") in ("authorized", "paused"):
+        if not confirmar_cambio:
+            raise HTTPException(409, "Para cambiar de plan, confirmá el cambio desde Mi plan en la página. Se cancela la renovación anterior y conservás lo ya pagado.")
+        try:
+            _cancelar_mp(f["preapproval_id"])
+            _cancelar_pendientes(email, estricta=True)
+            f = _sincronizar(f)
+            if f.get("estado") != "cancelled":
+                raise ErrorMP("baja todavía no conciliada")
+        except ErrorMP:
+            raise HTTPException(503, "No se confirmó la baja del plan anterior. No se creó un nuevo cobro.")
+    if f.get("preapproval_id") and _tiene_cupo(email):
+        try:
+            _registrar_fundador(email, f["preapproval_id"], _facturas(f["preapproval_id"]))
+        except ErrorMP:
+            raise HTTPException(503, "No se pudo verificar el historial de cobros. Probá de nuevo.")
+    fundador = _cobros_fundador(email) < COBROS_FUNDADOR and _reservar_fundador(email)
+    restantes = max(0, COBROS_FUNDADOR - _cobros_fundador(email)) if fundador else 0
     monto = PLANES[plan]["fundador"] if fundador else PLANES[plan]["precio"]
     pagador = os.getenv("MP_SUS_PAGADOR_PRUEBA") or (email_mp or email).strip()
     base = url_base()
@@ -366,7 +466,8 @@ def _crear_reservada(email: str, plan: str, email_mp: str | None, reserva: str) 
         db.ejecutar("INSERT INTO suscripciones_eventos (clave, recibido) VALUES (?,?) ON CONFLICT (clave) DO NOTHING",
                     (f"cancelar:{anterior}:{email}", _iso(_ahora())))
     db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (reserva,))
-    return {"init_point": link, "monto": monto, "fundador": fundador, "plan": plan}
+    return {"init_point": link, "monto": monto, "fundador": fundador, "plan": plan,
+            "cobros_fundador_restantes": restantes}
 
 
 def _link_mp_valido(link: str) -> bool:
@@ -408,6 +509,8 @@ def _cancelar_pendientes(email: str, estricta: bool = False) -> None:
             continue
         try:
             _cancelar_mp(pid)
+            if _tiene_cupo(email):
+                _registrar_fundador(email,pid,_facturas(pid))
             db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (ev["clave"],))
         except ErrorMP:
             fallos = True
@@ -439,11 +542,11 @@ def _facturas(pid: str) -> list[dict]:
     raise ErrorMP("demasiadas páginas de facturas; revisar suscripción")
 
 
-def _pagos_aprobados(pid: str) -> list[dt.datetime]:
+def _pagos_aprobados(pid: str, facturas: list[dict] | None = None) -> list[dt.datetime]:
     """Fechas de los cobros aprobados de una suscripción (cuotas de Mercado Pago)."""
     fechas = []
     vistos = set()
-    for c in _facturas(pid):
+    for c in (_facturas(pid) if facturas is None else facturas):
         pago = c.get("payment") or {}
         if str(c.get("preapproval_id")) != pid:
             continue
@@ -476,7 +579,13 @@ def _sincronizar(f: dict) -> dict:
     estado = str(j.get("status") or "")
     ar = j.get("auto_recurring") or {}
     try:
-        fechas = _pagos_aprobados(pid)
+        facturas = _facturas(pid)
+        fechas = _pagos_aprobados(pid, facturas)
+        _registrar_fundador(f["email"], pid, facturas)
+        if db.ejecutar("SELECT numero FROM suscripciones_tramites WHERE preapproval_id=? AND tipo='arrepentimiento' "
+                       "AND confirmado IS NOT NULL AND resultado LIKE ?",(pid,"%cobro(s) devuelto(s)%"),uno=True):
+            # Una notificación tardía no puede restituir el acceso de una revocación ya confirmada.
+            fechas = []
     except ErrorMP:
         # Una consulta fallida no significa que no hubo cobros: conservar la última evidencia y reintentar.
         LOG.warning("no se pudo reconciliar las facturas de Mercado Pago")
@@ -503,17 +612,26 @@ def _sincronizar(f: dict) -> dict:
         campos["alta"] = _iso(_ahora())
     if estado in ("cancelled", "paused") and not f.get("baja"):
         campos["baja"] = _iso(_ahora())
-    _actualizar(f["email"], **campos)
+    if not _actualizar_pid(f["email"], pid, **campos):
+        return _fila(f["email"])
     if estado == "authorized":
         if fechas:
             _cancelar_pendientes(f["email"])
         normal = PLANES.get(f.get("plan"), {}).get("precio")
-        if f.get("fundador") and normal and len(fechas) >= COBROS_FUNDADOR and float(campos.get("monto") or 0) < normal:
+        if _tiene_cupo(f["email"]) and normal and _cobros_fundador(f["email"]) >= COBROS_FUNDADOR and float(campos.get("monto") or 0) < normal:
             try:
-                _mp("PUT", f"/preapproval/{pid}", json={"auto_recurring": {"transaction_amount": normal}})
-                _actualizar(f["email"], monto=normal)
+                cambiado = _mp("PUT", f"/preapproval/{pid}", json={"auto_recurring": {"transaction_amount": normal}})
+                if str(cambiado.get("id")) != pid or float((cambiado.get("auto_recurring") or {}).get("transaction_amount") or 0) != normal:
+                    raise ErrorMP("precio nuevo no confirmado")
+                _actualizar_pid(f["email"], pid, monto=normal, fundador=0)
             except ErrorMP:
                 LOG.warning("no se pudo pasar la suscripción fundadora al precio normal; se reintenta")
+    if estado == "cancelled" and _tiene_cupo(f["email"]) and _cobros_fundador(f["email"]) == 0 and not facturas:
+        if _actualizar_pid(f["email"], pid, fundador=0):
+            db.ejecutar("DELETE FROM suscripciones_fundadores WHERE email=? AND "
+                        "EXISTS (SELECT 1 FROM suscripciones WHERE email=? AND preapproval_id=? AND estado='cancelled') AND "
+                        "NOT EXISTS (SELECT 1 FROM suscripciones_fundadores_cobros WHERE email=? AND cobros>0)",
+                        (f["email"],f["email"],pid,f["email"]))
     return _fila(f["email"])
 
 
@@ -560,6 +678,7 @@ def estado(email: str) -> dict:
         "uso": {"analisis": uso_mes(email) if activas(email) else 0, "tope": PLANES[plan_actual]["analisis_mes"]},
         "planes": [{"id": k, **{c: v[c] for c in ("nombre", "precio", "fundador", "analisis_mes")}} for k, v in PLANES.items()],
         "cupos_fundador": cupos_fundador_restantes(), "cobros_fundador": COBROS_FUNDADOR,
+        "cobros_fundador_restantes": _fundador_restantes(email),
     }
 
 
@@ -582,9 +701,10 @@ def pedir_tramite(tipo: str, email: str) -> dict:
     numero = ("B-" if tipo == "baja" else "A-") + _ahora().strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
     token = secrets.token_urlsafe(32)
     f = _fila(email)
-    tiene = bool(f and f.get("preapproval_id") and f.get("estado") in ("authorized", "pending", "paused"))
-    db.ejecutar("INSERT INTO suscripciones_tramites (numero, tipo, email, token_hash, creado) VALUES (?,?,?,?,?)",
-                (numero, tipo, email, _hash_token(token) if tiene else None, _iso(_ahora())))
+    tiene = bool(f and f.get("preapproval_id") and (f.get("estado") in ("authorized", "pending", "paused")
+                 or (tipo == "arrepentimiento" and f.get("estado") == "cancelled" and f.get("cobros"))))
+    db.ejecutar("INSERT INTO suscripciones_tramites (numero, tipo, email, token_hash, creado, preapproval_id) VALUES (?,?,?,?,?,?)",
+                (numero, tipo, email, _hash_token(token) if tiene else None, _iso(_ahora()), f["preapproval_id"] if tiene else None))
     if tiene:
         que = "dar de baja tu suscripción" if tipo == "baja" else "arrepentirte de tu suscripción (revocación)"
         link = f"{url_base()}/api/suscripcion/tramite/confirmar?t={token}"
@@ -602,15 +722,25 @@ def _devolver_cobros(pid: str) -> int:
     n = 0
     vistos = set()
     for c in _facturas(pid):
+        if str(c.get("preapproval_id")) != pid:
+            continue
         pago = c.get("payment") or {}
         pago_id = str(pago.get("id") or "")
-        if str(c.get("preapproval_id")) == pid and pago.get("status") == "approved" and pago_id.isdigit() and pago_id not in vistos:
+        estado_pago = pago.get("status")
+        if estado_pago in ("pending","in_process","authorized","in_mediation"):
+            raise ErrorMP("hay un cobro todavía no resuelto")
+        if estado_pago not in ("approved","refunded") or pago_id in vistos:
+            continue
+        if not pago_id.isdigit():
+            raise ErrorMP("identificador de pago inválido")
+        if estado_pago == "approved":
             j = _mp("POST", f"/v1/payments/{pago_id}/refunds", json={},
                     headers={"X-Idempotency-Key": f"arrepentimiento-{pago_id}"})
-            if j.get("status") != "approved":
+            if j.get("status") != "approved" or (j.get("payment_id") is not None and str(j["payment_id"]) != pago_id):
                 raise ErrorMP("Mercado Pago no confirmó la devolución")
-            vistos.add(pago_id)
-            n += 1
+        # En un reintento, incluye también los importes ya reintegrados por el proveedor.
+        vistos.add(pago_id)
+        n += 1
     return n
 
 
@@ -622,12 +752,15 @@ def confirmar_tramite(token: str) -> str:
     if t.get("confirmado"):
         return f"El trámite {t['numero']} ya estaba confirmado: {t.get('resultado') or ''}"
     creado = _fecha(t["creado"])
-    if creado and _ahora() - creado > dt.timedelta(days=2):
+    if creado and not t.get("iniciado") and _ahora() - creado > dt.timedelta(days=2):
         return "El enlace venció. Volvé a pedir el trámite desde la página."
     f = _fila(t["email"])
     if not f or not f.get("preapproval_id"):
         return "No encontramos una suscripción activa con ese mail."
     pid = f["preapproval_id"]
+    if t.get("preapproval_id") != pid:
+        return "Este trámite corresponde a otra suscripción. No se modificó tu suscripción actual."
+    db.ejecutar("UPDATE suscripciones_tramites SET iniciado=COALESCE(iniciado,?) WHERE numero=?", (_iso(_ahora()),t["numero"]))
     try:
         _cancelar_mp(pid)
         _cancelar_pendientes(t["email"], estricta=True)
@@ -640,7 +773,7 @@ def confirmar_tramite(token: str) -> str:
             try:
                 n = _devolver_cobros(pid)
             except ErrorMP:
-                _actualizar(t["email"], estado="cancelled", baja=_iso(_ahora()))
+                _actualizar_pid(t["email"], pid, estado="cancelled", baja=_iso(_ahora()))
                 LOG.warning("devolución pendiente de confirmación de Mercado Pago")
                 return "Suscripción cancelada. La devolución está pendiente de confirmación. Reintentá con el mismo enlace; no volveremos a cobrar los períodos futuros."
             resultado = (f"suscripción cancelada y {n} cobro(s) devuelto(s) en Mercado Pago. "
@@ -649,9 +782,9 @@ def confirmar_tramite(token: str) -> str:
             resultado = ("pasaron más de 10 días desde la contratación, así que corresponde la baja (no la revocación): "
                          + resultado)
     _sincronizar(_fila(t["email"]))
-    _actualizar(t["email"], estado="cancelled", baja=_iso(_ahora()))
+    _actualizar_pid(t["email"], pid, estado="cancelled", baja=_iso(_ahora()))
     if t["tipo"] == "arrepentimiento" and "devuelto" in resultado:
-        _actualizar(t["email"], pagado_hasta=None, plan_pagado=None, preapproval_pagado_id=None)      # se devolvió lo cobrado: sin plan pago
+        _actualizar_pid(t["email"], pid, pagado_hasta=None, plan_pagado=None, preapproval_pagado_id=None)      # se devolvió lo cobrado: sin plan pago
     db.ejecutar("UPDATE suscripciones_tramites SET confirmado=?, resultado=? WHERE numero=?",
                 (_iso(_ahora()), resultado, t["numero"]))
     return f"Trámite {t['numero']} confirmado: {resultado}"
@@ -720,6 +853,7 @@ class PedidoTramite(BaseModel):
 class PedidoSuscripcion(BaseModel):
     plan: str
     email_mp: str | None = None
+    confirmar_cambio: bool = False
 
 
 def register(app, requiere_sesion, email_sesion):
@@ -738,7 +872,7 @@ def register(app, requiere_sesion, email_sesion):
         e = requiere_sesion(request)
         if p.email_mp and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", p.email_mp.strip()):
             raise HTTPException(400, "El mail de Mercado Pago no parece válido.")
-        return crear(e, p.plan, p.email_mp)
+        return crear(e, p.plan, p.email_mp, p.confirmar_cambio)
 
     @app.post("/api/suscripcion/baja")
     def baja(request: Request):
@@ -770,15 +904,32 @@ def register(app, requiere_sesion, email_sesion):
             raise HTTPException(429, "Demasiados pedidos. Probá en un rato.")
         return pedir_tramite(p.tipo, p.email)
 
-    @app.get("/api/suscripcion/tramite/confirmar")
-    def tramite_confirmar(t: str = ""):
+    def _pagina_tramite(msg: str, form: str = ""):
         from fastapi.responses import HTMLResponse
         import html as H
-        msg = confirmar_tramite(t) if 20 <= len(t) <= 100 else "Este enlace no es válido."
         return HTMLResponse(f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                             f"<title>TradingAgents AR</title><body style='font-family:system-ui;background:#0b111a;color:#e6e9f5;"
                             f"padding:40px;max-width:640px;margin:auto'><h2>TradingAgents AR</h2><p style='line-height:1.6'>{H.escape(msg)}</p>"
-                            f"<p><a style='color:#a5b4fc' href='{url_base()}/'>Volver a la página</a></p></body>")
+                            f"{form}<p><a style='color:#a5b4fc' href='{url_base()}/'>Volver a la página</a></p></body>",
+                            headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"})
+
+    @app.get("/api/suscripcion/tramite/confirmar")
+    def tramite_confirmar(t: str = ""):
+        # Abrir el correo o su escáner de enlaces nunca ejecuta una cancelación.
+        iniciar()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{20,100}",t):
+            return _pagina_tramite("Este enlace no es válido.")
+        tramite = db.ejecutar("SELECT tipo,numero FROM suscripciones_tramites WHERE token_hash=?",(_hash_token(t),),uno=True)
+        if not tramite:
+            return _pagina_tramite("Este enlace no es válido.")
+        import html as H
+        tipo = "arrepentimiento y reintegro" if tramite["tipo"]=="arrepentimiento" else "baja"
+        return _pagina_tramite(f"Confirmá tu pedido de {tipo}. Trámite {tramite['numero']}.", 
+                              f'<form method="post" action="/api/suscripcion/tramite/confirmar"><input type="hidden" name="t" value="{H.escape(t,quote=True)}"><button style="padding:12px 20px;background:#6366f1;color:white;border:0;border-radius:8px;font-size:16px" type="submit">Confirmar trámite</button></form>')
+
+    @app.post("/api/suscripcion/tramite/confirmar")
+    def tramite_ejecutar(t: str = Form("")):
+        return _pagina_tramite(confirmar_tramite(t) if re.fullmatch(r"[A-Za-z0-9_-]{20,100}",t) else "Este enlace no es válido.")
 
     @app.post("/api/suscripcion/webhook")
     async def aviso(request: Request, tareas: BackgroundTasks):

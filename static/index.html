@@ -2540,7 +2540,7 @@ async function cargarPlan(){
   $("#plNoCobro").classList.toggle("oculto", !!S.cobro);
   $("#plCobrosF").textContent = S.cobros_fundador || 3;
   $("#plCupos").textContent = S.cobro && S.cupos_fundador > 0 ? `quedan ${S.cupos_fundador} lugares con precio fundador` : "";
-  const fundador = S.cupos_fundador > 0 || (sus && sus.fundador);
+  const fundador = (S.cobros_fundador_restantes || 0) > 0;
   $("#plPlanes").innerHTML = S.planes.map(p => {
     const actual = S.plan === p.id && S.origen === "suscripcion";
     const precio = p.precio ? (fundador ? `<span style="text-decoration:line-through;opacity:.6">${pesos(p.precio)}</span> <b>${pesos(p.fundador)}</b>` : `<b>${pesos(p.precio)}</b>`) + " / mes" : "<b>$0</b>";
@@ -2551,10 +2551,13 @@ async function cargarPlan(){
   }).join("");
 }
 async function planSuscribir(plan, btn){
-  $("#plErr").textContent = ""; btn.disabled = true;
+  $("#plErr").textContent = "";
+  const cambio = !!(SUS?.suscripcion && ["authorized","paused"].includes(SUS.suscripcion.estado) && SUS.suscripcion.plan !== plan);
+  if(cambio && !confirm("¿Cambiar de plan? Se cancela la renovación automática anterior. Conservás el acceso ya pagado hasta que se acredite el nuevo plan. El nuevo plan se cobra al confirmar en Mercado Pago.")) return;
+  btn.disabled = true;
   try {
     const mp = $("#plMailMp").value.trim();
-    const j = await api("suscripcion", {method:"POST", body:{plan, email_mp: mp || null}});
+    const j = await api("suscripcion", {method:"POST", body:{plan, email_mp: mp || null, confirmar_cambio:cambio}});
     toast("Te llevamos a Mercado Pago…"); location.href = j.init_point;
   } catch(e){ $("#plErr").textContent = e.message; btn.disabled = false; }
 }

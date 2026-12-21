@@ -122,7 +122,7 @@ class SuscripcionesTest(unittest.TestCase):
                     ((dt.datetime.now(UTC) - dt.timedelta(days=1)).isoformat(), email))
 
     def _suscribir(self, plan="investor", email=EMAIL):
-        r = self.cli.post("/api/suscripcion", json={"plan": plan}, headers={"x-test-email": email})
+        r = self.cli.post("/api/suscripcion", json={"plan": plan, "confirmar_cambio": True}, headers={"x-test-email": email})
         self.assertEqual(r.status_code, 200, r.text)
         return r.json(), list(self.mp.subs)[-1]
 
@@ -207,6 +207,78 @@ class SuscripcionesTest(unittest.TestCase):
         self.assertEqual(self.mp.subs[pid]["auto_recurring"]["transaction_amount"], 14900)
         self.assertEqual(sus.estado(EMAIL)["suscripcion"]["monto"], 14900)
 
+    def test_cupos_concurrentes_nunca_superan_el_maximo(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        n=24
+        b=Barrier(n)
+        def pedir(i):
+            b.wait()
+            return sus.crear(f"fundador{i}@example.invalid","investor")
+        with patch.object(sus,"CUPO_FUNDADOR",3):
+            with ThreadPoolExecutor(max_workers=n) as pool:
+                resultados=list(pool.map(pedir,range(n)))
+            self.assertEqual(sum(j["fundador"] for j in resultados),3)
+            self.assertEqual(sum(j["monto"]==5900 for j in resultados),3)
+            self.assertEqual(sus.cupos_fundador_restantes(),0)
+
+    def test_cien_cupos_reales_y_reinicio_persisten(self):
+        from concurrent.futures import ThreadPoolExecutor
+        sus.iniciar()
+        def pedir(i):
+            return sus.crear(f"cuenta{i}@example.invalid","investor")
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            r=list(pool.map(pedir,range(120)))
+        self.assertEqual(sum(j["fundador"] for j in r),100)
+        self.assertEqual(sus.cupos_fundador_restantes(),0)
+        sus._INICIADO=False
+        sus.iniciar()
+        self.assertEqual(sus.cupos_fundador_restantes(),0)
+        j=sus.crear("cuenta-final@example.invalid","quantpro")
+        self.assertEqual(j["monto"],14900)
+
+    def test_cupo_pendiente_se_libera_solo_tras_baja_sin_cobros(self):
+        with patch.object(sus,"CUPO_FUNDADOR",1):
+            j,pid=self._suscribir(email=EMAIL)
+            self.assertTrue(j["fundador"])
+            self.assertEqual(sus.cupos_fundador_restantes(),0)
+            j,_=self._suscribir(email="otro@example.invalid")
+            self.assertFalse(j["fundador"])
+            sus.dar_de_baja(EMAIL)
+            self.assertEqual(sus.cupos_fundador_restantes(),1)
+            j,_=self._suscribir(email="tercero@example.invalid")
+            self.assertTrue(j["fundador"])
+
+    def test_fundador_no_reinicia_descuento_al_cambiar_o_recontratar(self):
+        _,viejo=self._suscribir("investor")
+        self.mp.autorizar(viejo)
+        self.mp.cobrar(viejo,dias_atras=30)
+        self.mp.cobrar(viejo)
+        sus.sincronizar(EMAIL,forzar=True)
+        j,nuevo=self._suscribir("quantpro")
+        self.assertTrue(j["fundador"])
+        self.assertEqual(j["cobros_fundador_restantes"],1)
+        self.mp.autorizar(nuevo)
+        self.mp.cobrar(nuevo)
+        sus.sincronizar(EMAIL,forzar=True)
+        self.assertEqual(sus.estado(EMAIL)["suscripcion"]["monto"],14900)
+        self.assertEqual(sus.estado(EMAIL)["cobros_fundador_restantes"],0)
+        sus.dar_de_baja(EMAIL)
+        j,_=self._suscribir("investor")
+        self.assertFalse(j["fundador"])
+        self.assertEqual(j["monto"],7900)
+        self.assertEqual(sus.cupos_fundador_restantes(),sus.CUPO_FUNDADOR-1)
+
+    def test_cambio_activo_requiere_confirmacion_explicita(self):
+        _,viejo=self._suscribir("investor")
+        self.mp.autorizar(viejo)
+        self.mp.cobrar(viejo)
+        sus.sincronizar(EMAIL,forzar=True)
+        r=self.cli.post("/api/suscripcion",json={"plan":"quantpro"},headers={"x-test-email":EMAIL})
+        self.assertEqual(r.status_code,409)
+        self.assertEqual(self.mp.subs[viejo]["status"],"authorized")
+        self.assertEqual(len(self.mp.subs),1)
+
     def test_sin_cupo_fundador_cobra_precio_normal(self):
         with patch.object(sus, "CUPO_FUNDADOR", 0):
             j, _ = self._suscribir("investor")
@@ -238,7 +310,7 @@ class SuscripcionesTest(unittest.TestCase):
                     ((dt.datetime.now(UTC) - dt.timedelta(hours=1)).isoformat(), EMAIL))
         self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
 
-    def test_cambio_de_plan_cancela_la_anterior_al_autorizarse(self):
+    def test_cambio_de_plan_cancela_renovacion_anterior_antes_del_checkout(self):
         self._vencer_prueba()
         _, viejo = self._suscribir("investor")
         self.mp.autorizar(viejo)
@@ -247,7 +319,7 @@ class SuscripcionesTest(unittest.TestCase):
         _, nuevo = self._suscribir("quantpro")
         # mientras la nueva está pendiente, sigue con lo que pagó (Investor), no con Quant Pro gratis
         self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")
-        self.assertEqual(self.mp.subs[viejo]["status"], "authorized")
+        self.assertEqual(self.mp.subs[viejo]["status"], "cancelled")
         self.mp.autorizar(nuevo)
         self.mp.cobrar(nuevo)
         sus.sincronizar(EMAIL, forzar=True)
@@ -367,7 +439,7 @@ class SuscripcionesTest(unittest.TestCase):
         self.assertEqual(sus._mes_siguiente(dt.datetime(2028,1,31,tzinfo=UTC)), dt.datetime(2028,2,29,tzinfo=UTC))
         self.assertEqual(sus._mes_siguiente(dt.datetime(2026,12,21,tzinfo=UTC)), dt.datetime(2027,1,21,tzinfo=UTC))
 
-    def test_cambio_autorizado_sin_cobro_no_cancela_el_plan_anterior(self):
+    def test_cambio_autorizado_sin_cobro_conserva_acceso_anterior(self):
         self._vencer_prueba()
         _, viejo = self._suscribir("investor")
         self.mp.autorizar(viejo)
@@ -377,7 +449,7 @@ class SuscripcionesTest(unittest.TestCase):
         self.mp.autorizar(nuevo)
         sus.sincronizar(EMAIL, forzar=True)
         self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")
-        self.assertEqual(self.mp.subs[viejo]["status"], "authorized")
+        self.assertEqual(self.mp.subs[viejo]["status"], "cancelled")
 
     def test_baja_de_cambio_pendiente_cancela_ambas_renovaciones(self):
         self._vencer_prueba()
@@ -577,7 +649,7 @@ class SuscripcionesTest(unittest.TestCase):
     def _confirmar(self, mails):
         import re as _re
         t = _re.search(r"t=([A-Za-z0-9_-]+)", mails[-1][2]).group(1)
-        return self.cli.get(f"/api/suscripcion/tramite/confirmar?t={t}")
+        return self.cli.post("/api/suscripcion/tramite/confirmar",data={"t":t})
 
     def test_paginas_publicas(self):
         for ruta in ("/baja", "/arrepentimiento", "/terminos", "/privacidad"):
@@ -635,6 +707,65 @@ class SuscripcionesTest(unittest.TestCase):
         j, mails = self._tramite("baja", "otro@example.invalid")
         self.assertEqual(mails, [])
         self.assertIn("Si hay una suscripción", j["mensaje"])
+
+    def test_abrir_enlace_no_cancela_y_tramite_viejo_no_toca_plan_nuevo(self):
+        _,viejo=self._suscribir("investor")
+        self.mp.autorizar(viejo)
+        self.mp.cobrar(viejo)
+        sus.sincronizar(EMAIL,forzar=True)
+        _,mails=self._tramite("baja")
+        import re
+        t=re.search(r"t=([A-Za-z0-9_-]+)",mails[0][2]).group(1)
+        r=self.cli.get(f"/api/suscripcion/tramite/confirmar?t={t}")
+        self.assertIn("Confirmar trámite",r.text)
+        self.assertEqual(self.mp.subs[viejo]["status"],"authorized")
+        _,nuevo=self._suscribir("quantpro")
+        self.mp.autorizar(nuevo)
+        self.mp.cobrar(nuevo)
+        sus.sincronizar(EMAIL,forzar=True)
+        r=self._confirmar(mails)
+        self.assertIn("otra suscripción",r.text)
+        self.assertEqual(self.mp.subs[nuevo]["status"],"authorized")
+
+    def test_reintegro_401_no_confirma_y_reintento_resuelve_una_sola_vez(self):
+        self._vencer_prueba()
+        _,pid=self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL,forzar=True)
+        j,mails=self._tramite("arrepentimiento")
+        def proveedor(metodo,url,**kw):
+            if url.endswith("/refunds"):
+                return Respuesta(401,{"error":"unauthorized","message":"Unauthorized use of live credentials"})
+            return self.mp(metodo,url,**kw)
+        with patch.object(sus.requests,"request",side_effect=proveedor):
+            r=self._confirmar(mails)
+        self.assertIn("pendiente",r.text)
+        self.assertEqual(self.mp.subs[pid]["status"],"cancelled")
+        self.assertIsNone(db.ejecutar("SELECT confirmado FROM suscripciones_tramites WHERE numero=?",(j["numero"],),uno=True)["confirmado"])
+        with self.assertRaises(HTTPException) as exc:
+            sus.crear(EMAIL,"investor")
+        self.assertEqual(exc.exception.status_code,409)
+        r=self._confirmar(mails)
+        self.assertIn("1 cobro(s) devuelto",r.text)
+        self.assertEqual(len(self.mp.devoluciones),1)
+        self.assertIn("ya estaba confirmado",self._confirmar(mails).text)
+        # Notificación tardía con datos viejos no reabre el acceso.
+        self.mp.pagos[0]["payment"]["status"]="approved"
+        sus.sincronizar(EMAIL,forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"],"free")
+
+    def test_reintegro_ya_realizado_se_reconoce_sin_repetirlo(self):
+        self._vencer_prueba()
+        _,pid=self._suscribir("investor")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL,forzar=True)
+        _,mails=self._tramite("arrepentimiento")
+        self.mp.pagos[0]["payment"]["status"]="refunded"
+        r=self._confirmar(mails)
+        self.assertIn("1 cobro(s) devuelto",r.text)
+        self.assertEqual(self.mp.devoluciones,[])
 
     def test_enlace_invalido(self):
         r = self.cli.get("/api/suscripcion/tramite/confirmar?t=" + "x" * 40)
