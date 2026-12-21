@@ -19,7 +19,7 @@
 </style>
 <main>
   <a href="/">← Volver a TradingAgents AR</a>
-  <h1 id="titulo">Botón de baja</h1>
+  <h1 id="titulo">Botón de baja de servicio</h1>
   <p class="sub" id="intro"></p>
   <div class="card">
     <label for="tipo">¿Qué querés hacer?</label>
@@ -39,7 +39,7 @@
 <script>
   const $ = s => document.querySelector(s);
   const textos = {
-    baja: ["Botón de baja", "Cancelá tu suscripción cuando quieras. No se te vuelve a cobrar y seguís con tu plan hasta el final del período que ya pagaste."],
+    baja: ["Botón de baja de servicio", "Cancelá tu suscripción cuando quieras. No se te vuelve a cobrar y seguís con tu plan hasta el final del período que ya pagaste."],
     arrepentimiento: ["Botón de arrepentimiento", "Si contrataste hace 10 días corridos o menos, podés revocar la contratación: se cancela la suscripción y se devuelve lo cobrado, sin costo y sin dar motivos."]
   };
   function pintar(){ const t = textos[$("#tipo").value]; $("#titulo").textContent = t[0]; $("#intro").textContent = t[1]; document.title = "TradingAgents AR · " + t[0]; }
