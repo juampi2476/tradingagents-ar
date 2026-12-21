@@ -1,0 +1,62 @@
+"""Controles de permisos en las rutas reales de FastAPI, DB y credenciales ficticias."""
+import datetime as dt
+import os
+import unittest
+import uuid
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+
+if os.getenv('DATABASE_URL') != 'sqlite-local' or os.getenv('TA_SIN_PRECALENTAR') != '1' or not os.getenv('SQLITE_PATH'):
+    raise unittest.SkipTest('Requiere DB SQLite aislada')
+import app as A
+from tradingagents_ar import suscripciones as S
+
+class PlanesHTTP(unittest.TestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {'SUSCRIPCIONES_ACTIVAS':'1','PUBLIC_URL':'https://pruebas.example.invalid',
+                                          'MP_SUS_PILOTO':'0','MP_SUS_ACCESS_TOKEN':'','MP_SUS_PAGADOR_PRUEBA':'',
+                                          'WA_TOKEN':'ficticio','WA_PHONE_ID':'1','WA_APP_SECRET':'ficticio',
+                                          'WA_VERIFY_TOKEN':'ficticio','WA_NUMERO':'15550000000'})
+        self.env.start(); self.addCleanup(self.env.stop)
+        self.cli = TestClient(A.app)
+        self.headers = {}
+        for plan in S.PLANES:
+            email = uuid.uuid4().hex + '@example.invalid'
+            S._asegurar(email)
+            S._actualizar(email, prueba_hasta=S._iso(S._ahora()-dt.timedelta(days=1)),
+                          plan_pagado=plan if plan != 'free' else None,
+                          pagado_hasta=S._iso(S._ahora()+dt.timedelta(days=10)) if plan != 'free' else None)
+            self.headers[plan] = {'x-sesion':A.db.crear_sesion(email)}
+
+    def test_matriz_de_permisos_rutas_reales(self):
+        # Sin portafolio ni configuración: las rutas permitidas llegan a su validación de datos (400).
+        investor = [('POST','/api/portafolio/'+p) for p in ('optimizar','robustez','verificacion','plan','simular')]+[('GET','/api/portafolio/excel')]
+        quant = [('POST','/api/portafolio/optima'),('POST','/api/mercado/armar'),('POST','/api/quant/config'),
+                 ('POST','/api/quant/analizar'),('POST','/api/quant/reiniciar'),('POST','/api/quant/enviar'),('POST','/api/whatsapp/vincular')]
+        for plan, h in self.headers.items():
+            for grupo, minplan in [(investor,'investor'),(quant,'quantpro')]:
+                for metodo, ruta in grupo:
+                    with self.subTest(plan=plan,ruta=ruta):
+                        kw={'headers':h}
+                        if metodo=='POST': kw['json']={}
+                        r=self.cli.request(metodo,ruta,**kw)
+                        if S.PLANES[plan]['orden'] < S.PLANES[minplan]['orden']:
+                            self.assertEqual(r.status_code,402,(ruta,r.text))
+                        else:
+                            self.assertIn(r.status_code,(200,400),(ruta,r.text))
+        r=self.cli.post('/api/quant/reiniciar',json={}); self.assertEqual(r.status_code,401)
+        r=self.cli.post('/api/estrategias/enviar-ahora',headers=self.headers['free']);self.assertEqual(r.status_code,402)
+
+    def test_topes_plan_y_estado(self):
+        for plan,h in self.headers.items():
+            with self.subTest(plan=plan):
+                v=self.cli.get('/api/suscripcion',headers=h).json()
+                self.assertEqual(v['plan'],plan)
+                self.assertEqual(v['uso']['tope'],{'free':3,'investor':15,'quantpro':40}[plan])
+                email=A.db.email_de_sesion(h['x-sesion'])
+                for _ in range(v['uso']['tope']):S.consumir_analisis(email)
+                from fastapi import HTTPException
+                with self.assertRaises(HTTPException) as exc:S.consumir_analisis(email)
+                self.assertEqual(exc.exception.status_code,402)
+                self.assertEqual(S.uso_mes(email),v['uso']['tope'])
+                self.assertEqual(S.max_activos_cartera(email),5 if plan=='free' else None)

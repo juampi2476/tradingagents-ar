@@ -288,6 +288,20 @@ class WhatsAppTest(unittest.TestCase):
         self.assertIn("AAPL, GGAL", preguntar("seguidos"))
         self.assertIn("No entendí", preguntar("¿qué hago con mi vida?"))
 
+    def test_vinculo_existente_sin_quantpro_no_permita_herramientas_ni_avisos(self):
+        from tradingagents_ar import suscripciones as sus
+        self._vincular()
+        enviados = len(self.enviados)
+        with patch.object(sus, "alcanza", return_value=False), patch.object(sus, "cobro_habilitado", return_value=True):
+            for i, texto in enumerate(("cartera", "portafolio", "analizar aapl", "seguidos", "aapl")):
+                self._webhook(self._payload([self._texto(texto, wamid=f"wamid.VENC{i}")]))
+                self.assertIn("Tu plan actual", self.enviados[-1]["json"]["text"]["body"])
+            self.assertEqual(self.pedidos, [])
+            self.assertIsNone(wa.avisar(EMAIL, "quant", "ta_cartera_modelo", [], "No debe enviarse"))
+            self.assertEqual(len(self.enviados), enviados + 5)
+            self._webhook(self._payload([self._texto("planes", wamid="wamid.VENCPLAN")]))
+            self.assertIn("PAGAR QUANT PRO", self.enviados[-1]["json"]["text"]["body"])
+
     def test_usuario_sin_vincular_recibe_instrucciones(self):
         self._webhook(self._payload([self._texto("AAPL", de="5491100000000")]))
         cuerpo = self.enviados[-1]["json"]["text"]["body"]

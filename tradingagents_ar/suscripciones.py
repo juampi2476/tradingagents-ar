@@ -17,6 +17,7 @@ Variables de entorno:
 from __future__ import annotations
 
 import datetime as dt
+import calendar
 import hashlib
 import hmac
 import logging
@@ -142,7 +143,13 @@ def iniciar() -> None:
         db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones (
             email TEXT PRIMARY KEY, prueba_hasta TEXT, plan TEXT, estado TEXT, preapproval_id TEXT UNIQUE,
             monto REAL, fundador INTEGER NOT NULL DEFAULT 0, cobros INTEGER NOT NULL DEFAULT 0,
-            pagado_hasta TEXT, plan_pagado TEXT, alta TEXT, baja TEXT, init_point TEXT, actualizado TEXT, consultado REAL)""")
+            pagado_hasta TEXT, plan_pagado TEXT, alta TEXT, baja TEXT, init_point TEXT, actualizado TEXT, consultado REAL,
+            preapproval_pagado_id TEXT)""")
+        # Migración aditiva: distingue un período pago anterior de un pago de la suscripción actual.
+        if db.ES_PG:
+            db.ejecutar("ALTER TABLE suscripciones ADD COLUMN IF NOT EXISTS preapproval_pagado_id TEXT")
+        elif not any(c.get("name") == "preapproval_pagado_id" for c in db.ejecutar("PRAGMA table_info(suscripciones)", todos=True)):
+            db.ejecutar("ALTER TABLE suscripciones ADD COLUMN preapproval_pagado_id TEXT")
         db.ejecutar("""CREATE TABLE IF NOT EXISTS plan_uso (
             email TEXT NOT NULL, mes TEXT NOT NULL, analisis INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (email, mes))""")
         db.ejecutar("""CREATE TABLE IF NOT EXISTS suscripciones_eventos (
@@ -382,25 +389,50 @@ def _cancelar_pendientes(email: str) -> None:
             LOG.warning("no se pudo cancelar la suscripción anterior; se reintenta en la próxima sincronización")
 
 
+def _facturas(pid: str) -> list[dict]:
+    """La API de facturas admite hasta 15 resultados por página. No usar resultados parciales."""
+    if not RE_ID.fullmatch(pid):
+        raise ErrorMP("identificador de suscripción inválido")
+    limite, offset, filas = 15, 0, []
+    for _ in range(1000):
+        j = _mp("GET", f"/authorized_payments/search?preapproval_id={pid}&limit={limite}&offset={offset}")
+        pagina = j.get("results")
+        if not isinstance(pagina, list) or any(not isinstance(c, dict) for c in pagina):
+            raise ErrorMP("respuesta de facturas inválida")
+        try:
+            total = int(j["paging"]["total"])
+        except (KeyError, TypeError, ValueError):
+            raise ErrorMP("paginación de facturas inválida") from None
+        if total < 0 or len(pagina) > limite or (not pagina and offset < total):
+            raise ErrorMP("página de facturas incompleta")
+        filas.extend(pagina)
+        offset += len(pagina)
+        if offset >= total:
+            return filas
+    raise ErrorMP("demasiadas páginas de facturas; revisar suscripción")
+
+
 def _pagos_aprobados(pid: str) -> list[dt.datetime]:
     """Fechas de los cobros aprobados de una suscripción (cuotas de Mercado Pago)."""
     fechas = []
     vistos = set()
-    try:
-        j = _mp("GET", f"/authorized_payments/search?preapproval_id={pid}&limit=100")
-    except ErrorMP:
-        return fechas
-    for c in j.get("results") or []:
+    for c in _facturas(pid):
         pago = c.get("payment") or {}
         if str(c.get("preapproval_id")) != pid:
             continue
         pago_id = str(pago.get("id") or "")
         if pago_id and pago_id not in vistos and pago.get("status") == "approved":
-            d = _fecha(c.get("date") or c.get("debit_date") or c.get("last_modified"))
+            d = _fecha(c.get("date") or c.get("debit_date") or c.get("date_created") or c.get("last_modified"))
             if d:
                 vistos.add(pago_id)
                 fechas.append(d)
     return sorted(fechas)
+
+
+def _mes_siguiente(fecha: dt.datetime) -> dt.datetime:
+    """Un mes calendario, no 31 días fijos (suscripciones mensuales)."""
+    anio, mes = fecha.year + (fecha.month == 12), fecha.month % 12 + 1
+    return fecha.replace(year=anio, month=mes, day=min(fecha.day, calendar.monthrange(anio, mes)[1]))
 
 
 def _sincronizar(f: dict) -> dict:
@@ -416,14 +448,28 @@ def _sincronizar(f: dict) -> dict:
         return f
     estado = str(j.get("status") or "")
     ar = j.get("auto_recurring") or {}
-    fechas = _pagos_aprobados(pid)
-    pagado = max(fechas) + dt.timedelta(days=31) if fechas else None
+    try:
+        fechas = _pagos_aprobados(pid)
+    except ErrorMP:
+        # Una consulta fallida no significa que no hubo cobros: conservar la última evidencia y reintentar.
+        LOG.warning("no se pudo reconciliar las facturas de Mercado Pago")
+        return f
+    pagado = _mes_siguiente(max(fechas)) if fechas else None
     anterior = _fecha(f.get("pagado_hasta"))
-    if anterior and (not pagado or anterior > pagado):
-        pagado = anterior          # lo pagado de una suscripción anterior (cambio de plan) no se pierde
+    fuente = f.get("preapproval_pagado_id")
+    # Si el cliente está cambiando de suscripción, conserva el período anterior mientras
+    # no se acredite la nueva. Si la API confirma un reembolso de la actual, no lo conserva.
+    conserva_anterior = not fechas and anterior and (fuente not in (None, pid) or
+                          (fuente is None and f.get("plan_pagado") != f.get("plan")))
+    if conserva_anterior:
+        pagado = anterior
     campos = {"estado": estado, "cobros": len(fechas), "pagado_hasta": _iso(pagado), "consultado": _ahora().timestamp()}
     if fechas:
         campos["plan_pagado"] = f.get("plan")
+        campos["preapproval_pagado_id"] = pid
+    elif not conserva_anterior:
+        campos["plan_pagado"] = None
+        campos["preapproval_pagado_id"] = None
     if ar.get("transaction_amount") is not None:
         campos["monto"] = float(ar["transaction_amount"])
     if estado == "authorized" and not f.get("alta"):
@@ -432,7 +478,8 @@ def _sincronizar(f: dict) -> dict:
         campos["baja"] = _iso(_ahora())
     _actualizar(f["email"], **campos)
     if estado == "authorized":
-        _cancelar_pendientes(f["email"])
+        if fechas:
+            _cancelar_pendientes(f["email"])
         normal = PLANES.get(f.get("plan"), {}).get("precio")
         if f.get("fundador") and normal and len(fechas) >= COBROS_FUNDADOR and float(campos.get("monto") or 0) < normal:
             try:
@@ -525,19 +572,17 @@ def pedir_tramite(tipo: str, email: str) -> dict:
 
 def _devolver_cobros(pid: str) -> int:
     n = 0
-    try:
-        j = _mp("GET", f"/authorized_payments/search?preapproval_id={pid}&limit=100")
-    except ErrorMP:
-        return 0
-    for c in j.get("results") or []:
+    vistos = set()
+    for c in _facturas(pid):
         pago = c.get("payment") or {}
-        if str(c.get("preapproval_id")) == pid and pago.get("status") == "approved" and pago.get("id"):
-            try:
-                _mp("POST", f"/v1/payments/{pago['id']}/refunds", json={},
-                    headers={"X-Idempotency-Key": f"arrepentimiento-{pago['id']}"})
-                n += 1
-            except ErrorMP:
-                LOG.warning("no se pudo devolver un cobro del arrepentimiento; revisar a mano en Mercado Pago")
+        pago_id = str(pago.get("id") or "")
+        if str(c.get("preapproval_id")) == pid and pago.get("status") == "approved" and pago_id.isdigit() and pago_id not in vistos:
+            j = _mp("POST", f"/v1/payments/{pago_id}/refunds", json={},
+                    headers={"X-Idempotency-Key": f"arrepentimiento-{pago_id}"})
+            if j.get("status") != "approved":
+                raise ErrorMP("Mercado Pago no confirmó la devolución")
+            vistos.add(pago_id)
+            n += 1
     return n
 
 
@@ -562,8 +607,13 @@ def confirmar_tramite(token: str) -> str:
     resultado = "suscripción cancelada; no se te vuelve a cobrar y conservás el plan hasta el final del período pago."
     alta = _fecha(f.get("alta"))
     if t["tipo"] == "arrepentimiento":
-        if alta and _ahora() - alta <= dt.timedelta(days=DIAS_ARREPENTIMIENTO):
-            n = _devolver_cobros(pid)
+        if alta and creado and creado - alta <= dt.timedelta(days=DIAS_ARREPENTIMIENTO):
+            try:
+                n = _devolver_cobros(pid)
+            except ErrorMP:
+                _actualizar(t["email"], estado="cancelled", baja=_iso(_ahora()))
+                LOG.warning("devolución pendiente de confirmación de Mercado Pago")
+                return "Suscripción cancelada. La devolución está pendiente de confirmación. Reintentá con el mismo enlace; no volveremos a cobrar los períodos futuros."
             resultado = (f"suscripción cancelada y {n} cobro(s) devuelto(s) en Mercado Pago. "
                          "La devolución puede tardar unos días en verse según tu medio de pago.")
         else:
@@ -572,7 +622,7 @@ def confirmar_tramite(token: str) -> str:
     _sincronizar(_fila(t["email"]))
     _actualizar(t["email"], estado="cancelled", baja=_iso(_ahora()))
     if t["tipo"] == "arrepentimiento" and "devuelto" in resultado:
-        _actualizar(t["email"], pagado_hasta=None, plan_pagado=None)      # se devolvió lo cobrado: sin plan pago
+        _actualizar(t["email"], pagado_hasta=None, plan_pagado=None, preapproval_pagado_id=None)      # se devolvió lo cobrado: sin plan pago
     db.ejecutar("UPDATE suscripciones_tramites SET confirmado=?, resultado=? WHERE numero=?",
                 (_iso(_ahora()), resultado, t["numero"]))
     return f"Trámite {t['numero']} confirmado: {resultado}"

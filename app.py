@@ -1383,6 +1383,7 @@ def quant_analizar(request: Request):
 def quant_reiniciar(request: Request):
     """Empieza la cartera modelo de nuevo desde cero (con el capital ficticio elegido)."""
     e = _requiere_sesion(request)
+    planes.requiere_plan(e, "quant")
     cfg = db.leer_quant_config(e)
     if not cfg:
         raise HTTPException(400, "Primero configurá el analista.")

@@ -58,8 +58,16 @@ class MPFalso:
                     c["payment"]["status"] = "refunded"
             return Respuesta(201, {"id": 1, "status": "approved"})
         if ruta.startswith("/authorized_payments/search"):
-            pid = ruta.split("preapproval_id=")[1].split("&")[0]
-            return Respuesta(200, {"results": [p for p in self.pagos if p["preapproval_id"] == pid]})
+            from urllib.parse import parse_qs, urlsplit
+            filtros = parse_qs(urlsplit(ruta).query)
+            pid = filtros["preapproval_id"][0]
+            limite = int(filtros.get("limit", [12])[0])
+            offset = int(filtros.get("offset", [0])[0])
+            if not 1 <= limite <= 15 or offset < 0:
+                return Respuesta(400, {"message": "invalid paging"})
+            pagos = [p for p in self.pagos if p["preapproval_id"] == pid]
+            return Respuesta(200, {"paging": {"offset": offset, "limit": limite, "total": len(pagos)},
+                                   "results": pagos[offset:offset+limite]})
         if ruta.startswith("/authorized_payments/"):
             aid = ruta.split("/")[2]
             for p in self.pagos:
@@ -312,6 +320,84 @@ class SuscripcionesTest(unittest.TestCase):
         self.mp.pagos.append(dict(self.mp.pagos[0]))
         sus.sincronizar(EMAIL, forzar=True)
         self.assertEqual(sus._fila(EMAIL)["cobros"], 1)
+
+    def test_cuotas_se_consultan_en_paginas_de_hasta_15(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        for i in range(33):
+            self.mp.cobrar(pid, dias_atras=30*i)
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus._fila(EMAIL)["cobros"], 33)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "quantpro")
+        consultas = [url for metodo,url,_ in self.mp.pedidos if "/authorized_payments/search" in url]
+        self.assertTrue(any("offset=30" in url for url in consultas))
+        self.assertEqual(sus._fila(EMAIL)["monto"], 14900)
+
+    def test_fallo_busqueda_cuotas_no_borra_estado_pago(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("investor")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        anterior = sus._fila(EMAIL)
+        def falla(metodo, url, **kw):
+            if "/authorized_payments/search" in url:
+                return Respuesta(503, {})
+            return self.mp(metodo, url, **kw)
+        with patch.object(sus.requests, "request", side_effect=falla):
+            sus.sincronizar(EMAIL, forzar=True)
+        posterior = sus._fila(EMAIL)
+        self.assertEqual(posterior["cobros"], anterior["cobros"])
+        self.assertEqual(posterior["pagado_hasta"], anterior["pagado_hasta"])
+
+    def test_reembolso_externo_revoca_acceso_del_pago_actual(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "quantpro")
+        self.mp.pagos[-1]["payment"]["status"] = "refunded"
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
+    def test_renovacion_mensual_fin_de_mes(self):
+        self.assertEqual(sus._mes_siguiente(dt.datetime(2027,1,31,tzinfo=UTC)), dt.datetime(2027,2,28,tzinfo=UTC))
+        self.assertEqual(sus._mes_siguiente(dt.datetime(2028,1,31,tzinfo=UTC)), dt.datetime(2028,2,29,tzinfo=UTC))
+        self.assertEqual(sus._mes_siguiente(dt.datetime(2026,12,21,tzinfo=UTC)), dt.datetime(2027,1,21,tzinfo=UTC))
+
+    def test_cambio_autorizado_sin_cobro_no_cancela_el_plan_anterior(self):
+        self._vencer_prueba()
+        _, viejo = self._suscribir("investor")
+        self.mp.autorizar(viejo)
+        self.mp.cobrar(viejo)
+        sus.sincronizar(EMAIL, forzar=True)
+        _, nuevo = self._suscribir("quantpro")
+        self.mp.autorizar(nuevo)
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")
+        self.assertEqual(self.mp.subs[viejo]["status"], "authorized")
+
+    def test_arrepentimiento_fallido_no_informa_devolucion_exitosa(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        _, mails = self._tramite("arrepentimiento")
+        def falla(metodo, url, **kw):
+            if url.endswith("/refunds"):
+                return Respuesta(503, {})
+            return self.mp(metodo, url, **kw)
+        with patch.object(sus.requests, "request", side_effect=falla):
+            r = self._confirmar(mails)
+        self.assertIn("pendiente", r.text.lower())
+        self.assertNotIn("0 cobro(s) devuelto(s)", r.text)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "quantpro")
+        r = self._confirmar(mails)
+        self.assertIn("devuelto", r.text)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
 
     def test_webhook_estructura_invalida_no_da_error_500(self):
         r = self.cli.post("/api/suscripcion/webhook", json={"data": ["malformado"]})

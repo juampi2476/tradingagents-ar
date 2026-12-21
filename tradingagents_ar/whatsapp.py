@@ -322,6 +322,9 @@ def avisar(email: str, aviso: str, plantilla: str, variables: list, texto_largo:
     """Avisa al usuario si tiene WhatsApp vinculado y ese aviso activado. None = no corresponde mandar nada."""
     if not habilitado():
         return None
+    from . import suscripciones as sus
+    if not sus.alcanza(email, "quantpro"):
+        return None
     v = _vinculo(email)
     if not v or v["estado"] != "activo" or not v.get("wa_id") or not _avisos_de(v).get(aviso):
         return None
@@ -588,6 +591,12 @@ def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | No
                 f"{fundador} Cobro mensual automático, cancelable.\n"
                 f"Continuá solo si querés contratar, en Mercado Pago: {j['init_point']}\n"
                 "TradingAgents AR no recibe los datos de tu tarjeta.")
+    # El vínculo puede seguir existiendo tras una baja o vencimiento. Los comandos de
+    # contratación y BAJA siguen disponibles, pero no las herramientas del plan pago.
+    from . import suscripciones as sus
+    if not sus.alcanza(email, "quantpro"):
+        return ("Tu plan actual no incluye las herramientas de WhatsApp. Escribí *PLANES* para ver las opciones "
+                "o *PAGAR QUANT PRO* para contratar, si está habilitado.")
     if t in ("PORTAFOLIO", "PORTFOLIO", "MI CARTERA", "MICARTERA", "TENENCIA"):
         txt = ctx.portafolio(email) if ctx.portafolio else None
         return txt or ("Todavía no cargaste tu cartera. Subila en la página, en Mi cartera hoy: "
