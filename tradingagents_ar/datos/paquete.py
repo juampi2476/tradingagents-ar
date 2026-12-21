@@ -197,7 +197,7 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
     paq = {
         "instrumento": {"ticker": inst.ticker, "tipo": inst.tipo, "nombre": inst.nombre_busqueda,
                         "externo": inst.yahoo_externo, "ratio": inst.ratio,
-                        "moneda": "ARS"},
+                        "moneda": getattr(inst, "moneda", "ARS")},
         "fecha": hasta,
         "precio": _bloque_precio(df),
         "resumen": _resumen(df),

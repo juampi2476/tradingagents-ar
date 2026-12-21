@@ -79,7 +79,7 @@ def screener(universo: str) -> dict:
             continue
         m = metricas(cierre[y], volumen.get(y), hoy, universo == "cripto")
         if m:
-            filas.append({"ticker": t, "nombre": nombre, "sector": sector, **m})
+            filas.append({"ticker": t, "yahoo": y, "nombre": nombre, "sector": sector, **m})
     filas.sort(key=lambda f: -(f["monto"] or 0))
     return {"universo": universo, "moneda": moneda, "filas": filas,
             "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M"),

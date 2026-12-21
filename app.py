@@ -280,6 +280,24 @@ def ia_ajustes(p: PedidoAdmin, request: Request):
     return _estado_admin()
 
 
+def _detectar_tipo(t: str) -> Optional[str]:
+    """Si el ticker no es de BYMA ni un futuro, pero es una acción o cripto del exterior conocida, se analiza afuera.
+    Lo que ya funcionaba (CEDEARs, acciones locales, futuros) no cambia."""
+    from tradingagents_ar import instrumentos as I
+    if "/" in t or t in I.CEDEARS or t in I.LOCALES_ADR or t in I.LOCALES_SIN_ADR:
+        return None
+    try:
+        from tradingagents_ar import mercado_ar
+        if t in (mercado_ar._live("arg_cedears") or {}) or t in (mercado_ar._live("arg_stocks") or {}):
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    sim = I.simbolo_exterior(t)
+    if "." in t or "-" in t or I.nombre_exterior(sim) != sim:
+        return "exterior"
+    return None
+
+
 @app.post("/api/analizar")
 def analizar(ped: Pedido, request: Request):
     ped.ticker = ped.ticker.strip().upper().replace(".BA", "")
@@ -295,8 +313,10 @@ def analizar(ped: Pedido, request: Request):
         raise HTTPException(400, "El mail no parece válido.")
     if not RE_TICKER.match(ped.ticker):
         raise HTTPException(400, "Ticker inválido.")
-    if ped.tipo not in (None, "", "cedear", "local", "futuro"):
+    if ped.tipo not in (None, "", "cedear", "local", "futuro", "exterior"):
         raise HTTPException(400, "Tipo inválido.")
+    if not ped.tipo:
+        ped.tipo = _detectar_tipo(ped.ticker)
     url_base = os.getenv("PUBLIC_URL") or str(request.base_url)
     return _encolar(ped, email_usuario, url_base.rstrip("/") + "/")
 
@@ -1359,7 +1379,7 @@ def calendario_ver(request: Request, dias: int = 45):
 def screener_ver(request: Request, universo: str = "cedears"):
     from tradingagents_ar import herramientas
     planes.requiere_plan(_requiere_sesion(request), "screener")
-    if universo not in mapa_calor.UNIVERSOS:
+    if universo not in mapa_calor.UNIVERSOS or universo == "bonos":
         raise HTTPException(400, "Mapa inválido.")
     datos = mapa_calor.en_segundo_plano(("screener", universo), lambda: herramientas.screener(universo), 1800)
     return _lento(("screener", universo), datos)
@@ -1381,10 +1401,18 @@ def comparar_ver(request: Request, tickers: str, moneda: str = "ars", dias: int 
     return _finito(json.loads(json.dumps(res, default=float)))
 
 
+@app.get("/api/bonos")
+def bonos_ver():
+    """Soberanos en dólares (TIR, duration, paridad, flujo de fondos) y bonos CER. Gratis para todos."""
+    from tradingagents_ar import bonos
+    datos = mapa_calor.en_segundo_plano(("bonos",), bonos.obtener, 600)
+    return _lento(("bonos",), datos)
+
+
 @app.get("/api/ranking")
 def ranking_ver(universo: str = "acciones"):
     from tradingagents_ar import herramientas
-    if universo not in mapa_calor.UNIVERSOS:
+    if universo not in mapa_calor.UNIVERSOS or universo == "bonos":
         raise HTTPException(400, "Mapa inválido.")
     datos = mapa_calor.en_segundo_plano(("ranking", universo), lambda: herramientas.ranking(universo), 6 * 3600)
     return _lento(("ranking", universo), datos)
@@ -1821,8 +1849,24 @@ def tarea_precalcular_estado():
     return dict(PRECALCULO)
 
 
+def _calentar_mercados():
+    """Deja listos al arrancar los mapas de calor más vistos y los bonos, para que Mercados no aparezca vacío
+    mientras se juntan los precios (la primera vez el S&P 500 tarda cerca de un minuto)."""
+    time.sleep(20)
+    from tradingagents_ar import bonos
+    for clave, funcion in [(("acciones", "1D"), lambda: mapa_calor.calcular("acciones", "1D")),
+                           (("cedears", "1D"), lambda: mapa_calor.calcular("cedears", "1D")),
+                           (("bonos",), bonos.obtener),
+                           (("sp500", "1D"), lambda: mapa_calor.calcular("sp500", "1D"))]:
+        try:
+            mapa_calor.en_segundo_plano(clave, funcion, 600, esperar=120)
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
+
+
 if os.getenv("TA_SIN_PRECALENTAR") != "1":       # las pruebas lo apagan para no tocar la red al importar la app
     threading.Thread(target=_calentar_al_arrancar, daemon=True).start()
+    threading.Thread(target=_calentar_mercados, daemon=True).start()
 
 
 @app.get("/api/tareas/semanal")

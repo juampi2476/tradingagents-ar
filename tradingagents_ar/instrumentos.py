@@ -1,9 +1,11 @@
 """Definición de instrumentos del mercado argentino.
 
-Tres tipos:
+Cuatro tipos:
   - "cedear": se opera en BYMA en pesos (ticker.BA), el subyacente cotiza en EE.UU.
   - "local":  acción argentina en BYMA (ticker.BA), opcionalmente con ADR en NY.
   - "futuro": contrato de MATba-Rofex (hoy A3 Mercados), vía Primary API / pyRofex.
+  - "exterior": acción, ETF o cripto que cotiza afuera (EE.UU., Brasil, Europa, Japón); se analiza en su moneda
+    con el símbolo de Yahoo Finance (PLTR, BTC-USD, PETR4.SA, SAP.DE, 7203.T).
 
 Los ratios son de referencia y CAMBIAN con splits. El sistema igual infiere el
 ratio real del precio (subyacente × CCL / precio local) y avisa si no coincide.
@@ -49,6 +51,88 @@ class Instrumento:
     def es_futuro(self):
         return self.tipo == "futuro"
 
+    @property
+    def es_exterior(self):
+        return self.tipo == "exterior"
+
+    @property
+    def moneda(self) -> str:
+        if self.tipo != "exterior":
+            return "ARS"
+        return moneda_exterior(self.ticker)
+
+
+SUFIJOS_MONEDA = {".SA": "BRL", ".T": "JPY", ".DE": "EUR", ".PA": "EUR", ".AS": "EUR", ".MI": "EUR", ".MC": "EUR",
+                  ".BR": "EUR", ".HE": "EUR", ".IR": "EUR", ".L": "GBP", ".SW": "CHF", ".TO": "CAD", ".MX": "MXN"}
+MERCADOS = {"BRL": "Brasil (B3)", "JPY": "Japón (Tokio)", "EUR": "Europa", "GBP": "Londres", "CHF": "Suiza",
+            "CAD": "Canadá", "MXN": "México", "USD": "EE.UU."}
+
+
+SIMBOLOS = {"ARS": "$", "USD": "US$", "BRL": "R$", "EUR": "€", "JPY": "¥", "GBP": "£", "CHF": "CHF", "CAD": "C$",
+            "MXN": "MX$"}
+NOMBRE_MONEDA = {"ARS": "pesos", "USD": "dólares", "BRL": "reales", "EUR": "euros", "JPY": "yenes", "GBP": "libras",
+                 "CHF": "francos suizos", "CAD": "dólares canadienses", "MXN": "pesos mexicanos"}
+
+
+def moneda_de(ticker: str, tipo: str | None) -> str:
+    return moneda_exterior(ticker) if tipo == "exterior" else "ARS"
+
+
+def moneda_exterior(simbolo: str) -> str:
+    for suf, mon in SUFIJOS_MONEDA.items():
+        if simbolo.upper().endswith(suf):
+            return mon
+    return "USD"
+
+
+_NOMBRES_EXT: dict = {}
+
+
+def nombre_exterior(simbolo: str) -> str:
+    """Nombre de la empresa o la cripto según las listas de los mapas de calor (si no está, el símbolo)."""
+    if not _NOMBRES_EXT:
+        try:
+            import json
+            import os
+            from .datos import indices_mundo as I
+            ruta = os.path.join(os.path.dirname(__file__), "datos", "sp500.json")
+            for s, n, _ in json.load(open(ruta, encoding="utf-8")):
+                _NOMBRES_EXT[s.replace(".", "-").upper()] = n
+            for s, (n, _) in I.NDX_FUERA_SP500.items():
+                _NOMBRES_EXT[s.upper()] = n
+            for lista in (I.BRASIL, I.EUROPA, I.JAPON, I.CRIPTO, I.ETFS):
+                for fila in lista:
+                    _NOMBRES_EXT[fila[1].upper()] = fila[2]
+        except Exception:  # noqa: BLE001
+            pass
+    return _NOMBRES_EXT.get(simbolo.upper(), simbolo.upper())
+
+
+def simbolo_exterior(t: str) -> str:
+    """Normaliza lo que escribe el usuario: BTC -> BTC-USD (si es una cripto conocida), BRK.B -> BRK-B."""
+    t = t.upper().strip()
+    if "-" not in t and "." not in t:
+        try:
+            from .datos import indices_mundo as I
+            criptos = {fila[1].split("-")[0].upper(): fila[1].upper() for fila in I.CRIPTO}
+            if t in criptos and t not in {s.replace(".", "-") for s in _sp500_simbolos()}:
+                return criptos[t]
+        except Exception:  # noqa: BLE001
+            pass
+    if t.count(".") == 1 and t.split(".")[1] in ("A", "B", "C") and not t[0].isdigit():   # BRK.B, BF.B (clases)
+        return t.replace(".", "-")
+    return t
+
+
+def _sp500_simbolos() -> list[str]:
+    import json
+    import os
+    try:
+        return [s for s, _, _ in json.load(open(os.path.join(os.path.dirname(__file__), "datos", "sp500.json"),
+                                                encoding="utf-8"))]
+    except Exception:  # noqa: BLE001
+        return []
+
 
 NOMBRES = {
     "GGAL": "Grupo Financiero Galicia", "YPFD": "YPF", "PAMP": "Pampa Energía",
@@ -67,6 +151,9 @@ NOMBRES = {
 def resolver(ticker: str, tipo: Optional[str] = None) -> Instrumento:
     """Convierte un ticker escrito a mano en un Instrumento."""
     t = ticker.upper().replace(".BA", "")
+    if tipo == "exterior":
+        sim = simbolo_exterior(ticker.upper().strip())
+        return Instrumento(sim, "exterior", sim, None, None, nombre_exterior(sim))
     if "/" in t or tipo == "futuro":
         sub = t.split("/")[0]
         nombre = {"DLR": "dólar futuro Argentina", "GGAL": "futuro Galicia",

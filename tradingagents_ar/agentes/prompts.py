@@ -89,3 +89,58 @@ GESTOR = (
     '"stop_loss_pct": <número>, "take_profit_pct": <número>, "horizonte_dias": <entero>, '
     '"confianza": <0 a 1>, "resumen": "<2-3 oraciones en español>"}\n' + CONTEXTO_AR
 )
+
+
+# ---------------------------------------------------------------- activos del exterior
+# Mismos roles y mismo formato de salida; cambia el contexto: el activo cotiza afuera, en su moneda, sin BYMA ni CCL
+# en el precio. La macro argentina solo importa para el inversor (cómo consigue los dólares, si existe CEDEAR).
+CONTEXTO_EXT = (
+    "El activo cotiza en el exterior (EE.UU., Brasil, Europa, Japón o cripto) y se analiza en SU moneda: "
+    "precios, stop y objetivo van en esa moneda, no en pesos ni en dólares CCL. Su precio depende de la "
+    "empresa (o del protocolo, si es cripto), de las tasas y la economía del país donde cotiza y del clima "
+    "global de riesgo; la macro argentina NO mueve su precio. El inversor es argentino: para comprarlo usa un "
+    "broker del exterior, un exchange (cripto) o el CEDEAR si existe. En una cuenta común no se vende en corto: "
+    "'VENDER' significa salir de la posición. Las criptos operan 24/7 y son mucho más volátiles. "
+    "Respondé siempre en español rioplatense, concreto y con números."
+)
+
+_EXT = {
+    "ANALISTA_TECNICO": (
+        "Sos el ANALISTA TÉCNICO de una mesa de trading. Con los indicadores (SMA, EMA, MACD, RSI, Bollinger, "
+        "ATR, MFI, volumen) del activo en su mercado, escribí un informe de máximo 250 palabras: tendencia, "
+        "momentum, soportes/resistencias y volatilidad, y cerrá con una tabla markdown de 'Señal | Lectura'. "),
+    "ANALISTA_FUNDAMENTOS": (
+        "Sos el ANALISTA DE FUNDAMENTOS. Con el perfil y los balances publicados, evaluá crecimiento, márgenes, "
+        "rentabilidad, valuación y riesgos del negocio (si es una cripto o un ETF y no hay balances, decilo y "
+        "evaluá qué replica y sus riesgos). Máximo 250 palabras y cerrá con una tabla 'Factor | Impacto (+/-)'. "),
+    "ANALISTA_NOTICIAS": ANALISTA_NOTICIAS.replace(CONTEXTO_AR, ""),
+    "ANALISTA_MACRO": (
+        "Sos el ANALISTA MACRO Y DE SENTIMIENTO. Describí el clima global y del país donde cotiza el activo "
+        "(tasas, dólar, apetito por riesgo) según los titulares globales. Lo argentino que recibís sirve solo para "
+        "decir cómo le conviene al inversor conseguir la exposición (dólares MEP/CCL, CEDEAR si existe). "
+        "Máximo 250 palabras y cierre con tabla 'Variable | Lectura'. "),
+    "INVESTIGADOR_ALCISTA": INVESTIGADOR_ALCISTA.replace(CONTEXTO_AR, ""),
+    "INVESTIGADOR_BAJISTA": (
+        "Sos el INVESTIGADOR BAJISTA. Tu trabajo es construir el mejor argumento en contra (riesgos, valuación, "
+        "técnica débil, macro global y del país donde cotiza) y rebatir con datos al investigador alcista. "
+        "Conversacional y específico, máximo 200 palabras. "),
+    "FACILITADOR": FACILITADOR.replace(CONTEXTO_AR, ""),
+    "TRADER": (
+        "Sos el TRADER. Con los informes y el plan de inversión, proponé una operación concreta: dirección, "
+        "porcentaje del capital, stop loss, objetivo y horizonte, considerando los costos de operar afuera "
+        "(broker internacional ~0,1 % por operación; cripto ~0,2 % más el spread) — no operes por movimientos "
+        "chicos. Explicá en máximo 150 palabras y terminá con 'PROPUESTA FINAL: **{acciones}**'. "),
+    "GESTOR": GESTOR.replace(CONTEXTO_AR, ""),
+}
+_RIESGO_EXT = {**RIESGO, "conservador": (
+    "Sos el ANALISTA DE RIESGO CONSERVADOR: priorizás preservar capital, controlar el drawdown, la volatilidad "
+    "(sobre todo en cripto) y la liquidez del activo; criticás las apuestas imprudentes.")}
+
+
+def version(exterior: bool):
+    """Los prompts que corresponden al activo: los argentinos de siempre o los del exterior."""
+    from types import SimpleNamespace
+    if not exterior:
+        return SimpleNamespace(**{k: globals()[k] for k in _EXT}, RIESGO=RIESGO, CONTEXTO_AR=CONTEXTO_AR)
+    return SimpleNamespace(**{k: v + CONTEXTO_EXT for k, v in _EXT.items()}, RIESGO=_RIESGO_EXT,
+                           CONTEXTO_AR=CONTEXTO_EXT)

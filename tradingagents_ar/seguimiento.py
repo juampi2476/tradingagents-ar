@@ -77,10 +77,12 @@ def contexto_usuario(email: str | None, ticker: str) -> str:
         else:
             partes.append(f"- No tiene {ticker} en su portafolio cargado.")
     ult = db.ultimo_analisis(email, ticker)
+    from .instrumentos import SIMBOLOS, moneda_de
+    sim = SIMBOLOS[moneda_de(ticker, seg[0].get("tipo") if seg else None)] if seg else "$"
     if ult:
         partes.append(f"- Último análisis ({_fecha_corta(ult['fecha'])}): {ult['decision']} con exposición "
                       f"{(ult['exposicion'] or 0):.0%}, stop -{ult['stop'] or 0:.1f}%, objetivo +{ult['objetivo'] or 0:.1f}%, "
-                      f"precio $ {ult['precio'] or 0:,.2f}. Resumen: {ult['resumen'] or ''}")
+                      f"precio {sim} {ult['precio'] or 0:,.2f}. Resumen: {ult['resumen'] or ''}")
     return "\n".join(partes)
 
 
@@ -89,6 +91,8 @@ def avance(previo: dict | None, res: dict) -> dict | None:
     if not previo:
         return None
     p = res.get("paquete") or {}
+    from .instrumentos import NOMBRE_MONEDA, SIMBOLOS
+    mon = (p.get("instrumento") or {}).get("moneda") or "ARS"
     precio = (p.get("resumen") or {}).get("ultimo")
     usd = (p.get("arbitraje") or {}).get("precio_usd")
     out = {"desde": previo["fecha"], "decision_anterior": previo["decision"],
@@ -104,10 +108,10 @@ def avance(previo: dict | None, res: dict) -> dict | None:
     cambio = "mantiene" if out["decision_anterior"] == out["decision_nueva"] else "cambia"
     txt = f"Desde el {_fecha_corta(out['desde'])} ({out['decision_anterior']}"
     if previo.get("precio"):
-        txt += f" a $ {previo['precio']:,.2f}"
+        txt += f" a {SIMBOLOS.get(mon, mon)} {previo['precio']:,.2f}"
     txt += ")"
     if v is not None:
-        txt += f" el precio {'subió' if v >= 0 else 'bajó'} {abs(v):.1f}% en pesos"
+        txt += f" el precio {'subió' if v >= 0 else 'bajó'} {abs(v):.1f}% en {NOMBRE_MONEDA.get(mon, mon)}"
         if out.get("var_usd") is not None:
             txt += f" y {'subió' if out['var_usd'] >= 0 else 'bajó'} {abs(out['var_usd']):.1f}% en dólares CCL"
     txt += f". La recomendación {cambio}: {out['decision_nueva']}."

@@ -39,6 +39,9 @@ CONFIG = {
     "comision_broker": 0.005,       # 0,50 %
     "derechos_mercado": 0.0008,     # ~0,08 % (BYMA + Caja de Valores, aprox.)
     "iva_sobre_comision": 0.21,
+    # activos del exterior (broker de EE.UU. o exchange cripto): sin derechos de BYMA ni IVA argentino
+    "costo_exterior_acciones": 0.001,   # ~0,10 % por operación (comisión + spread de un broker internacional)
+    "costo_exterior_cripto": 0.002,     # ~0,20 % (comisión de exchange + spread)
     # Futuros MATba-Rofex: costo por contrato en pesos (comisión + derechos, aprox.)
     "costo_por_contrato_futuro": 600.0,
     "tamano_contrato_dlr": 1000,    # DLR = USD 1.000 por contrato
