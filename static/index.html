@@ -2111,6 +2111,7 @@ async function init(){
   const destinoInicial = inicioQ.has("r") || inicioQ.has("demo") ? "analizar" : inicioQ.get("v") || "inicio";
   if(["inicio","analizar","academia"].includes(destinoInicial)) vista(destinoInicial);
   CFG = await esperarServidor();
+  { const alphaCard=document.getElementById("alphaCard"); if(alphaCard) alphaCard.classList.toggle("oculto", CFG.alfa_experimental!==true); }
   cargarMercado(); await cargarUsuario(); refrescarLista(); cargarSuscripcion();
   try {
     $("#modoPill").textContent = CFG.mock ? "Modo de prueba" : "En línea";
