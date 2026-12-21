@@ -83,6 +83,9 @@ class MapaBonos(unittest.TestCase):
         self.assertEqual(B.sector_bono("BPOA7", cer), "BOPREAL (BCRA)")
         self.assertEqual(B.sector_bono("S30E7", cer), "Tasa fija (LECAP / BONCAP)")
         self.assertEqual(B.sector_bono("PBA27", cer), "Provinciales")
+        self.assertEqual(B.sector_bono("D29E7", cer), "Dólar linked")
+        self.assertEqual(B.sector_bono("AO27", cer), "Otros soberanos en dólares")
+        self.assertEqual(B.sector_bono("DICP", cer), "Ajustan por CER")
 
     def test_mapa_sin_especies_en_dolares(self):
         mapa_calor._CACHE.clear()

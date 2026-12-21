@@ -256,8 +256,10 @@ def sector_bono(tk: str, cer: set[str]) -> str:
         return "Soberanos USD · ley NY" if tk.startswith("GD") else "Soberanos USD · ley argentina"
     if tk in cer or tk.startswith(("TZX", "TX", "DIC", "PAR", "CUAP", "DIP", "PAP")):
         return "Ajustan por CER"
-    if tk.startswith("TZV"):
+    if tk.startswith("TZV") or (len(tk) == 5 and tk[0] == "D" and tk[1:3].isdigit()):
         return "Dólar linked"
+    if tk[:2] in ("AO", "AN") and tk[2:4].isdigit():
+        return "Otros soberanos en dólares"
     if tk.startswith("TM"):
         return "Tasa variable (TAMAR)"
     if tk.startswith("BPO") or tk.startswith("BP"):
