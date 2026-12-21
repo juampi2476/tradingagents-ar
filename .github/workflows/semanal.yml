@@ -4,6 +4,7 @@ name: Informe semanal
 on:
   schedule:
     - cron: "0 13 * * *"     # 13:00 UTC = 10:00 Argentina
+    - cron: "30 20 * * 1-5"  # 20:30 UTC = 17:30 Argentina, días hábiles (turno tarde)
   workflow_dispatch: {}       # también se puede correr a mano desde la pestaña Actions
 jobs:
   informe:
@@ -14,9 +15,10 @@ jobs:
         env:
           URL: ${{ vars.PAGINA_URL || 'https://tradingagents-ar.onrender.com' }}
           TOKEN: ${{ secrets.TAREA_TOKEN }}
+          TURNO: ${{ github.event.schedule == '30 20 * * 1-5' && 'tarde' || 'manana' }}
         run: |
           for i in $(seq 1 30); do curl -fsS -m 30 "$URL/salud" && break; echo "despertando..."; sleep 10; done
-          curl -fsS -m 60 -X POST "$URL/api/tareas/semanal?token=$TOKEN"; echo
+          curl -fsS -m 60 -X POST "$URL/api/tareas/semanal?token=$TOKEN&turno=$TURNO"; echo
           sleep 20
           for i in $(seq 1 280); do
             E=$(curl -fsS -m 60 "$URL/api/tareas/semanal" || echo '{}')
