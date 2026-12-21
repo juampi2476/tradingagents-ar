@@ -515,6 +515,7 @@ def _menu(url: str) -> str:
             "• *SEGUIDOS*: los activos que seguís\n"
             "• *PLANES*: precios y opciones de suscripción\n"
             "• *PAGAR INVESTOR* o *PAGAR QUANT PRO*: obtener el enlace de pago, si está habilitado\n"
+            "• *PERSONA* y tu consulta: hablar con alguien del equipo\n"
             "• *BAJA*: dejar de recibir mensajes\n\n"
             f"Todo lo demás, en la página: {url}\nNo es asesoramiento financiero.")
 
@@ -539,9 +540,74 @@ def _normalizar_comando(texto: str) -> str:
     return t.upper()
 
 
+# ------------------------------------------------------------------ consultas a una persona
+
+def _admin_wa() -> str | None:
+    """Número vinculado del administrador (WA_ADMIN_EMAIL), para reenviarle las consultas."""
+    adm = os.getenv("WA_ADMIN_EMAIL", "").strip().lower()
+    if not adm:
+        return None
+    f = db.ejecutar("SELECT wa_id FROM wa_vinculos WHERE email=? AND estado='activo'", (adm,), uno=True)
+    return f["wa_id"] if f else None
+
+
+def _consulta_persona(wa_id: str, texto: str, email: str | None) -> str:
+    """Guarda la consulta, avisa al administrador (mail y, si se puede, WhatsApp) y le da un código para responder."""
+    import secrets
+    from . import notificar
+    db.ejecutar("""CREATE TABLE IF NOT EXISTS wa_consultas (
+        codigo TEXT PRIMARY KEY, wa_id TEXT NOT NULL, email TEXT, texto TEXT, creado TEXT, respondida TEXT)""")
+    codigo = secrets.token_hex(2).upper()
+    db.ejecutar("INSERT INTO wa_consultas (codigo, wa_id, email, texto, creado) VALUES (?,?,?,?,?)",
+                (codigo, wa_id, email, texto[:1500], db.ahora()))
+    numero_oculto = f"+{wa_id[:4]}···{wa_id[-3:]}"
+    aviso = (f"💬 Consulta {codigo} de {numero_oculto}{' (' + email + ')' if email else ''}:\n{texto[:1500]}\n\n"
+             f"Para contestarle escribí acá: RESPONDER {codigo} y tu respuesta (tenés 24 h).")
+    adm = os.getenv("WA_ADMIN_EMAIL", "").strip()
+    if adm:
+        html = "<div style='font-family:Arial'><pre style='white-space:pre-wrap;font-family:inherit'>" + \
+               __import__("html").escape(aviso) + "</pre></div>"
+        try:
+            notificar.enviar_html(adm, f"Consulta {codigo} por WhatsApp — TradingAgents AR", html)
+        except Exception:  # noqa: BLE001
+            LOG.exception("no se pudo mandar el mail de la consulta")
+    adm_wa = _admin_wa()
+    if adm_wa and adm_wa != wa_id:
+        enviar_texto(adm_wa, aviso, os.getenv("WA_ADMIN_EMAIL", "").strip().lower(), tipo="consulta")
+    return ("Gracias 🙌 Le pasamos tu consulta a una persona del equipo y te contestamos por acá lo antes posible "
+            "(normalmente en el día). Mientras tanto podés escribir HOLA para ver lo que puedo hacer solo.")
+
+
+def _responder_consulta(texto: str, wa_id: str) -> str | None:
+    """El administrador contesta: RESPONDER <código> <texto>."""
+    if wa_id != _admin_wa():
+        return None
+    m = re.fullmatch(r"(?is)\s*RESPONDER\s+([0-9A-F]{4})\s+(.+)", texto)
+    if not m:
+        return "Para contestar: RESPONDER <código> <tu respuesta>."
+    f = db.ejecutar("SELECT * FROM wa_consultas WHERE codigo=?", (m.group(1).upper(),), uno=True)
+    if not f:
+        return "No encontré esa consulta."
+    ok, det = enviar_texto(f["wa_id"], "👤 Respuesta del equipo de TradingAgents AR:\n" + m.group(2).strip()[:3500],
+                           f.get("email"), tipo="respuesta")
+    if not ok:
+        return f"No se pudo enviar (puede que hayan pasado más de 24 h desde su mensaje): {det[:160]}"
+    db.ejecutar("UPDATE wa_consultas SET respondida=? WHERE codigo=?", (db.ahora(), f["codigo"]))
+    return f"✅ Respuesta enviada a la consulta {f['codigo']}."
+
+
 def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | None:
     url = ctx.url_base()
     t = _normalizar_comando(texto)
+    if t.startswith("RESPONDER "):
+        r = _responder_consulta(texto, wa_id)
+        if r:
+            return r
+    mp = re.match(r"(?is)\s*(?:PERSONA|CONSULTA|HABLAR CON UNA PERSONA)\b[\s:,.-]*(.*)", unicodedata.normalize("NFKC", texto))
+    if mp:
+        if not mp.group(1).strip():
+            return "Contanos tu consulta en un solo mensaje, empezando con PERSONA. Por ejemplo: PERSONA ¿cómo cancelo mi plan?"
+        return _consulta_persona(wa_id, mp.group(1).strip(), v["email"] if v else None)
     m = re.fullmatch(r"(?:ALTA|VINCULAR)\s*([A-Z0-9]{6})", t)
     if m:
         email = _vincular(m.group(1), wa_id)
@@ -558,7 +624,8 @@ def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | No
         return "Este número no está vinculado a ninguna cuenta: no te vamos a mandar mensajes."
     if not v:
         return ("Hola 👋 Para usar TradingAgents-AR por WhatsApp, entrá a la página con tu mail y en "
-                f"Mis estrategias → WhatsApp tocá «Conectar»: {url}")
+                f"Mis estrategias → WhatsApp tocá «Conectar»: {url}\n\n"
+                "Si querés hablar con una persona del equipo, escribí PERSONA y tu consulta.")
     email = v["email"]
     if t in ("", "HOLA", "AYUDA", "MENU", "MENÚ", "?", "INICIO"):
         return _menu(url)

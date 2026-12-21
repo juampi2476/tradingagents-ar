@@ -338,6 +338,29 @@ class WhatsAppTest(unittest.TestCase):
                        "Efectivo: $ 150.000", "AL30", "https://x/?v=portafolio"):
             self.assertIn(pedazo, t)
 
+    def test_consulta_a_una_persona_y_respuesta_del_administrador(self):
+        with patch.dict(os.environ, {"WA_ADMIN_EMAIL": EMAIL}), \
+             patch("tradingagents_ar.notificar.enviar_html", return_value=(True, "ok")) as mail:
+            self._vincular()                                   # el administrador vincula su número
+            admin_wa = self.enviados[-1]["json"]["to"]
+            otro = "5491199998888"
+            r = wa.responder("PERSONA ¿cómo cambio de plan?", otro, None, self.ctx)
+            self.assertIn("persona del equipo", r)
+            aviso = self.enviados[-1]["json"]
+            self.assertEqual(aviso["to"], admin_wa)
+            self.assertIn("¿cómo cambio de plan?", aviso["text"]["body"])
+            self.assertNotIn("99998888", aviso["text"]["body"])          # el número del cliente va enmascarado
+            mail.assert_called_once()
+            codigo = __import__("re").search(r"Consulta ([0-9A-F]{4})", aviso["text"]["body"]).group(1)
+            # un tercero no puede usar RESPONDER
+            self.assertNotIn("Respuesta enviada", wa.responder(f"RESPONDER {codigo} hola", otro, None, self.ctx) or "")
+            adm = wa._admin_wa()
+            r = wa.responder(f"RESPONDER {codigo} Desde Mi plan, tocando el plan nuevo.", adm, wa._vinculo_por_wa(adm), self.ctx)
+            self.assertIn("Respuesta enviada", r)
+            self.assertEqual(self.enviados[-1]["json"]["to"], otro)
+            self.assertIn("Desde Mi plan", self.enviados[-1]["json"]["text"]["body"])
+        self.assertIn("PERSONA", wa.responder("PERSONA", otro, None, self.ctx))
+
     def test_variantes_argentinas(self):
         # 549 + característica (3, 2 o 4 dígitos) + número  →  54 + característica + 15 + número
         self.assertEqual(wa._variantes_ar("5493511234567"), ["54351151234567", "54351511234567", "54351115234567"])
