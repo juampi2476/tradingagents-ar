@@ -1,8 +1,9 @@
 """Calendario: datos económicos que mueven el mercado (INDEC, Fed, inflación y empleo de EE.UU.) y fechas de
 presentación de balances de las empresas (las que sigue el usuario y las de los CEDEARs más conocidos).
 
-Las fechas de balances salen del calendario de resultados de Nasdaq (empresas de EE.UU. y ADRs) y, para las que no
-figuran ahí, de Yahoo Finance. Son estimadas hasta que la empresa las confirma.
+Las fechas de balances salen del calendario de resultados de Nasdaq (empresas de EE.UU. y ADRs): en vivo si el
+servidor llega a Nasdaq y, si no, de la copia guardada en datos/balances_nasdaq.py. Para las que no figuran ahí se prueba
+Yahoo Finance. Son estimadas hasta que la empresa las confirma.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import logging
 import requests
 
 from .datos.cache import cacheado
+from .datos import balances_nasdaq
 from .datos.calendario_macro import EVENTOS
 from .instrumentos import CEDEARS, NOMBRES, resolver
 
@@ -51,7 +53,7 @@ CABECERAS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Appl
                            "Chrome/124.0 Safari/537.36", "Accept": "application/json, text/plain, */*",
              "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip, deflate",
              "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
-ESTADO = {"nasdaq_ok": 0, "nasdaq_error": None}
+ESTADO = {"nasdaq_ok": 0, "nasdaq_error": None, "caido_hasta": 0.0}
 
 
 def _nasdaq_dia(fecha: dt.date) -> dict | None:
@@ -73,15 +75,29 @@ def _nasdaq_dia(fecha: dt.date) -> dict | None:
 
 
 def _nasdaq(desde: dt.date, hasta: dt.date) -> dict:
-    """{símbolo: (fecha, hora)} con la primera fecha de cada empresa en el período (solo días hábiles)."""
+    """{símbolo: (fecha, hora)} con la primera fecha de cada empresa en el período (solo días hábiles).
+
+    Primero en vivo; si Nasdaq no responde (suele bloquear servidores en la nube), se usa la copia guardada y no se
+    vuelve a intentar por 6 horas, para que la agenda no tarde."""
+    import time
     dias = [desde + dt.timedelta(days=i) for i in range((hasta - desde).days + 1)]
     dias = [d for d in dias if d.weekday() < 5]
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        por_dia = list(ex.map(_nasdaq_dia, dias))
+    por_dia = []
+    if dias and time.time() >= ESTADO["caido_hasta"]:
+        primero = _nasdaq_dia(dias[0])
+        if primero is None:
+            ESTADO["caido_hasta"] = time.time() + 6 * 3600
+        else:
+            with ThreadPoolExecutor(max_workers=6) as ex:
+                por_dia = [primero] + list(ex.map(_nasdaq_dia, dias[1:]))
     out = {}
     for d, filas in zip(dias, por_dia):
         for s, hora in (filas or {}).items():
             out.setdefault(s, (d.isoformat(), hora))
+    vivo = {d for d, filas in zip(dias, por_dia) if filas is not None}
+    for s, (f, hora) in balances_nasdaq.balances().items():          # copia guardada para los días no leídos
+        if s not in out and desde.isoformat() <= f <= hasta.isoformat() and dt.date.fromisoformat(f) not in vivo:
+            out[s] = (f, hora)
     return out
 
 
@@ -128,4 +144,5 @@ def eventos(seguidos: list[str] | None = None, dias: int = 45) -> dict:
         e["tuyo"] = e.get("ticker") in seguidos
     lista.sort(key=lambda e: (e["fecha"], e["tipo"] != "macro", e["titulo"]))
     return {"desde": hoy.isoformat(), "hasta": hasta.isoformat(), "eventos": lista,
-            "fuentes": {"nasdaq_dias_leidos": ESTADO["nasdaq_ok"], "nasdaq_ultimo_error": ESTADO["nasdaq_error"]}}
+            "fuentes": {"nasdaq_en_vivo": ESTADO["nasdaq_ok"] > 0 and not ESTADO["nasdaq_error"],
+                        "copia_nasdaq": balances_nasdaq.ACTUALIZADO}}

@@ -97,6 +97,7 @@ class Resumen(Base):
 
 class Calendario(unittest.TestCase):
     def test_macro_y_balances(self):
+        calendario.ESTADO["caido_hasta"] = 0
         ev = calendario.macro(dt.date(2027, 1, 1), dt.date(2027, 1, 31))
         titulos = [e["titulo"] for e in ev]
         self.assertTrue(any("IPC" in t for t in titulos))
@@ -113,6 +114,21 @@ class Calendario(unittest.TestCase):
         self.assertEqual(bal[1]["hora"], "después del cierre")
         with patch.object(calendario.requests, "get", side_effect=OSError("caído")):
             self.assertIsNone(calendario._nasdaq_dia(dt.date(2030, 1, 7)))
+
+    def test_balances_sin_nasdaq_en_vivo_usa_la_copia(self):
+        calendario.ESTADO["caido_hasta"] = 0
+        with patch.object(calendario, "_nasdaq_dia", return_value=None) as vivo, \
+             patch.object(calendario, "_proximo_balance", return_value=None), \
+             patch.object(calendario, "_hoy", return_value=dt.date(2027, 1, 10)):
+            r = calendario.eventos(["NFLX"], dias=30)
+            calendario.eventos(["NFLX"], dias=30)
+        self.assertEqual(vivo.call_count, 1)                 # después del primer fallo no insiste
+        bal = {e["ticker"]: e for e in r["eventos"] if e["tipo"] == "balance"}
+        self.assertEqual(bal["JPM"]["fecha"], "2027-01-14")
+        self.assertEqual(bal["NFLX"]["hora"], "después del cierre")
+        self.assertTrue(bal["NFLX"]["tuyo"])
+        self.assertIn("MSFT", bal)
+        calendario.ESTADO["caido_hasta"] = 0
         self.assertEqual(r["eventos"], sorted(r["eventos"], key=lambda e: (e["fecha"], e["tipo"] != "macro", e["titulo"])))
 
 
