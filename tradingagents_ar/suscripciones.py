@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import threading
+from urllib.parse import urlsplit
 
 import requests
 from fastapi import BackgroundTasks, HTTPException, Request
@@ -72,6 +73,12 @@ def activas() -> bool:
 
 def cobro_configurado() -> bool:
     return bool(os.getenv("MP_SUS_ACCESS_TOKEN"))
+
+
+def cobro_habilitado() -> bool:
+    """Permiso para nuevos cobros, separado de la consulta/cancelación de cobros existentes."""
+    return (activas() and cobro_configurado() and bool(os.getenv("MP_SUS_WEBHOOK_SECRET", "").strip())
+            and urlsplit(url_base()).scheme == "https")
 
 
 def modo_prueba() -> bool:
@@ -146,19 +153,13 @@ def _actualizar(email: str, **campos) -> None:
 # ------------------------------------------------------------------ plan efectivo y límites
 
 def _suscripcion_vigente(f: dict | None) -> str | None:
-    """Plan pago con acceso hoy: suscripción autorizada con un cobro al día (o recién dada de alta, mientras
-    Mercado Pago procesa el primer cobro), o dada de baja pero con el mes ya pagado."""
+    """El acceso pago exige un cobro confirmado; la prueba de 7 días se decide aparte."""
     if not f:
         return None
     ahora = _ahora()
     pagado = _fecha(f.get("pagado_hasta"))
     if pagado and pagado > ahora and f.get("plan_pagado") in PAGOS:
         return f["plan_pagado"]
-    if f.get("plan") not in PAGOS:
-        return None
-    alta = _fecha(f.get("alta"))
-    if f.get("estado") == "authorized" and alta and ahora - alta < dt.timedelta(days=3) and not f.get("cobros"):
-        return f["plan"]
     return None
 
 
@@ -246,9 +247,9 @@ def _mp(metodo: str, ruta: str, **kw) -> dict:
     except ValueError:
         j = {}
     if r.status_code not in (200, 201):
-        msg = j.get("message") if isinstance(j, dict) else ""
-        LOG.warning("Mercado Pago %s %s → %s %s", metodo, ruta.split("?")[0], r.status_code, str(msg)[:200])
-        raise ErrorMP(f"Mercado Pago respondió {r.status_code}: {str(msg)[:200]}")
+        # El mensaje del proveedor puede contener información del titular o del pagador.
+        LOG.warning("Mercado Pago %s respondió %s", metodo, r.status_code)
+        raise ErrorMP(f"Mercado Pago respondió {r.status_code}")
     if not isinstance(j, dict):
         raise ErrorMP("respuesta inesperada de Mercado Pago")
     return j
@@ -264,9 +265,35 @@ def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
     """Crea la suscripción pendiente en Mercado Pago y devuelve el enlace donde el usuario carga su tarjeta."""
     if plan not in PAGOS:
         raise HTTPException(400, "Plan inválido.")
-    if not cobro_configurado():
+    if not cobro_habilitado():
         raise HTTPException(503, "Las suscripciones todavía no están habilitadas.")
-    f = _asegurar(email)
+    _asegurar(email)
+    reserva = "crear:" + hashlib.sha256(email.encode()).hexdigest()
+    # Reserva atómica persistida: bloquea duplicados incluso entre procesos del servidor.
+    if not db.ejecutar("INSERT INTO suscripciones_eventos (clave, recibido) VALUES (?,?) "
+                       "ON CONFLICT (clave) DO NOTHING RETURNING clave", (reserva, _iso(_ahora())), uno=True):
+        raise HTTPException(409, "Ya hay una solicitud en revisión. Revisá Mi plan o contactá a soporte.")
+    try:
+        return _crear_reservada(email, plan, email_mp, reserva)
+    except HTTPException as exc:
+        # Ante un resultado remoto incierto no repetir automáticamente la creación.
+        # Una reserva retenida requiere reconciliación con Mercado Pago antes de quitarla.
+        if exc.status_code != 502:
+            db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (reserva,))
+        raise
+
+
+def _crear_reservada(email: str, plan: str, email_mp: str | None, reserva: str) -> dict:
+    f = _fila(email)
+    if f.get("estado") == "pending" and f.get("preapproval_id") and f.get("init_point"):
+        if f.get("plan") != plan:
+            raise HTTPException(409, "Tenés una suscripción pendiente. Cancelala antes de elegir otra.")
+        if not _link_mp_valido(f["init_point"]):
+            raise HTTPException(502, "El enlace pendiente requiere revisión.")
+        resultado = {"init_point": f["init_point"], "monto": f["monto"],
+                     "fundador": bool(f["fundador"]), "plan": plan}
+        db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (reserva,))
+        return resultado
     if f.get("estado") == "authorized" and f.get("plan") == plan:
         raise HTTPException(409, "Ya tenés ese plan activo.")
     fundador = cupos_fundador_restantes() > 0 or bool(f.get("fundador"))
@@ -286,7 +313,7 @@ def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
     except ErrorMP as e:
         raise HTTPException(502, f"No se pudo crear la suscripción: {e}")
     pid, link = str(j.get("id") or ""), j.get("init_point") or ""
-    if not RE_ID.fullmatch(pid) or not link.startswith("https://"):
+    if not RE_ID.fullmatch(pid) or not _link_mp_valido(link):
         raise HTTPException(502, "Mercado Pago no devolvió el enlace de pago.")
     anterior = f.get("preapproval_id") if f.get("estado") == "authorized" else None
     _actualizar(email, plan=plan, estado="pending", preapproval_id=pid, monto=monto, fundador=int(fundador),
@@ -296,7 +323,18 @@ def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
         # cambio de plan: la suscripción vieja se cancela cuando la nueva queda autorizada (ver _sincronizar)
         db.ejecutar("INSERT INTO suscripciones_eventos (clave, recibido) VALUES (?,?) ON CONFLICT (clave) DO NOTHING",
                     (f"cancelar:{anterior}:{email}", _iso(_ahora())))
+    db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (reserva,))
     return {"init_point": link, "monto": monto, "fundador": fundador, "plan": plan}
+
+
+def _link_mp_valido(link: str) -> bool:
+    try:
+        u = urlsplit(link)
+        return (u.scheme == "https" and u.hostname in {"mercadopago.com.ar", "www.mercadopago.com.ar",
+                                                       "mercadopago.com", "www.mercadopago.com"}
+                and u.username is None and u.password is None and u.port in (None, 443))
+    except (TypeError, ValueError):
+        return False
 
 
 def _cancelar_pendientes(email: str) -> None:
@@ -312,6 +350,7 @@ def _cancelar_pendientes(email: str) -> None:
 def _pagos_aprobados(pid: str) -> list[dt.datetime]:
     """Fechas de los cobros aprobados de una suscripción (cuotas de Mercado Pago)."""
     fechas = []
+    vistos = set()
     try:
         j = _mp("GET", f"/authorized_payments/search?preapproval_id={pid}&limit=100")
     except ErrorMP:
@@ -320,10 +359,11 @@ def _pagos_aprobados(pid: str) -> list[dt.datetime]:
         pago = c.get("payment") or {}
         if str(c.get("preapproval_id")) != pid:
             continue
-        if pago.get("status") == "approved" or (c.get("status") == "processed" and pago.get("status") in (None, "approved")
-                                                  and pago.get("id")):
+        pago_id = str(pago.get("id") or "")
+        if pago_id and pago_id not in vistos and pago.get("status") == "approved":
             d = _fecha(c.get("date") or c.get("debit_date") or c.get("last_modified"))
             if d:
+                vistos.add(pago_id)
                 fechas.append(d)
     return sorted(fechas)
 
@@ -399,7 +439,7 @@ def estado(email: str) -> dict:
     f = f or {}
     plan_actual = p["plan"]
     return {
-        "activas": activas(), "cobro": cobro_configurado(), "prueba_mp": modo_prueba(),
+        "activas": activas(), "cobro": cobro_habilitado(), "prueba_mp": modo_prueba(),
         "plan": plan_actual, "plan_nombre": PLANES[plan_actual]["nombre"], "origen": p["origen"],
         "prueba_hasta": f.get("prueba_hasta") if p["origen"] == "prueba" else None,
         "suscripcion": {"plan": f.get("plan"), "estado": f.get("estado"), "monto": f.get("monto"),
@@ -507,8 +547,8 @@ def confirmar_tramite(token: str) -> str:
 
 def firma_valida(data_id: str, request_id: str | None, firma: str | None) -> bool:
     secreto = os.getenv("MP_SUS_WEBHOOK_SECRET", "")
-    if not secreto:
-        return True        # sin clave igual es seguro: solo se dispara una consulta a la API con el token propio
+    if not secreto.strip():
+        return False       # sin firma configurada no se acepta ninguna notificación
     try:
         partes = dict(p.strip().split("=", 1) for p in (firma or "").split(","))
         ts, v1 = partes.get("ts", ""), partes.get("v1", "")
@@ -573,7 +613,7 @@ def register(app, requiere_sesion, email_sesion):
     def ver(request: Request):
         e = email_sesion(request)
         if not e:
-            return {"activas": activas(), "cobro": cobro_configurado(), "plan": None,
+            return {"activas": activas(), "cobro": cobro_habilitado(), "plan": None,
                     "planes": [{"id": k, **{c: v[c] for c in ("nombre", "precio", "fundador", "analisis_mes")}}
                                for k, v in PLANES.items()],
                     "cupos_fundador": cupos_fundador_restantes()}
@@ -635,7 +675,9 @@ def register(app, requiere_sesion, email_sesion):
             cuerpo = {}
         cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
         tipo = str(q.get("type") or q.get("topic") or cuerpo.get("type") or "")
-        data_id = str(q.get("data.id") or q.get("id") or (cuerpo.get("data") or {}).get("id") or "")
+        data = cuerpo.get("data")
+        data = data if isinstance(data, dict) else {}
+        data_id = str(q.get("data.id") or q.get("id") or data.get("id") or "")
         if not RE_ID.fullmatch(data_id):
             return Response(status_code=200)      # avisos de otros temas: se ignoran sin error
         if not firma_valida(data_id, request.headers.get("x-request-id"), request.headers.get("x-signature")):

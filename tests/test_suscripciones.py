@@ -267,6 +267,102 @@ class SuscripcionesTest(unittest.TestCase):
             self._suscribir("investor")
         self.assertEqual(self.mp.pedidos[0][2]["payer_email"], "test_user_123@testuser.com")
 
+    def test_cobros_desactivados_no_crean_suscripcion(self):
+        with patch.dict(os.environ, {"SUSCRIPCIONES_ACTIVAS": ""}):
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+            self.assertEqual(r.status_code, 503)
+            self.assertFalse(self.cli.get("/api/suscripcion").json()["cobro"])
+        self.assertFalse(self.mp.subs)
+
+    def test_falta_firma_no_crea_cobro_ni_acepta_aviso(self):
+        with patch.dict(os.environ, {"MP_SUS_WEBHOOK_SECRET": ""}):
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+            self.assertEqual(r.status_code, 503)
+            self.assertEqual(self._aviso("subscription_preapproval", "123", firma=False).status_code, 401)
+        self.assertFalse(self.mp.subs)
+
+    def test_autorizado_sin_pago_no_da_acceso(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir()
+        self.mp.autorizar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
+    def test_pago_procesado_sin_estado_aprobado_no_da_acceso(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir()
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        self.mp.pagos[-1]["payment"].pop("status")
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
+    def test_repetir_checkout_pendiente_devuelve_el_mismo_link(self):
+        j, pid = self._suscribir()
+        otro, _ = self._suscribir()
+        self.assertEqual(otro["init_point"], j["init_point"])
+        self.assertEqual(list(self.mp.subs), [pid])
+        r = self.cli.post("/api/suscripcion", json={"plan": "quantpro"}, headers={"x-test-email": EMAIL})
+        self.assertEqual(r.status_code, 409)
+
+    def test_duplicar_cuota_no_aumenta_cobros(self):
+        _, pid = self._suscribir()
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        self.mp.pagos.append(dict(self.mp.pagos[0]))
+        sus.sincronizar(EMAIL, forzar=True)
+        self.assertEqual(sus._fila(EMAIL)["cobros"], 1)
+
+    def test_webhook_estructura_invalida_no_da_error_500(self):
+        r = self.cli.post("/api/suscripcion/webhook", json={"data": ["malformado"]})
+        self.assertEqual(r.status_code, 200)
+
+    def test_varios_pedidos_en_paralelo_no_crean_varias_suscripciones(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+        self._vencer_prueba()
+        barrera = threading.Barrier(8)
+        def pedido(_):
+            barrera.wait(timeout=5)
+            try:
+                return sus.crear(EMAIL, "investor")
+            except HTTPException as e:
+                return e.status_code
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            respuestas = list(pool.map(pedido, range(8)))
+        self.assertEqual(len(self.mp.subs), 1)
+        links = [r["init_point"] for r in respuestas if isinstance(r, dict)]
+        self.assertTrue(links)
+        self.assertEqual(len(set(links)), 1)
+        self.assertTrue(all(isinstance(r, dict) or r == 409 for r in respuestas))
+
+    def test_error_remoto_incierto_no_repite_solicitud(self):
+        with patch.object(sus, "_mp", side_effect=sus.ErrorMP("sin conexión")) as llamada:
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+            self.assertEqual(r.status_code, 502)
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+            self.assertEqual(r.status_code, 409)
+            self.assertEqual(llamada.call_count, 1)
+
+    def test_no_muestra_error_del_proveedor_con_datos_personales(self):
+        personal = "titular@example.invalid"
+        with patch.object(sus.requests, "request", return_value=Respuesta(400, {"message": personal})):
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+            self.assertEqual(r.status_code, 502)
+            self.assertNotIn(personal, r.text)
+
+    def test_checkout_solo_admite_destinos_oficiales(self):
+        for url in ("http://www.mercadopago.com.ar/", "https://www.mercadopago.com.ar.example.invalid/",
+                    "https://www.mercadopago.com.ar@otro.example.invalid/", "https://uno@www.mercadopago.com.ar/"):
+            self.assertFalse(sus._link_mp_valido(url))
+        self.assertTrue(sus._link_mp_valido("https://www.mercadopago.com.ar/subscriptions/checkout"))
+
+    def test_no_permite_cobros_si_retorno_no_es_https(self):
+        with patch.dict(os.environ, {"PUBLIC_URL": "http://staging.example.invalid"}):
+            r = self.cli.post("/api/suscripcion", json={"plan": "investor"}, headers={"x-test-email": EMAIL})
+            self.assertEqual(r.status_code, 503)
+        self.assertFalse(self.mp.subs)
+
     # ---------------------------------------------------------------- avisos
 
     def _aviso(self, tipo, data_id, firma=True, ts="1734700000", request_id="req-1"):
