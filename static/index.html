@@ -251,6 +251,27 @@ textarea:focus{border-color:var(--ind)}
 .est-card{border:1px solid var(--borde);border-radius:16px;padding:16px;background:linear-gradient(180deg,var(--card),var(--bg2));margin-bottom:12px}
 .est-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .est-cab h3{margin:0;font-size:22px;font-family:JetBrains Mono,monospace}
+.hm{background:#05080f;border-color:#1c2433;font-family:JetBrains Mono,ui-monospace,monospace}
+.hm-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;letter-spacing:.6px;color:#7d8799;text-transform:uppercase}
+.hm-bar select,.hm-bar input{background:#0b111c;border:1px solid #273042;color:#e6e9f5;font:inherit;font-size:12px;letter-spacing:.3px;text-transform:none;padding:5px 8px;border-radius:4px;width:auto;margin:0}
+.hm-bar input,.hm-bar input:focus{width:150px;height:auto;min-height:0;padding:5px 8px;font-size:12px;box-shadow:none}.hm-bar .sp{flex:1}
+.hm-est{color:#7d8799}.hm-est b{color:#cfd6e6;font-weight:600}
+.hm-res{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#8a93a6;margin-top:10px}
+.hm-zoom{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:#cfd6e6;text-transform:uppercase;letter-spacing:.6px}
+.hm-zoom button{background:#0b111c;border:1px solid #273042;color:#cfd6e6;font:inherit;padding:4px 9px;border-radius:4px;cursor:pointer;text-transform:none}
+.calor-mapa{position:relative;width:100%;height:clamp(540px,74vh,860px);margin-top:10px;overflow:hidden;background:#05080f;border:1px solid #1c2433}
+.calor-sec{position:absolute;box-sizing:border-box;overflow:hidden;border:1px solid #05080f}
+.calor-sec>span{position:absolute;left:0;top:0;right:0;height:16px;padding:2px 6px;font-size:9.5px;letter-spacing:.8px;text-transform:uppercase;color:#8a93a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1;cursor:zoom-in;background:#05080f}
+.calor-sec>span:hover{color:#fff}
+.calor-t{position:absolute;box-sizing:border-box;border:1px solid #05080f;cursor:pointer;color:#f1f4fa;font:inherit;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden}
+.calor-t:hover,.calor-t.hl{outline:2px solid #e6e9f5;outline-offset:-2px;z-index:2}
+.calor-t b{font-weight:700;letter-spacing:.3px;line-height:1.1}
+.calor-t .p{line-height:1.2;opacity:.95}.calor-t .s{opacity:.7;line-height:1.1}
+.hm-pie{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
+.hm-ley{display:flex;align-items:stretch;height:12px;width:min(420px,100%);font-size:9.5px;color:#7d8799}
+.hm-ley i{flex:1;display:flex;align-items:center;justify-content:center;font-style:normal;color:#e6e9f5}
+.hm-tip{position:fixed;z-index:60;pointer-events:none;background:#0b111c;border:1px solid #2c3648;color:#e6e9f5;padding:8px 10px;font:12px/1.45 JetBrains Mono,monospace;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:280px}
+#tvBox{height:520px}
 .bd{font-size:12px;font-weight:800;padding:4px 10px;border-radius:8px;color:#fff;letter-spacing:.5px}
 .bd.COMPRAR,.bd.LARGO{background:#16a34a}.bd.VENDER,.bd.CORTO{background:#e11d48}.bd.MANTENER,.bd.NEUTRAL{background:#b45309}
 .linea{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -973,6 +994,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     <button data-v="analizar"><span class="nav-icon" aria-hidden="true">⌕</span><span>Analizar activos</span></button>
     <button data-v="portafolio"><span class="nav-icon" aria-hidden="true">▥</span><span>Mi portafolio</span></button>
     <button data-v="estrategias"><span class="nav-icon" aria-hidden="true">◇</span><span>Mis estrategias</span><span class="n oculto" id="nSeg"></span></button>
+    <button data-v="calor"><span class="nav-icon" aria-hidden="true">▩</span><span>Mapa de calor</span></button>
     <button data-v="mercado"><span class="nav-icon" aria-hidden="true">▦</span><span>Mejor cartera</span></button>
     <button data-v="quant"><span class="nav-icon" aria-hidden="true">∿</span><span>Analista quant</span></button>
     <button data-v="academia"><span class="nav-icon" aria-hidden="true">▤</span><span>Academia</span></button>
@@ -1266,6 +1288,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <div class="card" style="margin-bottom:16px">
         <div class="ctit"><h4 id="gTit">Precio</h4>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div class="seg" id="segFuente"><button data-f="propio" class="on">Gráfico propio</button><button data-f="tv">TradingView</button></div>
             <div class="seg" id="segMon"></div>
             <div class="seg" id="segRango"><button data-n="21">1M</button><button data-n="63">3M</button><button data-n="126" class="on">6M</button><button data-n="260">1A</button></div>
           </div>
@@ -1276,8 +1299,10 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
           <label><input type="checkbox" data-o="ema10">EMA 10</label>
           <label><input type="checkbox" data-o="boll" checked>Bollinger</label>
         </div>
-        <div class="alto"><canvas id="cPrecio"></canvas></div>
-        <div class="bajo" style="margin-top:6px"><canvas id="cVol"></canvas></div>
+        <div class="alto" id="altoPrecio"><canvas id="cPrecio"></canvas></div>
+        <div class="bajo" id="bajoVol" style="margin-top:6px"><canvas id="cVol"></canvas></div>
+        <div id="tvBox" class="oculto"></div>
+        <div class="nota oculto" id="tvNota">Gráfico de TradingView: elegí velas o línea, temporalidad e indicadores desde su barra. Los precios de BYMA llegan con demora.</div>
       </div>
       <div class="g2">
         <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
@@ -1897,6 +1922,28 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
       </div>
     </div>
   </div>
+  <div class="vista" id="v-calor">
+    <div class="workspace-title"><h2>Mapa de calor</h2><p>Todo el mercado de un vistazo, sector por sector: acciones argentinas, CEDEARs o el S&amp;P 500 completo. Tocá un sector para agrandarlo y un activo para analizarlo.</p></div>
+    <div class="card hm">
+      <div class="hm-bar">
+        <span>Mapa</span><select id="hmUni" aria-label="Mapa">
+          <optgroup label="Argentina"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option></optgroup>
+          <optgroup label="Estados Unidos"><option value="sp500">S&amp;P 500</option><option value="ndx">Nasdaq 100</option><option value="dow">Dow Jones 30</option></optgroup>
+          <optgroup label="Resto del mundo"><option value="brasil">Brasil · Ibovespa (principales)</option><option value="europa">Europa · Euro Stoxx 50</option><option value="japon">Japón · Nikkei 225 (principales)</option></optgroup>
+          <optgroup label="Otros"><option value="cripto">Cripto (las 30 más grandes)</option><option value="etfs">ETFs (índices, sectores, países, materias primas, bonos)</option></optgroup>
+        </select>
+        <span>Período</span><select id="hmPer" aria-label="Período"><option>1D</option><option>1S</option><option>1M</option><option>3M</option><option>YTD</option><option>1A</option></select>
+        <input id="hmBus" placeholder="/ buscar ticker" aria-label="Buscar ticker" autocomplete="off" spellcheck="false">
+        <span class="sp"></span><span class="hm-est" id="hmEstado"></span>
+      </div>
+      <div class="hm-res" id="calRes"></div>
+      <div class="hm-zoom oculto" id="hmZoom"><button type="button" onclick="CALOR_ZOOM=null;pintarCalor()">← Todos los sectores</button><span id="hmZoomN"></span></div>
+      <div class="calor-mapa" id="calGrid"><div class="vacio" style="padding:20px"><span class="spin"></span> Cargando…</div></div>
+      <div class="hm-pie"><div class="hm-ley" id="hmLey"></div><div class="nota" style="margin:0;max-width:620px" id="calNota"></div></div>
+      <div class="hm-tip oculto" id="hmTip"></div>
+    </div>
+  </div>
+
   <div class="vista" id="v-estrategias">
     <div class="workspace-title"><h2>Mis estrategias</h2><p>Seguí tus activos y consultá la evolución de tus análisis.</p></div>
     <div class="g3">
@@ -2109,7 +2156,7 @@ async function init(){
   // Abrir el informe directamente, o la vista pública solicitada. Se mantiene la ruta privada tras login.
   const inicioQ = new URLSearchParams(location.search);
   const destinoInicial = inicioQ.has("r") || inicioQ.has("demo") ? "analizar" : inicioQ.get("v") || "inicio";
-  if(["inicio","analizar","academia"].includes(destinoInicial)) vista(destinoInicial);
+  if(["inicio","analizar","academia","calor"].includes(destinoInicial)) vista(destinoInicial);
   CFG = await esperarServidor();
   { const alphaCard=document.getElementById("alphaCard"); if(alphaCard) alphaCard.classList.toggle("oculto", CFG.alfa_experimental!==true); }
   cargarMercado(); await cargarUsuario(); refrescarLista(); cargarSuscripcion();
@@ -2324,13 +2371,43 @@ function mostrar(res, mail){
   const ops = [["ars","Pesos"]]; if(A) ops.push(["usd","USD CCL"]); if(P.externo) ops.push(["ext", I.externo + " (USD)"]);
   moneda = "ars";
   $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v==="ars"?"on":""}">${esc(t)}</button>`).join("");
-  document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); });
+  document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); if(!$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv"); });
 
   pintarSeguir();
-  tab("graf"); graficoPrecio(); graficosOsc(); graficosArb(); futuro();
+  tab("graf"); graficoPrecio(); fuenteGrafico(store.get("ta_fuente_graf") || "propio"); graficosOsc(); graficosArb(); futuro();
   analisis(); debate(); macro(); noticias(); fundamentos();
   window.scrollTo({top:0, behavior:"smooth"});
 }
+
+// ---------- gráfico de TradingView (opcional; el propio queda por defecto)
+function simboloTV(){
+  const P = RES?.paquete || {}, I = P.instrumento || {ticker: RES?.ticker, tipo: RES?.tipo};
+  if(moneda === "ext" && I.externo) return I.externo;
+  if(I.tipo === "futuro") return "MATBAROFEX:" + String(I.ticker || "").replace("/", "");
+  return "BCBA:" + I.ticker;
+}
+var TV_SIMBOLO = null;
+function fuenteGrafico(f){
+  const tv = f === "tv";
+  document.querySelectorAll("#segFuente button").forEach(b => b.classList.toggle("on", b.dataset.f === f));
+  ["altoPrecio", "bajoVol", "chkOv", "segRango"].forEach(id => $("#" + id).classList.toggle("oculto", tv));
+  $("#tvBox").classList.toggle("oculto", !tv); $("#tvNota").classList.toggle("oculto", !tv);
+  store.set("ta_fuente_graf", f);
+  if(!tv){ TV_SIMBOLO = null; $("#tvBox").replaceChildren(); return; }
+  const simbolo = simboloTV();
+  $("#gTit").textContent = simbolo.replace(":", " · ");
+  if(TV_SIMBOLO === simbolo && $("#tvBox").childElementCount) return;
+  TV_SIMBOLO = simbolo;
+  const caja = document.createElement("div"); caja.className = "tradingview-widget-container"; caja.style.height = "100%";
+  const w = document.createElement("div"); w.className = "tradingview-widget-container__widget"; w.style.height = "calc(100% - 26px)";
+  const cr = document.createElement("div"); cr.className = "tradingview-widget-copyright sub"; cr.style.marginTop = "6px";
+  const a = document.createElement("a"); a.href = "https://es.tradingview.com/"; a.target = "_blank"; a.rel = "noopener nofollow"; a.textContent = "Gráfico de TradingView"; cr.appendChild(a);
+  const sc = document.createElement("script"); sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"; sc.async = true;
+  sc.textContent = JSON.stringify({autosize:true, symbol: simbolo, interval:"D", timezone:"America/Argentina/Buenos_Aires", theme:"dark", style:"1",
+    locale:"es", allow_symbol_change:true, calendar:false, hide_volume:false, support_host:"https://www.tradingview.com"});
+  caja.append(w, cr, sc); $("#tvBox").replaceChildren(caja);
+}
+document.addEventListener("click", ev => { const b = ev.target.closest("#segFuente button"); if(b && RES) fuenteGrafico(b.dataset.f); });
 
 function graficoPrecio(){
   const P = RES.paquete || {}; let src = P.precio, tit = `${P.instrumento?.ticker} en pesos (BYMA)`, fx = 2;
@@ -2606,8 +2683,8 @@ async function planBaja(){
 }
 
 function vista(v){
-  if(!["inicio","analizar","academia","portafolio","estrategias","mercado","quant","plan"].includes(v)) v="inicio";
-  if(!["inicio","analizar","academia"].includes(v) && !USR.email){
+  if(!["inicio","analizar","academia","calor","portafolio","estrategias","mercado","quant","plan"].includes(v)) v="inicio";
+  if(!["inicio","analizar","academia","calor"].includes(v) && !USR.email){
     abrirLogin(v === "mercado" ? "Entrá para que el programa arme tu mejor cartera con todo el mercado argentino." : v === "quant" ? "Entrá para seguir una cartera modelo del analista quant y recibir sus cambios vender." : v === "portafolio" ? "Entrá para guardar tu portafolio y calcular la frontera eficiente." : v === "plan" ? "Entrá para ver tu plan y suscribirte." : "Entrá para seguir activos y recibir el avance de tus estrategias cada semana.", () => vista(v));
     return;
   }
@@ -2617,6 +2694,7 @@ function vista(v){
   if(v === "estrategias") cargarEstrategias();
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
+  if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(g[0] && !CALOR){ $("#hmUni").value = g[0]; $("#hmPer").value = g[1] || "1D"; } cargarCalor(); } else clearInterval(CALOR_T);
   if(v === "plan") cargarPlan();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v);
@@ -2809,6 +2887,112 @@ async function seguirTk(t, b){
   } catch(e){ toast(e.message); }
 }
 
+// ================================================================ MAPA DE CALOR
+var CALOR = null, CALOR_T = null, CALOR_ZOOM = null, CALOR_POLL = null;
+const HM_ESCALA = {"1D":3, "1S":6, "1M":10, "3M":20, "YTD":30, "1A":40};
+function colorCalor(p){
+  const m = HM_ESCALA[CALOR?.periodo || "1D"] || 3, a = Math.min(1, Math.abs(p) / m);
+  const base = [33, 41, 46], fin = p >= 0 ? [52, 168, 98] : [214, 74, 74];
+  if(Math.abs(p) < .01) return `rgb(${base})`;
+  const c = base.map((b, i) => Math.round(b + (fin[i] - b) * (.18 + .82 * a)));
+  return `rgb(${c})`;
+}
+// treemap "squarified" (Bruls, Huizing y van Wijk): rectángulos lo más cuadrados posible
+function squarify(items, x, y, w, h){
+  const out = [], total = items.reduce((t, i) => t + i.valor, 0); if(!total || w <= 0 || h <= 0) return out;
+  let resto = items.map(i => ({...i, area: i.valor / total * w * h})), X = x, Y = y, W = w, H = h;
+  const peor = (fila, lado) => { const sum = fila.reduce((t, r) => t + r.area, 0), mx = Math.max(...fila.map(r => r.area)), mn = Math.min(...fila.map(r => r.area));
+    return Math.max(lado * lado * mx / (sum * sum), (sum * sum) / (lado * lado * mn)); };
+  while(resto.length){
+    const lado = Math.min(W, H); let fila = [resto[0]], i = 1;
+    while(i < resto.length && peor([...fila, resto[i]], lado) <= peor(fila, lado)){ fila.push(resto[i]); i++; }
+    const sum = fila.reduce((t, r) => t + r.area, 0);
+    if(W >= H){ const ancho = sum / H; let yy = Y; fila.forEach(r => { const alto = r.area / ancho; out.push({...r, x:X, y:yy, w:ancho, h:alto}); yy += alto; }); X += ancho; W -= ancho; }
+    else { const alto = sum / W; let xx = X; fila.forEach(r => { const ancho = r.area / alto; out.push({...r, x:xx, y:Y, w:ancho, h:alto}); xx += ancho; }); Y += alto; H -= alto; }
+    resto = resto.slice(i);
+  }
+  return out;
+}
+function pintarCalor(){
+  if(!CALOR) return;
+  const filas = CALOR.filas || [], r = CALOR.resumen || {}, cur = ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥"}[CALOR.moneda] || "$");
+  const nombreMapa = {acciones:"Acciones BYMA", cedears:"CEDEARs BYMA", sp500:"S&P 500", ndx:"Nasdaq 100", dow:"Dow Jones 30",
+    brasil:"Brasil", europa:"Euro Stoxx 50", japon:"Japón", cripto:"Cripto", etfs:"ETFs"}[CALOR.universo] || CALOR.universo;
+  $("#hmEstado").innerHTML = `<b>${esc(nombreMapa)}</b> · ${esc(CALOR.periodo)} · ${filas.length} activos · con demora · ${esc(CALOR.hora || "")}`;
+  $("#calRes").innerHTML = filas.length ? `<span>▲ <b class="pos">${r.suben}</b> suben</span><span>▼ <b class="neg">${r.bajan}</b> bajan</span><span>= ${r.sin_cambio} sin cambio</span>` +
+    (r.promedio != null ? `<span>Promedio ${pc(r.promedio)}</span>` : "") : "";
+  const m = HM_ESCALA[CALOR.periodo] || 3, pasos = [-m, -m*2/3, -m/3, 0, m/3, m*2/3, m];
+  $("#hmLey").innerHTML = pasos.map(v => `<i style="background:${colorCalor(v)}">${v > 0 ? "+" : ""}${nf(v, Number.isInteger(v) ? 0 : 1)}%</i>`).join("");
+  $("#calNota").textContent = `Color: variación ${({"1D":"del día","1S":"de la semana","1M":"del último mes","3M":"de los últimos 3 meses","YTD":"en lo que va del año","1A":"del último año"})[CALOR.periodo]}${({USD:" en dólares", BRL:" en reales", EUR:" en euros", JPY:" en yenes"})[CALOR.moneda] || " en pesos"}. Tamaño: ${CALOR.tamano}. Fuente: ${CALOR.fuente}. Es información de mercado, no una recomendación.`;
+  const caja = $("#calGrid");
+  if(!filas.length){ caja.innerHTML = `<div class="vacio" style="padding:20px">Todavía no hay operaciones para este mapa.</div>`; return; }
+  const sec = {}; filas.forEach(f => (sec[f.sector] = sec[f.sector] || []).push(f));
+  if(CALOR_ZOOM && !sec[CALOR_ZOOM]) CALOR_ZOOM = null;
+  $("#hmZoom").classList.toggle("oculto", !CALOR_ZOOM); $("#hmZoomN").textContent = CALOR_ZOOM || "";
+  const W = caja.clientWidth - 2, H = caja.clientHeight - 2;
+  const piso = filas.reduce((t, f) => t + f.monto, 0) * .0015, val = f => Math.max(f.monto, piso);
+  const grupos = Object.entries(sec).filter(([n]) => !CALOR_ZOOM || n === CALOR_ZOOM)
+    .map(([n, fs]) => ({n, fs, valor: fs.reduce((t, f) => t + val(f), 0)})).sort((a, b) => b.valor - a.valor);
+  let html = "";
+  squarify(grupos, 0, 0, W, H).forEach(b => {
+    const cab = b.h > 40 && b.w > 50 ? 16 : 0;
+    html += `<div class="calor-sec" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${cab ? `<span data-sec="${esc(b.n)}" title="Agrandar ${esc(b.n)}">${esc(b.n)}</span>` : ""}`;
+    squarify(b.fs.map(f => ({...f, valor: val(f)})).sort((x, y) => y.valor - x.valor), 0, cab, b.w - 2, b.h - 2 - cab).forEach(t => {
+      const min = Math.min(t.w, t.h), fz = Math.max(8.5, Math.min(24, Math.min(t.w / 4.2, t.h / 2.6)));
+      const texto = (t.w > 26 && t.h > 14) ? `<b style="font-size:${fz}px">${esc(t.ticker)}</b>` + (t.h > 30 && t.w > 40 ? `<div class="p" style="font-size:${Math.max(8.5, fz * .72)}px">${t.pct > 0 ? "+" : ""}${nf(t.pct, 2)}%</div>` : "") +
+        (min > 80 ? `<div class="s" style="font-size:${Math.max(8.5, fz * .46)}px">${cur} ${nf(t.precio, t.precio < 100 ? 2 : 0)}</div>` : "") : "";
+      html += `<button type="button" class="calor-t" data-t="${esc(t.ticker)}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${colorCalor(t.pct)}">${texto}</button>`;
+    });
+    html += `</div>`;
+  });
+  caja.innerHTML = html;
+  marcarBusqueda();
+}
+window.addEventListener("resize", () => { if($("#v-calor")?.classList.contains("on")) { clearTimeout(window.__calR); window.__calR = setTimeout(pintarCalor, 150); } });
+function filaCalor(t){ return (CALOR?.filas || []).find(f => f.ticker === t); }
+function analizableCalor(t){ return ["acciones", "cedears"].includes(CALOR?.universo) || (CFG?.sugerencias || []).some(s => s.ticker === t); }
+function tipCalor(ev, f){
+  const tip = $("#hmTip"); if(!f){ tip.classList.add("oculto"); return; }
+  const cur = ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥"}[CALOR.moneda] || "$");
+  tip.innerHTML = `<b>${esc(f.ticker)}</b> · ${esc(f.nombre)}<br><span style="color:#8a93a6">${esc(f.sector)}</span><br>` +
+    `<span class="${cls(f.pct)}">${f.pct > 0 ? "+" : ""}${nf(f.pct, 2)}%</span> ${esc(CALOR.periodo)} · ${cur} ${nf(f.precio, 2)}<br>` +
+    `<span style="color:#8a93a6">Operado: ${cur} ${nf(f.monto / 1e6, 1)} M</span>` + (analizableCalor(f.ticker) ? `<br><span style="color:#a5b4fc">Tocá para analizarlo</span>` : "");
+  tip.classList.remove("oculto");
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function marcarBusqueda(){
+  const q = ($("#hmBus")?.value || "").trim().toUpperCase().replace(/^\//, "");
+  document.querySelectorAll("#calGrid .calor-t").forEach(b => b.classList.toggle("hl", !!q && b.dataset.t.toUpperCase().startsWith(q)));
+}
+async function cargarCalor(){
+  clearInterval(CALOR_T); clearTimeout(CALOR_POLL);
+  const uni = $("#hmUni").value, per = $("#hmPer").value;
+  if(!CALOR || CALOR.universo !== uni || CALOR.periodo !== per)
+    $("#calGrid").innerHTML = `<div class="vacio" style="padding:20px"><span class="spin"></span> ${!["acciones", "cedears"].includes(uni) || per !== "1D" ? "Juntando los precios de cada activo (la primera vez tarda hasta un minuto)…" : "Cargando…"}</div>`;
+  try {
+    const r = await fetch(`api/mapa-calor?universo=${uni}&periodo=${per}`);
+    if(r.status === 202){ CALOR_POLL = setTimeout(cargarCalor, 4000); return; }
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.detail || "Error " + r.status);
+    if($("#hmUni").value !== uni || $("#hmPer").value !== per) return;
+    if(CALOR && (CALOR.universo !== uni)) CALOR_ZOOM = null;
+    CALOR = j; pintarCalor();
+  } catch(e){ $("#calGrid").innerHTML = `<div class="err" style="padding:20px">${esc(e.message)}</div>`; }
+  CALOR_T = setInterval(() => { if($("#v-calor").classList.contains("on")) cargarCalor(); }, 300000);
+}
+document.addEventListener("change", ev => { if(ev.target.id === "hmUni" || ev.target.id === "hmPer"){ store.set("ta_hm", $("#hmUni").value + "|" + $("#hmPer").value); cargarCalor(); } });
+document.addEventListener("input", ev => { if(ev.target.id === "hmBus") marcarBusqueda(); });
+document.addEventListener("keydown", ev => {
+  if(ev.target.id === "hmBus" && ev.key === "Enter"){ const h = document.querySelector("#calGrid .calor-t.hl"); if(h && analizableCalor(h.dataset.t)) analizarTk(h.dataset.t); }
+  if(ev.key === "/" && $("#v-calor")?.classList.contains("on") && document.activeElement?.tagName !== "INPUT"){ ev.preventDefault(); $("#hmBus").focus(); }
+});
+document.addEventListener("click", ev => {
+  const s = ev.target.closest("#calGrid .calor-sec>span"); if(s){ CALOR_ZOOM = s.dataset.sec; pintarCalor(); return; }
+  const t = ev.target.closest("#calGrid .calor-t"); if(t && analizableCalor(t.dataset.t)) analizarTk(t.dataset.t);
+});
+document.addEventListener("mousemove", ev => { const t = ev.target.closest?.("#calGrid .calor-t"); if(t) tipCalor(ev, filaCalor(t.dataset.t)); else if(!$("#hmTip").classList.contains("oculto")) $("#hmTip").classList.add("oculto"); });
+
 // ================================================================ ESTRATEGIAS
 let ESTR = null;
 async function cargarEstrategias(){
@@ -2828,6 +3012,9 @@ async function cargarEstrategias(){
         <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
       ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
       ${av}
+      <button class="btn2" style="margin-top:12px" onclick="graficoDecisiones('${esc(s.ticker)}', this)">📈 Ver gráfico con las decisiones del modelo</button>
+      <div class="oculto" id="gd_${esc(s.ticker).replace(/[^A-Za-z0-9]/g, "_")}" style="margin-top:10px"><div style="height:260px"><canvas></canvas></div>
+        <div class="nota">Cada marca es un análisis que hiciste o te llegó: ▲ verde comprar, ▼ rojo vender, ● naranja mantener. Son las decisiones del modelo en ese momento, no recomendaciones. Tocá una marca para abrir ese informe.</div></div>
       <label>Cada cuánto te llega ${esc(s.ticker)} por mail</label>
       <select data-tk="${esc(s.ticker)}" onchange="guardarFrecuencia(this)" style="max-width:340px">${FRECS.map(([v, t]) => `<option value="${v}" ${(s.frecuencia || "semanal") === v ? "selected" : ""}>${t}</option>`).join("")}</select>
       <label>Tu estrategia para ${esc(s.ticker)}</label>
@@ -2885,6 +3072,26 @@ async function seguirNuevo(){
   if(!t){ $("#segErr").textContent = "Escribí un ticker."; return; }
   try { await api("seguir", {method:"POST", body:{ticker:t, tipo: $("#sTipo").value || null, estrategia: $("#sEst").value}}); $("#sTk").value = ""; $("#sEst").value = ""; toast(`⭐ Ahora seguís ${t}`); cargarEstrategias(); }
   catch(e){ $("#segErr").textContent = e.message; }
+}
+async function graficoDecisiones(t, btn){
+  const caja = $("#gd_" + t.replace(/[^A-Za-z0-9]/g, "_")); if(!caja) return;
+  if(!caja.classList.contains("oculto")){ caja.classList.add("oculto"); btn.textContent = "📈 Ver gráfico con las decisiones del modelo"; return; }
+  caja.classList.remove("oculto"); btn.textContent = "Ocultar gráfico";
+  const cv = caja.querySelector("canvas"), id = "gdc_" + t.replace(/[^A-Za-z0-9]/g, "_"); cv.id = id;
+  let g; try { g = await api("estrategias/grafico/" + encodeURIComponent(t)); } catch(e){ caja.querySelector("div").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  const n = 260, f = g.fechas.slice(-n), c = g.cierre.slice(-n);
+  if(!f.length){ caja.querySelector("div").innerHTML = `<div class="vacio">No hay precios disponibles para ${esc(t)}.</div>`; return; }
+  const idx = fecha => { let i = -1; for(let k = 0; k < f.length; k++){ if(f[k] <= fecha) i = k; else break; } return i; };
+  const tipos = {comprar:{l:"Comprar", c:"#16a34a", p:"triangle", r:0}, vender:{l:"Vender", c:"#e11d48", p:"triangle", r:180}, mantener:{l:"Mantener", c:"#d97706", p:"circle", r:0}};
+  const grupo = d => ["COMPRAR","LARGO"].includes(d) ? "comprar" : ["VENDER","CORTO"].includes(d) ? "vender" : "mantener";
+  const series = {comprar: f.map(() => null), vender: f.map(() => null), mantener: f.map(() => null)}, ids = {};
+  g.decisiones.forEach(d => { const i = idx(d.fecha); if(i < 0) return; const k = grupo(d.decision); series[k][i] = d.precio || c[i]; ids[k + i] = d; });
+  const ds = [{label:"Cierre", data:c, borderColor:C.ind, borderWidth:1.8, pointRadius:0, tension:.15, fill:false, order:2}];
+  Object.entries(tipos).forEach(([k, v]) => { if(series[k].some(x => x != null)) ds.push({label:v.l, data:series[k], showLine:false, pointStyle:v.p, rotation:v.r,
+    pointRadius:7, pointHoverRadius:9, backgroundColor:v.c, borderColor:"#fff", borderWidth:1, order:1, _k:k}); });
+  mk(id, {type:"line", data:{labels:f, datasets:ds}, options:{maintainAspectRatio:false, scales: escalas({ticks:{callback: v => nf(v, v < 100 ? 2 : 0)}}),
+    plugins:{legend:{position:"top", align:"end"}, tooltip:{callbacks:{label: x => { const d = ids[(x.dataset._k || "") + x.dataIndex]; return d ? ` ${d.decision} · $ ${nf(x.parsed.y)} · ${d.fecha.split("-").reverse().join("/")}` : ` Cierre: $ ${nf(x.parsed.y)}`; }}}},
+    onClick: (ev, els) => { const e = els.find(x => ds[x.datasetIndex]._k); if(!e) return; const d = ids[ds[e.datasetIndex]._k + e.index]; if(d) location.href = "?r=" + encodeURIComponent(d.id); }}});
 }
 const FRECS = [["2xdia", "Dos veces por día (10:00 y 17:30, días hábiles) · Quant Pro"], ["diaria", "Diaria (10:00, días hábiles) · Quant Pro"],
   ["semanal", "Semanal (el día que elegiste arriba)"], ["quincenal", "Quincenal (cada 2 semanas, el día que elegiste)"], ["mensual", "Mensual (primer día hábil del mes)"]];
