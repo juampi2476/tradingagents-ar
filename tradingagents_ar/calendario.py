@@ -1,12 +1,15 @@
 """Calendario: datos económicos que mueven el mercado (INDEC, Fed, inflación y empleo de EE.UU.) y fechas de
 presentación de balances de las empresas (las que sigue el usuario y las de los CEDEARs más conocidos).
 
-Las fechas de balances salen de Yahoo Finance (son estimadas hasta que la empresa las confirma).
+Las fechas de balances salen del calendario de resultados de Nasdaq (empresas de EE.UU. y ADRs) y, para las que no
+figuran ahí, de Yahoo Finance. Son estimadas hasta que la empresa las confirma.
 """
 from __future__ import annotations
 
 import datetime as dt
 from concurrent.futures import ThreadPoolExecutor
+
+import requests
 
 from .datos.cache import cacheado
 from .datos.calendario_macro import EVENTOS
@@ -40,14 +43,48 @@ def _simbolo_yahoo(ticker: str) -> str | None:
     return inst.yahoo_externo or inst.yahoo_local
 
 
+HORAS_NASDAQ = {"time-pre-market": "antes de la apertura", "time-after-hours": "después del cierre"}
+CABECERAS = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                           "Chrome/124.0 Safari/537.36", "Accept": "application/json, text/plain, */*",
+             "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
+
+
+def _nasdaq_dia(fecha: dt.date) -> dict | None:
+    """Empresas que presentan resultados ese día según Nasdaq: {símbolo: hora}. None si no se pudo leer."""
+    def bajar():
+        try:
+            r = requests.get("https://api.nasdaq.com/api/calendar/earnings", params={"date": fecha.isoformat()},
+                             headers=CABECERAS, timeout=12)
+            r.raise_for_status()
+            filas = ((r.json() or {}).get("data") or {}).get("rows") or []
+        except Exception:  # noqa: BLE001
+            return None                      # no se guarda: se vuelve a intentar la próxima vez
+        return {"filas": {str(f.get("symbol", "")).upper(): HORAS_NASDAQ.get(f.get("time")) for f in filas if f.get("symbol")}}
+    v = cacheado(f"nasdaq_balances|{fecha.isoformat()}", bajar, ttl_horas=12)
+    return v["filas"] if v else None
+
+
+def _nasdaq(desde: dt.date, hasta: dt.date) -> dict:
+    """{símbolo: (fecha, hora)} con la primera fecha de cada empresa en el período (solo días hábiles)."""
+    dias = [desde + dt.timedelta(days=i) for i in range((hasta - desde).days + 1)]
+    dias = [d for d in dias if d.weekday() < 5]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        por_dia = list(ex.map(_nasdaq_dia, dias))
+    out = {}
+    for d, filas in zip(dias, por_dia):
+        for s, hora in (filas or {}).items():
+            out.setdefault(s, (d.isoformat(), hora))
+    return out
+
+
 def _proximo_balance(simbolo: str) -> str | None:
-    """Próxima fecha de balance según Yahoo (guardada un día)."""
+    """Próxima fecha de balance según Yahoo (guardada un día; si Yahoo no responde, no se guarda)."""
     def bajar():
         import yfinance as yf
         try:
             cal = yf.Ticker(simbolo).calendar or {}
         except Exception:  # noqa: BLE001
-            return {"fecha": None}
+            return None
         fechas = cal.get("Earnings Date") if isinstance(cal, dict) else None
         fechas = [f for f in (fechas or []) if isinstance(f, (dt.date, dt.datetime))]
         return {"fecha": min(fechas).isoformat()[:10] if fechas else None}
@@ -57,13 +94,20 @@ def _proximo_balance(simbolo: str) -> str | None:
 def balances(tickers: list[str], desde: dt.date, hasta: dt.date) -> list:
     pares = [(t, _simbolo_yahoo(t)) for t in dict.fromkeys(tickers)]
     pares = [(t, s) for t, s in pares if s]
+    nq = _nasdaq(desde, hasta)
+    resto = [(t, s) for t, s in pares if s.upper() not in nq]
     with ThreadPoolExecutor(max_workers=8) as ex:
-        fechas = list(ex.map(lambda p: _proximo_balance(p[1]), pares))
+        fechas_yahoo = dict(zip([t for t, _ in resto], ex.map(lambda p: _proximo_balance(p[1]), resto)))
     out = []
-    for (t, s), f in zip(pares, fechas):
+    for t, s in pares:
+        if s.upper() in nq:
+            f, hora = nq[s.upper()]
+            fuente = "Nasdaq"
+        else:
+            f, hora, fuente = fechas_yahoo.get(t), None, "Yahoo Finance"
         if f and desde <= dt.date.fromisoformat(f) <= hasta:
-            out.append({"fecha": f, "tipo": "balance", "pais": "", "ticker": t, "fuente": "Yahoo Finance",
-                        "titulo": f"Balance de {NOMBRES.get(t, t)} ({t})", "hora": None})
+            out.append({"fecha": f, "tipo": "balance", "pais": "", "ticker": t, "fuente": fuente,
+                        "titulo": f"Balance de {NOMBRES.get(t, t)} ({t})", "hora": hora})
     return out
 
 

@@ -103,11 +103,16 @@ class Calendario(unittest.TestCase):
         self.assertTrue(any("FOMC" in t for t in titulos))
         self.assertTrue(all("2027-01" in e["fecha"] for e in ev))
         with patch.object(calendario, "_proximo_balance", side_effect=lambda s: "2027-01-20" if s == "AAPL" else None), \
+             patch.object(calendario, "_nasdaq_dia", side_effect=lambda d: {"MSFT": "después del cierre"} if d == dt.date(2027, 1, 27) else {}), \
              patch.object(calendario, "_hoy", return_value=dt.date(2027, 1, 2)):
             r = calendario.eventos(["AAPL"], dias=30)
         bal = [e for e in r["eventos"] if e["tipo"] == "balance"]
-        self.assertEqual(len(bal), 1)
+        self.assertEqual([(e["ticker"], e["fecha"], e["fuente"]) for e in bal],
+                         [("AAPL", "2027-01-20", "Yahoo Finance"), ("MSFT", "2027-01-27", "Nasdaq")])
         self.assertTrue(bal[0]["tuyo"])
+        self.assertEqual(bal[1]["hora"], "después del cierre")
+        with patch.object(calendario.requests, "get", side_effect=OSError("caído")):
+            self.assertIsNone(calendario._nasdaq_dia(dt.date(2030, 1, 7)))
         self.assertEqual(r["eventos"], sorted(r["eventos"], key=lambda e: (e["fecha"], e["tipo"] != "macro", e["titulo"])))
 
 

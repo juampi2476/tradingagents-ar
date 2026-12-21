@@ -2035,7 +2035,7 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
       <div class="card">
         <div class="ctit"><h4>📅 Agenda del mercado</h4><span class="sub">Próximas 6 semanas</span></div>
         <div id="calLista"><div class="vacio"><span class="spin"></span> Cargando…</div></div>
-        <div class="nota">Datos de INDEC, Reserva Federal y BLS (EE.UU.) según sus calendarios oficiales. Los balances son fechas estimadas por Yahoo Finance hasta que cada empresa las confirma; en ⭐ los de activos que seguís.</div>
+        <div class="nota">Datos de INDEC, Reserva Federal y BLS (EE.UU.) según sus calendarios oficiales. Los balances son fechas de Nasdaq y Yahoo Finance, estimadas hasta que cada empresa las confirma; en ⭐ los de activos que seguís.</div>
       </div>
     </div>
   </div>
@@ -3236,7 +3236,7 @@ async function cargarCalendario(){
   j.eventos.forEach(e => {
     if(e.fecha !== ult){ html += `<div class="cal-dia">${esc(dia(e.fecha).replace(/^./, c => c.toUpperCase()))}</div>`; ult = e.fecha; }
     const tg = e.tipo === "balance" ? `<span class="tg balance">BALANCE</span>` : `<span class="tg ${esc(e.pais)}">${e.pais === "AR" ? "ARGENTINA" : "EE.UU."}</span>`;
-    html += `<div class="cal-ev ${e.tuyo ? "tuyo" : ""}">${tg}<div style="flex:1">${e.tuyo ? "⭐ " : ""}${esc(e.titulo)}${e.hora ? ` <span class="sub">· ${esc(e.hora)} h</span>` : ""}</div><span class="sub">${esc(e.fuente)}</span></div>`;
+    html += `<div class="cal-ev ${e.tuyo ? "tuyo" : ""}">${tg}<div style="flex:1">${e.tuyo ? "⭐ " : ""}${esc(e.titulo)}${e.hora ? ` <span class="sub">· ${esc(e.hora)}${/^\d/.test(e.hora) ? " h" : ""}</span>` : ""}</div><span class="sub">${esc(e.fuente)}</span></div>`;
   });
   $("#calLista").innerHTML = html || `<div class="vacio">No hay eventos en las próximas semanas.</div>`;
 }
