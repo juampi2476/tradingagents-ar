@@ -379,14 +379,41 @@ def _link_mp_valido(link: str) -> bool:
         return False
 
 
-def _cancelar_pendientes(email: str) -> None:
+def _cancelar_mp(pid: str) -> None:
+    """Idempotente: una suscripción ya cancelada es una baja confirmada, no un error."""
+    if not RE_ID.fullmatch(pid):
+        raise ErrorMP("identificador de suscripción inválido")
+    actual = _mp("GET", f"/preapproval/{pid}")
+    if str(actual.get("id")) != pid:
+        raise ErrorMP("suscripción inesperada")
+    if actual.get("status") == "cancelled":
+        return
+    try:
+        j = _mp("PUT", f"/preapproval/{pid}", json={"status": "cancelled"})
+        if j.get("status") == "cancelled" and str(j.get("id")) == pid:
+            return
+    except ErrorMP:
+        pass
+    actual = _mp("GET", f"/preapproval/{pid}")
+    if str(actual.get("id")) != pid or actual.get("status") != "cancelled":
+        raise ErrorMP("Mercado Pago no confirmó la cancelación")
+
+
+def _cancelar_pendientes(email: str, estricta: bool = False) -> None:
+    fallos = False
     for ev in db.ejecutar("SELECT clave FROM suscripciones_eventos WHERE clave LIKE ?", (f"cancelar:%:{email}",), todos=True) or []:
-        pid = ev["clave"].split(":")[1]
+        # LIKE puede contener comodines en el mail: verificar el destinatario exacto.
+        _, pid, destinatario = ev["clave"].split(":", 2)
+        if destinatario != email:
+            continue
         try:
-            _mp("PUT", f"/preapproval/{pid}", json={"status": "cancelled"})
+            _cancelar_mp(pid)
             db.ejecutar("DELETE FROM suscripciones_eventos WHERE clave=?", (ev["clave"],))
         except ErrorMP:
+            fallos = True
             LOG.warning("no se pudo cancelar la suscripción anterior; se reintenta en la próxima sincronización")
+    if fallos and estricta:
+        raise ErrorMP("quedó una suscripción anterior pendiente de cancelación")
 
 
 def _facturas(pid: str) -> list[dict]:
@@ -502,10 +529,11 @@ def sincronizar(email: str, forzar: bool = False) -> dict | None:
 
 def dar_de_baja(email: str) -> dict:
     f = _fila(email)
-    if not f or not f.get("preapproval_id") or f.get("estado") in ("cancelled", None):
+    if not f or not f.get("preapproval_id") or not f.get("estado"):
         raise HTTPException(400, "No tenés una suscripción activa.")
     try:
-        _mp("PUT", f"/preapproval/{f['preapproval_id']}", json={"status": "cancelled"})
+        _cancelar_mp(f["preapproval_id"])
+        _cancelar_pendientes(email, estricta=True)
     except ErrorMP as e:
         raise HTTPException(502, f"No se pudo cancelar en Mercado Pago: {e}. Probá de nuevo en unos minutos.")
     _sincronizar(_fila(email))
@@ -601,9 +629,10 @@ def confirmar_tramite(token: str) -> str:
         return "No encontramos una suscripción activa con ese mail."
     pid = f["preapproval_id"]
     try:
-        _mp("PUT", f"/preapproval/{pid}", json={"status": "cancelled"})
+        _cancelar_mp(pid)
+        _cancelar_pendientes(t["email"], estricta=True)
     except ErrorMP:
-        return "No pudimos cancelar en Mercado Pago en este momento. Probá de nuevo en unos minutos con el mismo enlace."
+        return "No pudimos confirmar todas las cancelaciones en Mercado Pago en este momento. Probá de nuevo en unos minutos con el mismo enlace."
     resultado = "suscripción cancelada; no se te vuelve a cobrar y conservás el plan hasta el final del período pago."
     alta = _fecha(f.get("alta"))
     if t["tipo"] == "arrepentimiento":

@@ -379,6 +379,36 @@ class SuscripcionesTest(unittest.TestCase):
         self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")
         self.assertEqual(self.mp.subs[viejo]["status"], "authorized")
 
+    def test_baja_de_cambio_pendiente_cancela_ambas_renovaciones(self):
+        self._vencer_prueba()
+        _, viejo = self._suscribir("investor")
+        self.mp.autorizar(viejo)
+        self.mp.cobrar(viejo)
+        sus.sincronizar(EMAIL, forzar=True)
+        _, nuevo = self._suscribir("quantpro")
+        sus.dar_de_baja(EMAIL)
+        self.assertEqual(self.mp.subs[viejo]["status"], "cancelled")
+        self.assertEqual(self.mp.subs[nuevo]["status"], "cancelled")
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "investor")
+
+    def test_reintentar_devolucion_no_repite_baja_ya_confirmada(self):
+        self._vencer_prueba()
+        _, pid = self._suscribir("quantpro")
+        self.mp.autorizar(pid)
+        self.mp.cobrar(pid)
+        sus.sincronizar(EMAIL, forzar=True)
+        _, mails = self._tramite("arrepentimiento")
+        self.mp.subs[pid]["status"] = "cancelled"
+        def proveedor(metodo, url, **kw):
+            if metodo == "PUT" and url.endswith(pid):
+                return Respuesta(400, {})
+            return self.mp(metodo, url, **kw)
+        with patch.object(sus.requests, "request", side_effect=proveedor):
+            r = self._confirmar(mails)
+        self.assertIn("devuelto", r.text)
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+        self.assertEqual(len(self.mp.devoluciones), 1)
+
     def test_arrepentimiento_fallido_no_informa_devolucion_exitosa(self):
         self._vencer_prueba()
         _, pid = self._suscribir("quantpro")
