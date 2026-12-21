@@ -1910,11 +1910,11 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
         <div class="err" id="segErr"></div>
       </div>
       <div class="card">
-        <div class="ctit"><h4>✉️ Mail semanal <button type="button" class="edu-help" data-edu-topic="seguimiento" aria-label="Abrir tutorial">?</button></h4></div>
-        <label class="switch"><input type="checkbox" id="prefSem" onchange="guardarPrefs()"> Mandarme cada semana el avance de mis estrategias</label>
-        <label for="prefDia">Día</label>
+        <div class="ctit"><h4>✉️ Mail de seguimiento <button type="button" class="edu-help" data-edu-topic="seguimiento" aria-label="Abrir tutorial">?</button></h4></div>
+        <label class="switch"><input type="checkbox" id="prefSem" onchange="guardarPrefs()"> Mandarme por mail el avance de mis estrategias</label>
+        <label for="prefDia">Día de la semana (para los activos con mail semanal o quincenal)</label>
         <select id="prefDia" onchange="guardarPrefs()"><option value="0">Lunes</option><option value="1">Martes</option><option value="2">Miércoles</option><option value="3">Jueves</option><option value="4">Viernes</option><option value="5">Sábado</option><option value="6">Domingo</option></select>
-        <div class="nota">Llega a <b id="prefMail"></b> alrededor de las 10 de la mañana.</div>
+        <div class="nota">Llega a <b id="prefMail"></b> alrededor de las 10 de la mañana (y a las 17:30 para los activos con mail dos veces por día). Cada cuánto llega cada activo lo elegís en su tarjeta, abajo. El diario y el de dos veces por día son del plan Quant Pro.</div>
         <button class="btn2" style="margin-top:12px" id="ahoraBtn" onclick="enviarAhora()">📨 Mandarme el informe ahora</button>
       </div>
     </div>
@@ -2643,7 +2643,7 @@ function pintarSeguir(){
   $("#rAvance").innerHTML = av?.texto ? `<div class="avance">📈 <b>Avance de tu estrategia.</b> ${esc(av.texto)}${av.stop_tocado ? " ⚠️ Tocó el stop loss anterior." : ""}${av.objetivo_tocado ? " 🎯 Llegó al objetivo anterior." : ""}</div>` : "";
   const seguido = (USR.lista || []).includes(tk);
   $("#rSeguir").innerHTML = seguido
-    ? `<div class="seguir-cta">⭐ Seguís <b>${esc(tk)}</b>: cada ${DIAS[USR.dia_mail || 0]} te llega el avance. <button class="mini" onclick="vista('estrategias')">Ver mis estrategias</button></div>`
+    ? `<div class="seguir-cta">⭐ Seguís <b>${esc(tk)}</b>: te llega el avance por mail. En Mis estrategias elegís cada cuánto. <button class="mini" onclick="vista('estrategias')">Ver mis estrategias</button></div>`
     : `<div class="seguir-cta">⭐ <span style="flex:1">¿Querés que los agentes sigan <b>${esc(tk)}</b> y te manden el avance por mail cada semana?</span><button class="btn2" onclick="seguirActual()">Seguir ${esc(tk)}</button></div>`;
 }
 async function seguirActual(){
@@ -2824,10 +2824,12 @@ async function cargarEstrategias(){
     if(h.length >= 2 && h[0].precio && u.precio){ const v = (u.precio / h[0].precio - 1) * 100; av = `<div class="avance">Desde que lo seguís (${fc(h[0].fecha)}) el precio ${v >= 0 ? "subió" : "bajó"} <b class="${cls(v)}">${nf(Math.abs(v),1)}%</b> en pesos. ${h.length} análisis guardados.</div>`; }
     return `<div class="est-card"><div class="est-cab">
         <div><h3>${esc(s.ticker)} ${u ? `<span class="bd ${esc(u.decision)}">${esc(u.decision)}</span>` : ""}</h3>
-          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · $ ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail semanal, o tocá Analizar ahora."}</div></div>
+          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · $ ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
       ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
       ${av}
+      <label>Cada cuánto te llega ${esc(s.ticker)} por mail</label>
+      <select data-tk="${esc(s.ticker)}" onchange="guardarFrecuencia(this)" style="max-width:340px">${FRECS.map(([v, t]) => `<option value="${v}" ${(s.frecuencia || "semanal") === v ? "selected" : ""}>${t}</option>`).join("")}</select>
       <label>Tu estrategia para ${esc(s.ticker)}</label>
       <textarea rows="2" data-tk="${esc(s.ticker)}" onchange="guardarEstrategia(this)" placeholder="Precio de compra, objetivo, hasta cuándo pensás tenerlo… Los agentes lo leen en cada análisis.">${esc(s.estrategia || "")}</textarea>
       ${h.length ? `<div class="linea">${h.map(x => `<a class="p ${esc(x.decision)}" href="?r=${esc(x.id)}" title="$ ${nf(x.precio)}">${fc(x.fecha)}<b>${esc(x.decision)}</b></a>`).join("")}</div>` : ""}
@@ -2883,6 +2885,15 @@ async function seguirNuevo(){
   if(!t){ $("#segErr").textContent = "Escribí un ticker."; return; }
   try { await api("seguir", {method:"POST", body:{ticker:t, tipo: $("#sTipo").value || null, estrategia: $("#sEst").value}}); $("#sTk").value = ""; $("#sEst").value = ""; toast(`⭐ Ahora seguís ${t}`); cargarEstrategias(); }
   catch(e){ $("#segErr").textContent = e.message; }
+}
+const FRECS = [["2xdia", "Dos veces por día (10:00 y 17:30, días hábiles) · Quant Pro"], ["diaria", "Diaria (10:00, días hábiles) · Quant Pro"],
+  ["semanal", "Semanal (el día que elegiste arriba)"], ["quincenal", "Quincenal (cada 2 semanas, el día que elegiste)"], ["mensual", "Mensual (primer día hábil del mes)"]];
+async function guardarFrecuencia(el){
+  const previo = (ESTR?.seguidos || []).find(x => x.ticker === el.dataset.tk)?.frecuencia || "semanal";
+  try { await api("seguimiento/frecuencia", {method:"POST", body:{ticker: el.dataset.tk, frecuencia: el.value}});
+    const s = (ESTR?.seguidos || []).find(x => x.ticker === el.dataset.tk); if(s) s.frecuencia = el.value;
+    toast(`${el.dataset.tk}: mail ${el.options[el.selectedIndex].text.split(" (")[0].toLowerCase()}`); }
+  catch(e){ el.value = previo; toast(e.message); }
 }
 async function guardarEstrategia(el){ try { await api("estrategia", {method:"POST", body:{ticker: el.dataset.tk, estrategia: el.value}}); toast("Estrategia guardada"); } catch(e){ toast(e.message); } }
 async function dejarSeguir(t){ if(!confirm(`¿Dejar de seguir ${t}? El historial de análisis queda guardado.`)) return; try { await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); cargarEstrategias(); } catch(e){ toast(e.message); } }

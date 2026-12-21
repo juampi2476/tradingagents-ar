@@ -530,6 +530,11 @@ class PedidoSeguir(PedidoBase):
     estrategia: Optional[str] = ""
 
 
+class PedidoFrecuencia(PedidoBase):
+    ticker: str
+    frecuencia: str
+
+
 @app.get("/api/estrategias")
 def estrategias(request: Request):
     e = _requiere_sesion(request)
@@ -561,6 +566,21 @@ def estrategia(p: PedidoSeguir, request: Request):
     e = _requiere_sesion(request)
     db.guardar_estrategia(e, p.ticker.strip().upper(), (p.estrategia or "").strip())
     return {"ok": True}
+
+
+@app.post("/api/seguimiento/frecuencia")
+def frecuencia_seguimiento(p: PedidoFrecuencia, request: Request):
+    e = _requiere_sesion(request)
+    f = (p.frecuencia or "").strip()
+    if f not in seguimiento.FRECUENCIAS:
+        raise HTTPException(400, "Frecuencia inválida.")
+    if f in seguimiento.FRECUENCIAS_ALTAS:
+        planes.requiere_plan(e, "frecuencia_alta")
+    t = p.ticker.strip().upper()
+    if t not in {s["ticker"] for s in db.seguimientos(e)}:
+        raise HTTPException(404, "No seguís ese activo.")
+    db.guardar_frecuencia(e, t, f)
+    return {"ok": True, "frecuencia": f}
 
 
 @app.delete("/api/seguir/{ticker}")
@@ -1495,14 +1515,19 @@ def quant_enviar(request: Request):
 
 
 @app.post("/api/tareas/semanal")
-def tarea_semanal(request: Request, token: str = ""):
+def tarea_semanal(request: Request, token: str = "", turno: str = "manana"):
     if os.getenv("TAREA_TOKEN") and token != os.getenv("TAREA_TOKEN"):
         raise HTTPException(401, "Token inválido.")
     if seguimiento.ESTADO["corriendo"]:
         return {"iniciada": False, "corriendo": True}
     url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
 
+    turno = turno if turno in seguimiento.TURNOS else "manana"
+
     def correr():
+        if turno == "tarde":      # 17:30: solo los activos con mail dos veces por día
+            seguimiento.correr_semanal(url, turno="tarde")
+            return
         try:
             planes.tarea_diaria()     # reconcilia suscripciones por si se perdió algún aviso de Mercado Pago
         except Exception:  # noqa: BLE001

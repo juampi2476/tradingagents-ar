@@ -21,6 +21,37 @@ from .agentes.grafo import TradingAgentsAR
 ESTADO = {"corriendo": False, "inicio": None, "fin": None, "log": [], "enviados": 0, "errores": 0}
 _LOCK = threading.Lock()
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+AR = dt.timezone(dt.timedelta(hours=-3))
+# Frecuencia del mail de cada activo seguido. Las dos primeras son del plan Quant Pro.
+FRECUENCIAS = {"2xdia": "dos veces por día", "diaria": "diaria", "semanal": "semanal",
+               "quincenal": "quincenal", "mensual": "mensual"}
+FRECUENCIAS_ALTAS = ("2xdia", "diaria")
+TURNOS = ("manana", "tarde")     # 10:00 y 17:30 (hora argentina), lo dispara GitHub Actions
+
+
+def le_toca(seg: dict, dia_mail: int, ahora: dt.datetime, turno: str = "manana", plan_alto: bool = True) -> bool:
+    """¿Corresponde mandar este activo en esta corrida?
+    2xdia: días hábiles a la mañana y a la tarde · diaria: días hábiles a la mañana ·
+    semanal / quincenal: el día elegido, cada 7 / 14 días · mensual: el primer día hábil del mes."""
+    f = seg.get("frecuencia") or "semanal"
+    if f not in FRECUENCIAS or (f in FRECUENCIAS_ALTAS and not plan_alto):
+        f = "semanal"
+    local = ahora.astimezone(AR)
+    hoy, habil = local.date(), local.weekday() < 5
+    ult = None
+    if seg.get("ultimo_envio"):
+        try:
+            ult = dt.datetime.fromisoformat(seg["ultimo_envio"]).astimezone(AR)
+        except ValueError:
+            ult = None
+    if turno == "tarde":
+        return f == "2xdia" and habil and (ult is None or local - ult >= dt.timedelta(hours=4))
+    if f in FRECUENCIAS_ALTAS:
+        return habil and (ult is None or ult.date() < hoy)
+    if f == "mensual":
+        return habil and (ult is None or (ult.year, ult.month) != (hoy.year, hoy.month))
+    minimo = 13 if f == "quincenal" else 6
+    return local.weekday() == int(dia_mail or 0) and (ult is None or (hoy - ult.date()).days >= minimo)
 
 
 def _fecha_corta(iso: str | None) -> str:
@@ -148,14 +179,14 @@ def _mail_semanal(email: str, resultados: list, url_base: str) -> tuple[str, str
         except Exception:  # noqa: BLE001
             pass
     resumen = ", ".join(f"{r['ticker']}: {r['decision']['decision']}" for r in resultados if "decision" in r)
-    asunto = f"Tu semana en el mercado — {resumen}" if resumen else "Tu semana en el mercado"
+    asunto = f"El avance de tus estrategias — {resumen}" if resumen else "El avance de tus estrategias"
     cuerpo = ('<html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1f2937">'
               '<div style="max-width:660px;margin:0 auto;padding:18px;background:#fff">'
               '<div style="background:linear-gradient(135deg,#111827,#312e81);color:#fff;padding:20px;border-radius:14px">'
-              f'<div style="font-size:12px;opacity:.75">TradingAgents-AR · seguimiento semanal · {dt.date.today().strftime("%d/%m/%Y")}</div>'
+              f'<div style="font-size:12px;opacity:.75">TradingAgents-AR · seguimiento · {dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M")}</div>'
               '<div style="font-size:22px;font-weight:800;margin-top:4px">El avance de tus estrategias</div></div>'
               + pf_html + "".join(filas) +
-              f'<p style="font-size:12px;color:#6b7280;margin-top:20px">Para cambiar el día del mail, dejar de seguir un activo o '
+              f'<p style="font-size:12px;color:#6b7280;margin-top:20px">Para cambiar cada cuánto te llega cada activo, dejar de seguir uno o '
               f'anotar tu estrategia, entrá a <a href="{url_base}#estrategias">Mis estrategias</a>.</p>'
               '<p style="font-size:11px;color:#9ca3af">Sistema experimental de agentes de IA. No es asesoramiento financiero.</p>'
               '</div></body></html>')
@@ -168,8 +199,10 @@ def _log(txt):
     print("[semanal]", txt, flush=True)
 
 
-def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: bool = False):
-    """Recorre los usuarios y manda el informe a los que les toca hoy (y no lo recibieron en 6 días)."""
+def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: bool = False, turno: str = "manana"):
+    """Recorre los usuarios y les manda un mail con los activos a los que les toca en esta corrida,
+    según la frecuencia elegida para cada uno (ver le_toca)."""
+    turno = turno if turno in TURNOS else "manana"
     with _LOCK:
         if ESTADO["corriendo"]:
             return False
@@ -182,17 +215,14 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
         _log(f"{len(usuarios)} usuario(s) con activos seguidos")
         for u in usuarios:
             email = u["email"]
-            if not forzar_email and not ignorar_dia and int(u.get("dia_mail") or 0) != hoy.weekday():
-                continue
             if not forzar_email and not suscripciones.alcanza(email, "investor"):
-                _log(f"{email}: su plan no incluye el informe semanal")
+                _log(f"{email}: su plan no incluye el mail de seguimiento")
                 continue
             segs = db.seguimientos(email)
-            if not forzar_email:
-                recientes = [s for s in segs if s.get("ultimo_envio") and
-                             (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(s["ultimo_envio"])).days < 6]
-                if segs and len(recientes) == len(segs):
-                    _log(f"{email}: ya recibió el informe esta semana")
+            if not forzar_email and not ignorar_dia:
+                alto = suscripciones.alcanza(email, "quantpro")
+                segs = [s for s in segs if le_toca(s, u.get("dia_mail"), hoy, turno, alto)]
+                if not segs:
                     continue
             resultados = []
             for s in segs:
@@ -218,13 +248,14 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
                         _log(f"{email}: WhatsApp {'enviado' if r_wa[0] else 'NO enviado'} ({r_wa[1]})")
                 except Exception as e:  # noqa: BLE001
                     _log(f"{email}: WhatsApp con error ({type(e).__name__})")
-        # analista quant: a cada usuario según la frecuencia que eligió
-        try:
-            from . import quant_envio
-            ESTADO["enviados"] += quant_envio.correr(url_base, log=_log, forzar_email=forzar_email)
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            _log(f"analista quant: error {e}")
+        # analista quant: a cada usuario según la frecuencia que eligió (solo en la corrida de la mañana)
+        if turno == "manana" or forzar_email:
+            try:
+                from . import quant_envio
+                ESTADO["enviados"] += quant_envio.correr(url_base, log=_log, forzar_email=forzar_email)
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                _log(f"analista quant: error {e}")
         db.marcar_tarea("semanal", f"ok: {ESTADO['enviados']} mails, {ESTADO['errores']} errores")
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
