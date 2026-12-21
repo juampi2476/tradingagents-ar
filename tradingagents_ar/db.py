@@ -133,6 +133,16 @@ def ejecutar(sql: str, params: tuple = (), uno: bool = False, todos: bool = Fals
 def iniciar():
     for s in ESQUEMA:
         ejecutar(s)
+    _agregar_columna("seguimientos", "frecuencia", "TEXT DEFAULT 'semanal'")
+
+
+def _agregar_columna(tabla: str, col: str, tipo: str):
+    """Agrega una columna nueva sin tocar los datos existentes (no hace nada si ya está)."""
+    if ES_PG:
+        ejecutar(f"ALTER TABLE {tabla} ADD COLUMN IF NOT EXISTS {col} {tipo}")
+        return
+    if col not in {r["name"] for r in ejecutar(f"PRAGMA table_info({tabla})", todos=True)}:
+        ejecutar(f"ALTER TABLE {tabla} ADD COLUMN {col} {tipo}")
 
 
 def ahora() -> str:
@@ -296,6 +306,10 @@ def guardar_estrategia(email: str, ticker: str, estrategia: str):
 def seguimientos(email: str, solo_activos: bool = True) -> list:
     sql = "SELECT * FROM seguimientos WHERE email=?" + (" AND activo=1" if solo_activos else "") + " ORDER BY ticker"
     return ejecutar(sql, (email,), todos=True)
+
+
+def guardar_frecuencia(email: str, ticker: str, frecuencia: str):
+    ejecutar("UPDATE seguimientos SET frecuencia=? WHERE email=? AND ticker=?", (frecuencia, email, ticker))
 
 
 def marcar_envio(email: str, ticker: str):

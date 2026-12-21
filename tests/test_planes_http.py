@@ -60,3 +60,24 @@ class PlanesHTTP(unittest.TestCase):
                 self.assertEqual(exc.exception.status_code,402)
                 self.assertEqual(S.uso_mes(email),v['uso']['tope'])
                 self.assertEqual(S.max_activos_cartera(email),5 if plan=='free' else None)
+
+
+class FrecuenciaHTTP(unittest.TestCase):
+    setUp = PlanesHTTP.setUp
+
+    def test_frecuencia_por_activo_y_plan(self):
+        for plan, h in self.headers.items():
+            with self.subTest(plan=plan):
+                email = A.db.email_de_sesion(h['x-sesion'])
+                A.db.seguir(email, 'YPF', 'accion')
+                r = self.cli.post('/api/seguimiento/frecuencia', headers=h, json={'ticker': 'YPF', 'frecuencia': 'mensual'})
+                self.assertEqual(r.status_code, 200, r.text)
+                r = self.cli.post('/api/seguimiento/frecuencia', headers=h, json={'ticker': 'YPF', 'frecuencia': '2xdia'})
+                self.assertEqual(r.status_code, 200 if plan == 'quantpro' else 402, r.text)
+                esperado = '2xdia' if plan == 'quantpro' else 'mensual'
+                self.assertEqual(A.db.seguimientos(email)[0]['frecuencia'], esperado)
+                r = self.cli.post('/api/seguimiento/frecuencia', headers=h, json={'ticker': 'YPF', 'frecuencia': 'horaria'})
+                self.assertEqual(r.status_code, 400)
+                r = self.cli.post('/api/seguimiento/frecuencia', headers=h, json={'ticker': 'KO', 'frecuencia': 'semanal'})
+                self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.cli.post('/api/seguimiento/frecuencia', json={'ticker': 'YPF', 'frecuencia': 'semanal'}).status_code, 401)
