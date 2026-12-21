@@ -24,7 +24,7 @@ from .instrumentos import NOMBRES
 AR = dt.timezone(dt.timedelta(hours=-3))
 MAX_ACCIONES = 70
 MAX_CEDEARS = 120
-UNIVERSOS = ("acciones", "cedears", "sp500", "ndx", "dow", "brasil", "europa", "japon", "cripto", "etfs")
+UNIVERSOS = ("acciones", "cedears", "bonos", "sp500", "ndx", "dow", "brasil", "europa", "japon", "cripto", "etfs")
 PERIODOS = {"1D": 1, "1S": 5, "1M": 21, "3M": 63, "YTD": None, "1A": 252}
 TTL = {"1D": 300, "otro": 1800}          # segundos de caché
 
@@ -213,13 +213,23 @@ def _indice(universo: str, periodo: str) -> list:
         monto = float(diario.dropna().tail(20).mean() or 0)
         if monto <= 0:
             continue
-        out.append({"ticker": s, "nombre": nombre, "sector": sector, "pct": v, "precio": round(float(c.iloc[-1]), 2),
-                    "monto": round(monto)})
+        out.append({"ticker": s, "yahoo": col, "nombre": nombre, "sector": sector, "pct": v,
+                    "precio": round(float(c.iloc[-1]), 2), "monto": round(monto)})
     out.sort(key=lambda r: -r["monto"])
     return out
 
 
 def calcular(universo: str, periodo: str) -> dict:
+    if universo == "bonos":
+        from . import bonos
+        filas = bonos.filas_mapa()
+        if periodo != "1D":
+            filas = _con_periodo(filas, periodo, ".BA")
+        return {"universo": universo, "periodo": periodo, "filas": filas, "resumen": _resumen(filas), "moneda": "ARS",
+                "tamano": "monto operado hoy, en pesos",
+                "fuente": "data912 (paneles de bonos y letras de BYMA, con demora)" if periodo == "1D" else
+                "Yahoo Finance (cierres diarios de BYMA, con demora)",
+                "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M")}
     if universo not in ("acciones", "cedears"):
         filas = _indice(universo, periodo)
         moneda, fuente = MONEDAS[universo], "Yahoo Finance (cierres diarios, con demora)"

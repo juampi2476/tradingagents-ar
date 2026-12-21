@@ -141,7 +141,7 @@ def correr(ticker: str, desde: str, hasta: str, cada_n_ruedas: int = 5, tipo: st
 
     tabla = {}
     ccl = None
-    if CONFIG["medir_en_ccl"] and not inst.es_futuro:
+    if CONFIG["medir_en_ccl"] and not inst.es_futuro and not inst.es_exterior:
         ccl = mercado.serie_ccl(hasta, (pd.Timestamp(hasta) - pd.Timestamp(desde)).days + 30)
     for nombre, sim in resultados.items():
         fila = {f"{k} (ARS)": v for k, v in metricas(sim["equity"]).items()}

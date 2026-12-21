@@ -1244,7 +1244,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <h3 class="form-heading">Nuevo análisis</h3>
       <div class="fila">
         <div><label for="ticker">Ticker</label><input id="ticker" list="lista" placeholder="AAPL, GGAL, DLR/ENE27…" required style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div>
-        <div><label for="tipo">Tipo</label><select id="tipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div>
+        <div><label for="tipo">Tipo</label><select id="tipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option><option value="exterior">Del exterior (EE.UU., cripto…)</option></select></div>
       </div>
       <datalist id="lista"></datalist>
       <div class="chips" id="chips"></div>
@@ -1952,13 +1952,13 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
     <div class="workspace-title"><h2>Mercados</h2><p>Todo el mercado de un vistazo: mapa de calor, lo que más se movió en la semana, un filtro de activos, un comparador y la agenda de datos y balances.</p></div>
     <div class="subtabs" id="mkTabs" style="margin:0 0 14px">
       <button data-m="mapa" class="on">🔥 Mapa de calor</button><button data-m="ranking">🏆 Ranking semanal</button>
-      <button data-m="screener">🔎 Screener</button><button data-m="comparar">⚖️ Comparador</button><button data-m="calendario">📅 Calendario</button>
+      <button data-m="screener">🔎 Screener</button><button data-m="comparar">⚖️ Comparador</button><button data-m="calendario">📅 Calendario</button><button data-m="bonos">💵 Bonos</button>
     </div>
     <div id="mk-mapa">
     <div class="card hm">
       <div class="hm-bar">
         <span>Mapa</span><select id="hmUni" aria-label="Mapa">
-          <optgroup label="Argentina"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option></optgroup>
+          <optgroup label="Argentina"><option value="acciones">Acciones BYMA</option><option value="cedears">CEDEARs BYMA</option><option value="bonos">Bonos y letras BYMA</option></optgroup>
           <optgroup label="Estados Unidos"><option value="sp500">S&amp;P 500</option><option value="ndx">Nasdaq 100</option><option value="dow">Dow Jones 30</option></optgroup>
           <optgroup label="Resto del mundo"><option value="brasil">Brasil · Ibovespa (principales)</option><option value="europa">Europa · Euro Stoxx 50</option><option value="japon">Japón · Nikkei 225 (principales)</option></optgroup>
           <optgroup label="Otros"><option value="cripto">Cripto (las 30 más grandes)</option><option value="etfs">ETFs (índices, sectores, países, materias primas, bonos)</option></optgroup>
@@ -2028,6 +2028,26 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
           <div class="tabla-scroll" style="margin-top:12px"><table class="sc-tabla" id="cmpTabla"></table></div>
           <div class="nota" id="cmpNota"></div>
         </div>
+      </div>
+    </div>
+
+    <div id="mk-bonos" class="oculto">
+      <div class="card">
+        <div class="ctit"><h4>💵 Bonos soberanos en dólares</h4><span class="sub" id="bnHora"></span></div>
+        <div class="nota" id="bnRp" style="margin:0 0 10px"></div>
+        <div class="scroll"><table class="tbl" id="bnSob"><tbody><tr><td><span class="spin"></span> Cargando…</td></tr></tbody></table></div>
+        <div class="nota" id="bnPares"></div>
+      </div>
+      <div class="card">
+        <div class="ctit"><h4>📈 Curva de rendimientos en dólares</h4><span class="sub">TIR contra duration</span></div>
+        <div id="bnCurva" style="height:320px"></div>
+        <div class="nota">Cada punto es un bono: cuanto más a la derecha, más largo (más sensible a las tasas); cuanto más arriba, más rinde. Los Globales (ley Nueva York) suelen rendir menos que los Bonares (ley argentina) porque dan más protección legal.</div>
+      </div>
+      <div class="card">
+        <div class="ctit"><h4>🧾 Bonos que ajustan por inflación (CER)</h4><span class="sub">TIR real: lo que rinden por encima de la inflación</span></div>
+        <div class="scroll"><table class="tbl" id="bnCer"><tbody><tr><td><span class="spin"></span> Cargando…</td></tr></tbody></table></div>
+        <div id="bnCurvaCer" style="height:260px;margin-top:12px"></div>
+        <div class="nota" id="bnNota"></div>
       </div>
     </div>
 
@@ -2456,7 +2476,8 @@ function mostrar(res, mail){
   RES = res; const P = res.paquete || {}, d = res.decision, I = P.instrumento || {ticker: res.ticker, tipo: res.tipo}, R = P.resumen || {};
   $("#formSec").style.display = "none"; $("#resultado").style.display = "block"; $("#nuevoBtn").style.display = "";
   $("#rTicker").textContent = I.ticker; $("#rNombre").textContent = I.nombre || ""; $("#rTipo").textContent = I.tipo;
-  $("#rPrecio").innerHTML = `$ ${nf(R.ultimo)} <span class="${cls(R.var_1d)}" style="font-size:16px">${pc(R.var_1d)}</span>`;
+  const CUR = I.tipo === "exterior" ? MON_RES(I.moneda) : "$";
+  $("#rPrecio").innerHTML = `${CUR} ${nf(R.ultimo)} <span class="${cls(R.var_1d)}" style="font-size:16px">${pc(R.var_1d)}</span>`;
   const A = P.arbitraje;
   $("#rPrecioSub").textContent = A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
   $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision;
@@ -2470,7 +2491,7 @@ function mostrar(res, mail){
   $("#pExp").textContent = Math.round(d.exposicion*100) + "%"; $("#mExp").style.width = d.exposicion*100 + "%";
   $("#pConf").textContent = Math.round(d.confianza*100) + "%"; $("#mConf").style.width = d.confianza*100 + "%";
   $("#pStop").textContent = "-" + nf(d.stop_loss_pct, 1) + "%"; $("#pTp").textContent = "+" + nf(d.take_profit_pct, 1) + "%";
-  if(R.ultimo){ $("#pStopP").textContent = "$ " + nf(R.ultimo*(1-d.stop_loss_pct/100)); $("#pTpP").textContent = "$ " + nf(R.ultimo*(1+d.take_profit_pct/100)); }
+  if(R.ultimo){ $("#pStopP").textContent = CUR + " " + nf(R.ultimo*(1-d.stop_loss_pct/100)); $("#pTpP").textContent = CUR + " " + nf(R.ultimo*(1+d.take_profit_pct/100)); }
   $("#pHor").textContent = d.horizonte_dias + " días";
 
   const k = [
@@ -2484,7 +2505,7 @@ function mostrar(res, mail){
   $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");
 
   // monedas
-  const ops = [["ars","Pesos"]]; if(A) ops.push(["usd","USD CCL"]); if(P.externo) ops.push(["ext", I.externo + " (USD)"]);
+  const ops = [["ars", I.tipo === "exterior" ? (I.moneda || "USD") : "Pesos"]]; if(A) ops.push(["usd","USD CCL"]); if(P.externo) ops.push(["ext", I.externo + " (USD)"]);
   moneda = "ars";
   $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v==="ars"?"on":""}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); if(!$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv"); });
@@ -2500,8 +2521,18 @@ function simboloTV(){
   const P = RES?.paquete || {}, I = P.instrumento || {ticker: RES?.ticker, tipo: RES?.tipo};
   if(moneda === "ext" && I.externo) return I.externo;
   if(I.tipo === "futuro") return "MATBAROFEX:" + String(I.ticker || "").replace("/", "");
+  if(I.tipo === "exterior") return tvExterior(I.ticker);
   return "BCBA:" + I.ticker;
 }
+// símbolo de Yahoo -> TradingView (BTC-USD -> BTCUSD, PETR4.SA -> BMFBOVESPA:PETR4, 7203.T -> TSE:7203, BRK-B -> BRK.B)
+function tvExterior(t){
+  t = String(t || "");
+  if(t.endsWith("-USD")) return "COINBASE:" + t.replace("-USD", "USD");
+  const suf = {".SA":"BMFBOVESPA:", ".T":"TSE:", ".DE":"XETR:", ".PA":"EURONEXT:", ".AS":"EURONEXT:", ".MI":"MIL:", ".MC":"BME:", ".BR":"EURONEXT:", ".HE":"OMXHEX:", ".IR":"EURONEXT:"};
+  for(const [k, v] of Object.entries(suf)) if(t.endsWith(k)) return v + t.slice(0, -k.length);
+  return t.replace("-", ".");
+}
+function MON_RES(m){ return ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥", GBP:"£", CHF:"CHF", CAD:"C$", MXN:"MX$"}[m] || "US$"); }
 var TV_SIMBOLO = null;
 function fuenteGrafico(f){
   const tv = f === "tv";
@@ -2526,7 +2557,7 @@ function fuenteGrafico(f){
 document.addEventListener("click", ev => { const b = ev.target.closest("#segFuente button"); if(b && RES) fuenteGrafico(b.dataset.f); });
 
 function graficoPrecio(){
-  const P = RES.paquete || {}; let src = P.precio, tit = `${P.instrumento?.ticker} en pesos (BYMA)`, fx = 2;
+  const P = RES.paquete || {}; let src = P.precio, tit = P.instrumento?.tipo === "exterior" ? `${P.instrumento.ticker} en ${P.instrumento.moneda || "USD"}` : `${P.instrumento?.ticker} en pesos (BYMA)`, fx = 2;
   if(moneda === "ext" && P.externo){ src = P.externo; tit = `${P.instrumento.externo} en EE.UU. (USD)`; }
   if(!src){ $("#gTit").textContent = "Sin datos de precio"; return; }
   const n = rango, f = ult(src.fechas, n);
@@ -2821,7 +2852,7 @@ function vista(v){
   if(v === "quant") cargarQuant();
   if(v === "mercado") cargarMejorCartera();
   if(v === "calor"){ const g = (store.get("ta_hm") || "").split("|"); if(g[0] && !CALOR){ $("#hmUni").value = g[0]; $("#hmPer").value = g[1] || "1D"; }
-    const m = new URLSearchParams(location.search).get("m"); mkTab(["ranking","screener","comparar","calendario"].includes(m) ? m : MK_TAB); } else clearInterval(CALOR_T);
+    const m = new URLSearchParams(location.search).get("m"); mkTab(["ranking","screener","comparar","calendario","bonos"].includes(m) ? m : MK_TAB); } else clearInterval(CALOR_T);
   if(v === "plan") cargarPlan();
   if(v === "analizar") Object.values(charts).forEach(c => c.resize());
   const q = new URLSearchParams(location.search); if(v === "inicio") q.delete("v"); else q.set("v", v); if(v !== "calor") q.delete("m");
@@ -3005,7 +3036,7 @@ function pintarOptim(){
     M.matriz.map((f,i) => `<tr><td class="t">${esc(M.tickers[i])}</td>${f.map(v => `<td style="background:${col(v)}">${nf(v,2)}</td>`).join("")}</tr>`).join("");
 }
 
-function analizarTk(t){ vista("analizar"); nuevo(); $("#ticker").value = t; $("#tipo").value = ""; window.scrollTo({top:0, behavior:"smooth"}); $("#ticker").focus(); toast(`Tocá "Analizar" para correr los agentes sobre ${t}`); }
+function analizarTk(t, tipo){ vista("analizar"); nuevo(); $("#ticker").value = t; $("#tipo").value = tipo || ""; window.scrollTo({top:0, behavior:"smooth"}); $("#ticker").focus(); toast(`Tocá "Analizar" para correr los agentes sobre ${t}`); }
 async function seguirTk(t, b){
   try {
     if((USR.lista || []).includes(t)){ await api("seguir/" + encodeURIComponent(t), {method:"DELETE"}); toast(`Dejaste de seguir ${t}`); }
@@ -3077,7 +3108,13 @@ function pintarCalor(){
 }
 window.addEventListener("resize", () => { if($("#v-calor")?.classList.contains("on")) { clearTimeout(window.__calR); window.__calR = setTimeout(pintarCalor, 150); } });
 function filaCalor(t){ return (CALOR?.filas || []).find(f => f.ticker === t); }
-function analizableCalor(t){ return ["acciones", "cedears"].includes(CALOR?.universo) || (CFG?.sugerencias || []).some(s => s.ticker === t); }
+function analizableCalor(t){ return CALOR?.universo !== "bonos"; }
+// del mapa de calor al análisis: lo de BYMA se analiza en pesos; lo del exterior, con su símbolo y su moneda
+function analizarDesdeMapa(f, u){
+  if(!f) return;
+  if(["acciones", "cedears"].includes(u)) analizarTk(f.ticker);
+  else if(u !== "bonos") analizarTk(f.yahoo || f.ticker, "exterior");
+}
 function tipCalor(ev, f){
   const tip = $("#hmTip"); if(!f){ tip.classList.add("oculto"); return; }
   const cur = ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥"}[CALOR.moneda] || "$");
@@ -3111,12 +3148,12 @@ async function cargarCalor(){
 document.addEventListener("change", ev => { if(ev.target.id === "hmUni" || ev.target.id === "hmPer"){ store.set("ta_hm", $("#hmUni").value + "|" + $("#hmPer").value); cargarCalor(); } });
 document.addEventListener("input", ev => { if(ev.target.id === "hmBus") marcarBusqueda(); });
 document.addEventListener("keydown", ev => {
-  if(ev.target.id === "hmBus" && ev.key === "Enter"){ const h = document.querySelector("#calGrid .calor-t.hl"); if(h && analizableCalor(h.dataset.t)) analizarTk(h.dataset.t); }
+  if(ev.target.id === "hmBus" && ev.key === "Enter"){ const h = document.querySelector("#calGrid .calor-t.hl"); if(h && analizableCalor(h.dataset.t)) analizarDesdeMapa((CALOR.filas || []).find(x => x.ticker === h.dataset.t), CALOR.universo); }
   if(ev.key === "/" && $("#v-calor")?.classList.contains("on") && document.activeElement?.tagName !== "INPUT"){ ev.preventDefault(); $("#hmBus").focus(); }
 });
 document.addEventListener("click", ev => {
   const s = ev.target.closest("#calGrid .calor-sec>span"); if(s){ CALOR_ZOOM = s.dataset.sec; pintarCalor(); return; }
-  const t = ev.target.closest("#calGrid .calor-t"); if(t && analizableCalor(t.dataset.t)) analizarTk(t.dataset.t);
+  const t = ev.target.closest("#calGrid .calor-t"); if(t && analizableCalor(t.dataset.t)) analizarDesdeMapa((CALOR.filas || []).find(x => x.ticker === t.dataset.t), CALOR.universo);
 });
 document.addEventListener("mousemove", ev => { const t = ev.target.closest?.("#calGrid .calor-t"); if(t) tipCalor(ev, filaCalor(t.dataset.t)); else if(!$("#hmTip").classList.contains("oculto")) $("#hmTip").classList.add("oculto"); });
 
@@ -3125,7 +3162,8 @@ var MK_TAB = "mapa";
 function mkTab(t){
   MK_TAB = t;
   document.querySelectorAll("#mkTabs button").forEach(b => b.classList.toggle("on", b.dataset.m === t));
-  ["mapa", "ranking", "screener", "comparar", "calendario"].forEach(k => $("#mk-" + k).classList.toggle("oculto", k !== t));
+  ["mapa", "ranking", "screener", "comparar", "calendario", "bonos"].forEach(k => $("#mk-" + k).classList.toggle("oculto", k !== t));
+  if(t === "bonos") cargarBonos();
   if(t === "mapa"){ if(CALOR) pintarCalor(); else cargarCalor(); }
   if(t === "ranking") cargarRanking();
   if(t === "screener") cargarScreener();
@@ -3160,13 +3198,86 @@ async function cargarRanking(){
       <div class="rk-p ${cls(f.pct)}">${f.pct > 0 ? "+" : ""}${nf(f.pct, 2)}%</div></div>
       <div class="sub">${cur} ${nf(f.precio, f.precio < 100 ? 2 : 0)}</div>
       ${(f.noticias || []).length ? `<ul>${f.noticias.map(n => `<li><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.titulo)}</a> <span>· ${esc(n.fuente)}</span></li>`).join("")}</ul>` : `<div class="sub" style="margin-top:4px">Sin noticias recientes verificables sobre este activo.</div>`}
-      ${analizableCalorU(f.ticker, RANK.universo) ? `<button class="mini" style="margin-top:8px" onclick="analizarTk('${esc(f.ticker)}')">Analizar</button>` : ""}</div>`;
+      ${analizableCalorU(f.ticker, RANK.universo) ? `<button class="mini" style="margin-top:8px" onclick="analizarDesdeMapa({ticker:'${esc(f.ticker)}', yahoo:'${esc(f.yahoo || f.ticker)}'}, '${esc(RANK.universo)}')">Analizar</button>` : ""}</div>`;
   $("#rkSub").textContent = `Semana al ${RANK.hora} · ${RANK.fuente}`;
   $("#rkCuerpo").innerHTML = `<div><h4 class="pos" style="margin:0 0 8px">▲ Más subieron</h4>${RANK.suben.map(item).join("") || '<div class="sub">Ninguno subió esta semana.</div>'}</div>
     <div><h4 class="neg" style="margin:0 0 8px">▼ Más bajaron</h4>${RANK.bajan.map(item).join("") || '<div class="sub">Ninguno bajó esta semana.</div>'}</div>`;
 }
 document.addEventListener("change", ev => { if(ev.target.id === "rkUni") cargarRanking(); });
-function analizableCalorU(t, u){ return ["acciones", "cedears"].includes(u) || (CFG?.sugerencias || []).some(s => s.ticker === t); }
+function analizableCalorU(t, u){ return u !== "bonos"; }
+
+
+// ================================================================ BONOS
+var BN = null, BN_ABIERTO = null;
+async function cargarBonos(){
+  if(BN && Date.now() - BN._t < 5 * 60 * 1000){ pintarBonos(); return; }
+  try { BN = await pedirLento("bonos"); BN._t = Date.now(); pintarBonos(); }
+  catch(e){ $("#bnSob").innerHTML = `<tbody><tr><td class="err">${esc(e.message)}</td></tr></tbody>`; $("#bnCer").innerHTML = ""; }
+}
+function fDMA(f){ return f ? f.split("-").reverse().join("/") : ""; }
+function pintarBonos(){
+  const B = BN || {};
+  $("#bnHora").textContent = B.hora ? "Actualizado " + B.hora : "";
+  $("#bnRp").innerHTML = B.riesgo_pais ? `Riesgo país: <b>${nf(B.riesgo_pais.valor, 0)} puntos</b> (${fDMA(B.riesgo_pais.fecha)}). Precios en dólares MEP (especie D) cada 100 de valor nominal original. Tocá un bono para ver qué paga y cuándo.` : "Precios en dólares MEP (especie D) cada 100 de valor nominal original. Tocá un bono para ver qué paga y cuándo.";
+  const cab = `<thead><tr><th>Bono</th><th>Ley</th><th>Precio US$</th><th>Hoy</th><th>TIR</th><th>Duration</th><th>Paridad</th><th>Valor técnico</th><th>Residual</th><th>Cupón</th><th>Próximo pago</th></tr></thead>`;
+  const filas = (B.soberanos || []).map(b => {
+    const pp = b.proximo_pago || {};
+    let h = `<tr data-b="${esc(b.ticker)}" style="cursor:pointer"><td><b>${esc(b.ticker)}</b><div class="sub" style="font-size:11px">${esc(b.nombre)} · vence ${fDMA(b.vence)}</div></td>
+      <td>${b.ley === "Nueva York" ? "NY" : "Arg."}</td><td>${nf(b.precio_usd, 2)}</td>
+      <td class="${cls(b.var_dia)}">${b.var_dia == null ? "–" : pc(b.var_dia, 2)}</td>
+      <td><b>${nf(b.tir, 2)}%</b></td><td>${nf(b.duration, 2)}</td><td>${nf(b.paridad, 1)}%</td><td>${nf(b.valor_tecnico, 2)}</td>
+      <td>${nf(b.residual, 1)}%</td><td>${nf(b.cupon, 3)}%</td><td>${fDMA(pp.fecha)}<div class="sub" style="font-size:11px">US$ ${nf(pp.total, 2)} c/100</div></td></tr>`;
+    if(BN_ABIERTO === b.ticker){
+      const fl = b.flujos || [];
+      h += `<tr><td colspan="11" style="background:rgba(99,102,241,.06)"><div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1;min-width:260px"><b>Flujo de fondos de ${esc(b.ticker)}</b> <span class="sub">(cada 100 de valor nominal original, en dólares)</span>
+        <div class="scroll" style="max-height:260px;overflow:auto;margin-top:6px"><table class="tbl" style="font-size:12px"><tr><th>Fecha</th><th>Interés</th><th>Amortización</th><th>Total</th></tr>
+        ${fl.map(f => `<tr><td>${fDMA(f.fecha)}</td><td>${nf(f.interes, 3)}</td><td>${nf(f.amortizacion, 3)}</td><td><b>${nf(f.total, 3)}</b></td></tr>`).join("")}
+        <tr><td><b>Total</b></td><td>${nf(fl.reduce((t, f) => t + f.interes, 0), 2)}</td><td>${nf(fl.reduce((t, f) => t + f.amortizacion, 0), 2)}</td><td><b>${nf(fl.reduce((t, f) => t + f.total, 0), 2)}</b></td></tr></table></div></div>
+        <div style="min-width:220px;max-width:340px" class="nota">Si comprás hoy a US$ ${nf(b.precio_usd, 2)} (+ ${nf(b.corridos, 3)} de intereses corridos) y lo tenés hasta el final, cobrás en total <b>US$ ${nf(fl.reduce((t, f) => t + f.total, 0), 2)}</b> cada 100 nominales: es una TIR de <b>${nf(b.tir, 2)}%</b> anual si el país paga todo en término.<br><br>
+        Duration ${nf(b.duration, 2)}: si las tasas suben 1 punto, el precio baja cerca de ${nf(b.duration, 1)}%.${b.mep_implicito ? `<br><br>Dólar MEP implícito (${esc(b.ticker)} / ${esc(b.ticker)}D): $ ${nf(b.mep_implicito, 2)}.` : ""}</div></div></td></tr>`;
+    }
+    return h;
+  }).join("");
+  $("#bnSob").innerHTML = cab + `<tbody>${filas || `<tr><td colspan="11">Sin precios por el momento.</td></tr>`}</tbody>`;
+  $("#bnPares").innerHTML = (B.pares_ley || []).length ? "Diferencia por ley (mismo año): " + B.pares_ley.map(p => `${esc(p.bonar)} vs ${esc(p.global)} <b class="${cls(p.diferencia_tir)}">${p.diferencia_tir > 0 ? "+" : ""}${nf(p.diferencia_tir, 2)} pp</b>`).join(" · ") : "";
+  const sob = B.soberanos || [];
+  curvaSVG("bnCurva", [
+    {nombre: "Globales (ley NY)", color: "#818cf8", puntos: sob.filter(b => b.ley === "Nueva York").map(b => ({x: b.duration, y: b.tir, t: b.ticker}))},
+    {nombre: "Bonares (ley argentina)", color: "#f59e0b", puntos: sob.filter(b => b.ley !== "Nueva York").map(b => ({x: b.duration, y: b.tir, t: b.ticker}))}
+  ], "Duration (años)", "TIR %");
+  const cer = B.cer || [];
+  $("#bnCer").innerHTML = `<thead><tr><th>Bono</th><th>Vence</th><th>Días</th><th>Precio $</th><th>TIR real</th><th>Duration</th><th>Volumen $</th></tr></thead><tbody>` +
+    (cer.map(b => `<tr><td><b>${esc(b.ticker)}</b>${b.cero_cupon ? `<div class="sub" style="font-size:11px">cero cupón</div>` : ""}</td><td>${fDMA(b.vence)}</td><td>${b.dias}</td><td>${nf(b.precio, 2)}</td>
+      <td class="${cls(b.tir)}"><b>${b.tir > 0 ? "+" : ""}${nf(b.tir, 2)}%</b></td><td>${b.duration == null ? "–" : nf(b.duration, 2)}</td><td>${nf(b.volumen / 1e6, 1)} M</td></tr>`).join("") || `<tr><td colspan="7">Sin datos por el momento.</td></tr>`) + "</tbody>";
+  curvaSVG("bnCurvaCer", [{nombre: "Bonos CER", color: "#22c55e", puntos: cer.filter(b => b.dias > 90).map(b => ({x: b.dias / 365, y: b.tir, t: b.ticker}))}], "Años al vencimiento", "TIR real %");
+  $("#bnNota").innerHTML = `${esc(B.fuentes || "")} La TIR y la duration de los soberanos usan las condiciones de emisión del canje 2020, liquidación a 24 h y base 30/360; pueden diferir unas centésimas de las de tu broker. La TIR real de un CER se suma a la inflación: si la inflación es 2% por mes, un bono con TIR real +5% rinde cerca de 2% mensual más 5% anual. No es una recomendación.`;
+}
+document.addEventListener("click", ev => { const tr = ev.target.closest("#bnSob tr[data-b]"); if(!tr) return; BN_ABIERTO = BN_ABIERTO === tr.dataset.b ? null : tr.dataset.b; pintarBonos(); });
+
+// gráfico de dispersión con una línea por serie (curvas de rendimiento), en SVG
+function curvaSVG(id, series, tx, ty){
+  const caja = $("#" + id); if(!caja) return;
+  const pts = series.flatMap(s => s.puntos).filter(p => p.x != null && p.y != null);
+  if(!pts.length){ caja.innerHTML = `<div class="vacio" style="padding:20px">Sin datos.</div>`; return; }
+  const W = Math.max(320, caja.clientWidth || 700), H = caja.clientHeight || 300, m = {l: 48, r: 16, t: 26, b: 36};
+  let x0 = 0, x1 = Math.max(...pts.map(p => p.x)) * 1.08, y0 = Math.min(0, ...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+  y1 = y1 + (y1 - y0) * .15 + .5; if(y0 < 0) y0 -= (y1 - y0) * .08;
+  const X = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = v => H - m.b - (v - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
+  let g = "";
+  for(let i = 0; i <= 4; i++){ const v = y0 + (y1 - y0) * i / 4; g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="rgba(148,163,184,.15)"/><text x="${m.l - 6}" y="${Y(v) + 4}" fill="#8a93a6" font-size="11" text-anchor="end">${nf(v, 1)}</text>`; }
+  for(let i = 0; i <= 5; i++){ const v = x0 + (x1 - x0) * i / 5; g += `<text x="${X(v)}" y="${H - m.b + 16}" fill="#8a93a6" font-size="11" text-anchor="middle">${nf(v, 1)}</text>`; }
+  if(y0 < 0) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(148,163,184,.4)" stroke-dasharray="3 3"/>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" fill="#8a93a6" font-size="11" text-anchor="middle">${esc(tx)}</text><text x="12" y="${m.t - 10}" fill="#8a93a6" font-size="11">${esc(ty)}</text>`;
+  let ley = "";
+  series.forEach((s, k) => {
+    const p = s.puntos.filter(q => q.x != null && q.y != null).sort((a, b) => a.x - b.x);
+    if(p.length > 1) g += `<polyline fill="none" stroke="${s.color}" stroke-width="1.6" stroke-opacity=".7" points="${p.map(q => X(q.x) + "," + Y(q.y)).join(" ")}"/>`;
+    p.forEach(q => { g += `<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="4.5" fill="${s.color}"><title>${esc(q.t)}: ${nf(q.y, 2)}% · ${nf(q.x, 2)}</title></circle><text x="${X(q.x) + 6}" y="${Y(q.y) - 6}" fill="#cbd5e1" font-size="10.5">${esc(q.t)}</text>`; });
+    ley += `<span style="display:inline-flex;align-items:center;gap:5px;margin-left:12px"><i style="width:10px;height:10px;border-radius:50%;background:${s.color};display:inline-block"></i>${esc(s.nombre)}</span>`;
+  });
+  caja.innerHTML = `<div style="text-align:right;font-size:12px;color:#aab1cf;height:18px">${ley}</div><svg viewBox="0 0 ${W} ${H - 18}" width="100%" height="${H - 18}" role="img" aria-label="${esc(ty)} contra ${esc(tx)}">${g}</svg>`;
+}
 
 // ================================================================ SCREENER
 var SC = null, SC_ORDEN = {k: "monto", d: -1};
@@ -3201,7 +3312,7 @@ function pintarScreener(){
 }
 document.addEventListener("click", ev => {
   const th = ev.target.closest("#scTabla th"); if(th){ const k = th.dataset.k; SC_ORDEN = {k, d: SC_ORDEN.k === k ? -SC_ORDEN.d : (["ticker","sector"].includes(k) ? 1 : -1)}; pintarScreener(); return; }
-  const tr = ev.target.closest("#scTabla tbody tr[data-t]"); if(tr && SC && analizableCalorU(tr.dataset.t, SC.universo)) analizarTk(tr.dataset.t);
+  const tr = ev.target.closest("#scTabla tbody tr[data-t]"); if(tr && SC && analizableCalorU(tr.dataset.t, SC.universo)) analizarDesdeMapa((SC.filas || []).find(x => x.ticker === tr.dataset.t), SC.universo);
   const pre = ev.target.closest(".sc-presets button"); if(pre){
     ["scRsiMin","scRsiMax","scYtdMin","scYtdMax"].forEach(id => $("#" + id).value = ""); $("#scSma").checked = false; $("#scMax").checked = false;
     if(pre.dataset.pre === "sobreventa") $("#scRsiMax").value = 30;
@@ -3406,7 +3517,7 @@ async function cargarEstrategias(){
     return `<div class="est-card"><div class="est-cab">
         <div><h3>${esc(s.ticker)} ${u ? `<span class="bd ${esc(u.decision)}">${esc(u.decision)}</span>` : ""}</h3>
           <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · $ ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}', '${s.tipo === "exterior" ? "exterior" : ""}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
       ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
       ${av}
       <button class="btn2" style="margin-top:12px" onclick="graficoDecisiones('${esc(s.ticker)}', this)">📈 Ver gráfico con las decisiones del modelo</button>
