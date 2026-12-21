@@ -583,6 +583,28 @@ def frecuencia_seguimiento(p: PedidoFrecuencia, request: Request):
     return {"ok": True, "frecuencia": f}
 
 
+@app.get("/api/estrategias/grafico/{ticker}")
+def grafico_seguimiento(ticker: str, request: Request):
+    """Precio del último año de un activo seguido, con las decisiones de cada análisis guardado."""
+    e = _requiere_sesion(request)
+    t = ticker.strip().upper()
+    seg = next((s for s in db.seguimientos(e) if s["ticker"] == t), None)
+    if not seg:
+        raise HTTPException(404, "No seguís ese activo.")
+    decisiones = [{"id": h["id"], "fecha": (h.get("fecha") or "")[:10], "decision": h.get("decision"),
+                   "precio": h.get("precio")} for h in db.historial(e, t, 120) if h.get("fecha")]
+    inst = resolver(t, seg.get("tipo"))
+    fechas, cierre = [], []
+    if inst.yahoo_local:
+        from tradingagents_ar.datos.mercado import precios
+        hoy = dt.date.today().isoformat()
+        df = cacheado(f"graf_seg|{inst.yahoo_local}|{hoy}", lambda: precios(inst.yahoo_local, hoy, 400), ttl_horas=6)
+        if df is not None and not df.empty:
+            fechas = [d.strftime("%Y-%m-%d") for d in df.index]
+            cierre = [round(float(v), 4) for v in df["Close"]]
+    return {"ticker": t, "fechas": fechas, "cierre": cierre, "decisiones": sorted(decisiones, key=lambda d: d["fecha"])}
+
+
 @app.delete("/api/seguir/{ticker}")
 def dejar(ticker: str, request: Request):
     e = _requiere_sesion(request)
@@ -1187,6 +1209,28 @@ def portafolio_optima(p: PedidoOptima, request: Request):
     res = json.loads(json.dumps(res, default=float))
     B["optimas"][clave] = res
     return JSONResponse(res)
+
+_MAPA = {"t": 0.0, "datos": None}
+
+
+@app.get("/api/mapa-calor")
+def mapa_de_calor():
+    """Acciones argentinas y CEDEARs con la variación de hoy (paneles de BYMA vía data912, con demora)."""
+    if _MAPA["datos"] and time.time() - _MAPA["t"] < 300:
+        return _MAPA["datos"]
+    from tradingagents_ar import mapa_calor
+    try:
+        datos = mapa_calor.mapa()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        datos = None
+    if not datos or not (datos["acciones"] or datos["cedears"]):
+        if _MAPA["datos"]:
+            return _MAPA["datos"]
+        raise HTTPException(503, "Las cotizaciones del día no están disponibles por el momento.")
+    _MAPA.update(t=time.time(), datos=datos)
+    return datos
+
 
 @app.get("/api/mercado")
 def mercado_hoy():
