@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TradingAgents AR · Baja y arrepentimiento</title>
+<style>
+  body{margin:0;background:#070b17;color:#e6e9f5;font-family:Inter,system-ui,sans-serif;line-height:1.6}
+  main{max-width:640px;margin:0 auto;padding:40px 22px 60px}
+  a{color:#a5b4fc}
+  h1{font-size:28px;margin:6px 0 10px}
+  .card{background:#0c1224;border:1px solid rgba(148,163,255,.18);border-radius:16px;padding:22px;margin-top:18px}
+  label{display:block;font-weight:600;margin:14px 0 6px}
+  input,select{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid rgba(148,163,255,.3);background:#070b17;color:#e6e9f5;font-size:15px}
+  button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:12px;background:#6366f1;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+  button:disabled{opacity:.6}
+  .sub{color:#aab1cf;font-size:14px}
+  .ok{margin-top:16px;padding:14px;border-radius:12px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.35)}
+  .err{color:#fda4af;margin-top:10px}
+</style>
+<main>
+  <a href="/">← Volver a TradingAgents AR</a>
+  <h1 id="titulo">Botón de baja de servicio</h1>
+  <p class="sub" id="intro"></p>
+  <div class="card">
+    <label for="tipo">¿Qué querés hacer?</label>
+    <select id="tipo">
+      <option value="baja">Dar de baja mi suscripción</option>
+      <option value="arrepentimiento">Arrepentirme de la contratación (dentro de los 10 días)</option>
+    </select>
+    <label for="email">Mail con el que te suscribiste</label>
+    <input id="email" type="email" autocomplete="email" placeholder="tu@mail.com">
+    <button id="enviar">Pedir</button>
+    <div class="err" id="err"></div>
+    <div class="ok" id="ok" hidden></div>
+  </div>
+  <p class="sub" style="margin-top:20px">No hace falta iniciar sesión ni registrarse. Te damos un número de trámite y te mandamos un mail para confirmar que el pedido es tuyo. Si estás en la página con tu mail, también podés cancelar al instante desde «Mi plan». No se cobra nada por dar de baja.</p>
+  <p class="sub"><a href="/terminos">Términos y condiciones</a> · <a href="/privacidad">Privacidad</a></p>
+</main>
+<script>
+  const $ = s => document.querySelector(s);
+  const textos = {
+    baja: ["Botón de baja de servicio", "Cancelá tu suscripción cuando quieras. No se te vuelve a cobrar y seguís con tu plan hasta el final del período que ya pagaste."],
+    arrepentimiento: ["Botón de arrepentimiento", "Si contrataste hace 10 días corridos o menos, podés revocar la contratación: se cancela la suscripción y se devuelve lo cobrado, sin costo y sin dar motivos."]
+  };
+  function pintar(){ const t = textos[$("#tipo").value]; $("#titulo").textContent = t[0]; $("#intro").textContent = t[1]; document.title = "TradingAgents AR · " + t[0]; }
+  $("#tipo").value = location.pathname.includes("arrepentimiento") ? "arrepentimiento" : "baja";
+  $("#tipo").onchange = pintar; pintar();
+  $("#enviar").onclick = async () => {
+    $("#err").textContent = ""; $("#ok").hidden = true; $("#enviar").disabled = true;
+    try {
+      const r = await fetch("/api/suscripcion/tramite", {method: "POST", headers: {"content-type": "application/json"},
+        body: JSON.stringify({tipo: $("#tipo").value, email: $("#email").value.trim()})});
+      const j = await r.json().catch(() => ({}));
+      if(!r.ok) throw new Error(j.detail || "No se pudo registrar el pedido. Probá de nuevo.");
+      $("#ok").hidden = false;
+      $("#ok").innerHTML = "Número de trámite: <b></b><br><span></span>";
+      $("#ok b").textContent = j.numero; $("#ok span").textContent = j.mensaje;
+    } catch(e){ $("#err").textContent = e.message; }
+    $("#enviar").disabled = false;
+  };
+</script>
+</html>

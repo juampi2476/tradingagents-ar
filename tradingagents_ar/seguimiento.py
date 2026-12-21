@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from . import suscripciones
 import datetime as dt
 import html
 import threading
@@ -183,6 +184,9 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
             email = u["email"]
             if not forzar_email and not ignorar_dia and int(u.get("dia_mail") or 0) != hoy.weekday():
                 continue
+            if not forzar_email and not suscripciones.alcanza(email, "investor"):
+                _log(f"{email}: su plan no incluye el informe semanal")
+                continue
             segs = db.seguimientos(email)
             if not forzar_email:
                 recientes = [s for s in segs if s.get("ultimo_envio") and
@@ -207,6 +211,13 @@ def correr_semanal(url_base: str, forzar_email: str | None = None, ignorar_dia: 
                 ok, det = notificar.enviar_html(email, asunto, cuerpo)
                 _log(f"{email}: mail {'enviado' if ok else 'NO enviado'} ({det})")
                 ESTADO["enviados"] += int(ok)
+                try:
+                    from . import whatsapp
+                    r_wa = whatsapp.aviso_semanal(email, resultados, f"{url_base}?v=estrategias")
+                    if r_wa:
+                        _log(f"{email}: WhatsApp {'enviado' if r_wa[0] else 'NO enviado'} ({r_wa[1]})")
+                except Exception as e:  # noqa: BLE001
+                    _log(f"{email}: WhatsApp con error ({type(e).__name__})")
         # analista quant: a cada usuario según la frecuencia que eligió
         try:
             from . import quant_envio
