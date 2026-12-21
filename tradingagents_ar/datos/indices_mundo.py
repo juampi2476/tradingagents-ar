@@ -45,7 +45,7 @@ EUROPA = [
     ("MBG", "MBG.DE", "Mercedes-Benz", "Consumo discrecional"), ("MUV2", "MUV2.DE", "Munich Re", "Financiero"),
     ("NDA", "NDA-FI.HE", "Nordea", "Financiero"), ("PRX", "PRX.AS", "Prosus", "Consumo discrecional"),
     ("RHM", "RHM.DE", "Rheinmetall", "Industria"), ("SAF", "SAF.PA", "Safran", "Industria"),
-    ("SGO", "SGO.PA", "Saint-Gobain", "Industria"), ("SAN.PA", "SAN.PA", "Sanofi", "Salud"), ("SAP", "SAP.DE", "SAP", "Tecnología"),
+    ("SGO", "SGO.PA", "Saint-Gobain", "Industria"), ("SANOFI", "SAN.PA", "Sanofi", "Salud"), ("SAP", "SAP.DE", "SAP", "Tecnología"),
     ("SU", "SU.PA", "Schneider Electric", "Industria"), ("SIE", "SIE.DE", "Siemens", "Industria"),
     ("ENR", "ENR.DE", "Siemens Energy", "Industria"), ("TTE", "TTE.PA", "TotalEnergies", "Energía"),
     ("DG", "DG.PA", "Vinci", "Industria"), ("UCG", "UCG.MI", "UniCredit", "Financiero"),
@@ -91,7 +91,8 @@ _JP = """7203 Toyota|Consumo discrecional; 6758 Sony|Consumo discrecional; 9984 
 7733 Olympus|Salud; 4452 Kao|Consumo básico; 7269 Suzuki|Consumo discrecional; 7201 Nissan|Consumo discrecional;
 4901 Fujifilm|Tecnología; 9434 SoftBank Corp|Comunicaciones; 6762 TDK|Tecnología; 6146 Disco|Tecnología;
 4503 Astellas|Salud; 6701 NEC|Tecnología; 8725 MS&AD|Financiero; 8630 Sompo|Financiero"""
-JAPON = [(c, c + ".T", n, s) for c, n, s in
+# en Japón se muestra el nombre corto (los códigos numéricos no le dicen nada a nadie acá)
+JAPON = [(n[:16], c + ".T", f"{n} ({c})", s) for c, n, s in
          ((x.split(" ", 1)[0], x.split(" ", 1)[1].split("|")[0], x.split("|")[1]) for x in
           (y.strip() for y in _JP.replace("\n", " ").split(";")) if x)]
 

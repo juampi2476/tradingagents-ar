@@ -2963,7 +2963,7 @@ function tipCalor(ev, f){
 }
 function marcarBusqueda(){
   const q = ($("#hmBus")?.value || "").trim().toUpperCase().replace(/^\//, "");
-  document.querySelectorAll("#calGrid .calor-t").forEach(b => b.classList.toggle("hl", !!q && b.dataset.t.startsWith(q)));
+  document.querySelectorAll("#calGrid .calor-t").forEach(b => b.classList.toggle("hl", !!q && b.dataset.t.toUpperCase().startsWith(q)));
 }
 async function cargarCalor(){
   clearInterval(CALOR_T); clearTimeout(CALOR_POLL);
