@@ -1262,8 +1262,12 @@ def alertas_borrar(id_: str, request: Request):
     return alertas_ver(request)
 
 
-def _token_tarea(token: str):
-    if os.getenv("TAREA_TOKEN") and token != os.getenv("TAREA_TOKEN"):
+def _token_tarea(request: Request, token: str):
+    esperado = os.getenv("TAREA_TOKEN", "")
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Bearer "):
+        token = auth[7:]
+    if not esperado or not secrets.compare_digest(token.encode(), esperado.encode()):
         raise HTTPException(401, "Token inválido.")
 
 
@@ -1271,33 +1275,45 @@ def _token_tarea(token: str):
 def tarea_alertas(request: Request, token: str = ""):
     """La llama GitHub Actions cada 15 minutos en horario de mercado."""
     from tradingagents_ar import alertas
-    _token_tarea(token)
+    _token_tarea(request, token)
     url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
     return alertas.revisar(url)
 
 
-_RESUMEN = {"corriendo": False, "ultimo": None}
+_RESUMEN = {"corriendo": False, "ultimo": None, "error": False}
+_RESUMEN_LOCK = threading.Lock()
+
+
+@app.get("/api/tareas/resumen")
+def estado_resumen(request: Request, token: str = ""):
+    _token_tarea(request, token)
+    with _RESUMEN_LOCK:
+        return dict(_RESUMEN)
 
 
 @app.post("/api/tareas/resumen")
 def tarea_resumen(request: Request, token: str = ""):
     """La llama GitHub Actions los días hábiles a las 9:30 (hora argentina)."""
     from tradingagents_ar import resumen
-    _token_tarea(token)
-    if _RESUMEN["corriendo"]:
-        return {"iniciada": False, "corriendo": True}
+    _token_tarea(request, token)
+    with _RESUMEN_LOCK:
+        if _RESUMEN["corriendo"]:
+            return {"iniciada": False, "corriendo": True}
+        _RESUMEN.update(corriendo=True, ultimo=None, error=False)
     url = (os.getenv("PUBLIC_URL") or str(request.base_url)).rstrip("/") + "/"
 
     def correr():
-        _RESUMEN["corriendo"] = True
         try:
             _RESUMEN["ultimo"] = resumen.correr(url, mercado_hoy())
+            _RESUMEN["error"] = bool(_RESUMEN["ultimo"].get("fallidos"))
             db.marcar_tarea("resumen", f"ok: {_RESUMEN['ultimo']}")
         except Exception as err:  # noqa: BLE001
+            _RESUMEN["error"] = True
             traceback.print_exc()
             db.marcar_tarea("resumen", f"error: {err}")
         finally:
-            _RESUMEN["corriendo"] = False
+            with _RESUMEN_LOCK:
+                _RESUMEN["corriendo"] = False
     threading.Thread(target=correr, daemon=True).start()
     return {"iniciada": True}
 

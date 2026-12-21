@@ -2,6 +2,7 @@
 import datetime as dt
 import os
 import tempfile
+import threading
 import unittest
 import uuid
 from unittest.mock import patch
@@ -32,6 +33,58 @@ class Base(unittest.TestCase):
 
 
 class Alertas(Base):
+    def test_reintento_aun_si_precio_revierte(self):
+        alertas.crear(self.email, "GGAL", "debajo", 5100, PRECIOS)
+        with patch.object(alertas.notificar, "enviar_html", side_effect=[(False, "temporal"), (True, "ok")]) as enviar:
+            r = alertas.revisar("https://x/", PRECIOS)
+            self.assertEqual(r["fallidos"], 1)
+            self.assertTrue(alertas.listar(self.email)[0]["activa"])
+            self.assertTrue(alertas.listar(self.email)[0]["disparada"])
+            r2 = alertas.revisar("https://x/", {"GGAL": {"precio": 5500, "pct": 4}})
+            self.assertEqual(r2["mails"], 1)
+            self.assertEqual(enviar.call_count, 2)
+        self.assertFalse(alertas.listar(self.email)[0]["activa"])
+        self.assertEqual(alertas.listar(self.email)[0]["precio_disparo"], 5000.0)
+
+    def test_una_sola_entrega_con_dos_ejecuciones(self):
+        alertas.crear(self.email, "GGAL", "debajo", 5100, PRECIOS)
+        iniciado, liberar = threading.Event(), threading.Event()
+        errores, enviados = [], []
+        def enviar(*args):
+            enviados.append(args)
+            iniciado.set()
+            liberar.wait(5)
+            return True, "ok"
+        def revisar():
+            try:
+                alertas.revisar("https://x/", PRECIOS)
+            except Exception as e:
+                errores.append(e)
+        with patch.object(alertas.notificar, "enviar_html", side_effect=enviar):
+            t = threading.Thread(target=revisar); t.start()
+            self.assertTrue(iniciado.wait(5))
+            try:
+                t2 = threading.Thread(target=revisar); t2.start(); t2.join(5)
+                self.assertFalse(t2.is_alive())
+            finally:
+                liberar.set(); t.join(5)
+        self.assertFalse(errores)
+        self.assertEqual(len(enviados), 1)
+
+    def test_no_acepta_infinito(self):
+        for invalido in (float("inf"), float("nan"), -1):
+            with self.assertRaises(Exception) as c:
+                alertas.crear(self.email, "GGAL", "encima", invalido, PRECIOS)
+            self.assertEqual(c.exception.status_code, 400)
+
+    def test_recupera_reclamo_vencido(self):
+        a = alertas.crear(self.email, "GGAL", "debajo", 5100, PRECIOS)
+        db.ejecutar("UPDATE alertas SET disparada=?,precio_disparo=?,pct_disparo=?,reclamo=?,reclamo_hasta=? WHERE id=?",
+                    ("2020-01-01T00:00:00+00:00", 5000, 1, "proceso-muerto", "2020-01-01T00:30:00+00:00", a["id"]))
+        with patch.object(alertas.notificar, "enviar_html", return_value=(True, "ok")) as enviar:
+            self.assertEqual(alertas.revisar("https://x/", {})["mails"], 1)
+            self.assertEqual(enviar.call_count, 1)
+
     def test_crear_validar_y_revisar(self):
         a1 = alertas.crear(self.email, "ggal", "debajo", 5100, PRECIOS)
         alertas.crear(self.email, "AAPL", "baja_dia", 5, PRECIOS)
@@ -91,8 +144,10 @@ class Resumen(Base):
              patch.object(resumen.dt, "datetime", wraps=dt.datetime) as fecha:
             fecha.now.return_value = dt.datetime(2026, 12, 22, 9, 30, tzinfo=resumen.AR)
             r = resumen.correr("https://x/", mercado)
+            r2 = resumen.correr("https://x/", mercado)
         self.assertEqual(enviados, [self.email])
         self.assertEqual(r["enviados"], 1)
+        self.assertEqual(r2["enviados"], 0)
 
 
 class Calendario(unittest.TestCase):
@@ -174,12 +229,26 @@ class Herramientas(unittest.TestCase):
     def test_ranking_con_noticias(self):
         filas = [{"ticker": t, "nombre": t, "sector": "X", "pct": p, "precio": 1.0, "monto": 10} for t, p in
                  (("A", 9.0), ("B", -7.0), ("C", 2.0), ("D", -1.0))]
+        filas[0]["nombre"] = "Empresa Alfa"
+        hoy = dt.datetime.now(herramientas.AR).date().isoformat()
         with patch.object(mapa_calor, "calcular", return_value={"filas": filas, "moneda": "USD", "hora": "h", "fuente": "f"}), \
-             patch("tradingagents_ar.datos.noticias.lista", return_value=[{"titulo": "Nota", "fuente": "F", "link": "https://n", "fecha": ""}]):
+             patch("tradingagents_ar.datos.noticias.lista", return_value=[{"titulo": "Empresa Alfa publicó balance", "fuente": "F", "link": "https://n", "fecha": hoy}, {"titulo": "Nota de otro activo", "fuente": "F", "link": "https://n", "fecha": hoy}]):
             r = herramientas.ranking("sp500", n=2)
         self.assertEqual([f["ticker"] for f in r["suben"]], ["A", "C"])
         self.assertEqual([f["ticker"] for f in r["bajan"]], ["B", "D"])
-        self.assertEqual(r["suben"][0]["noticias"][0]["titulo"], "Nota")
+        self.assertEqual([n["titulo"] for n in r["suben"][0]["noticias"]], ["Empresa Alfa publicó balance"])
+        self.assertEqual(r["suben"][1]["noticias"], [])
+
+    def test_ranking_descarta_colisiones_de_ticker(self):
+        hoy = "2026-12-21"
+        def nota(titulo, fecha=hoy, link="https://news.example"):
+            return {"titulo": titulo, "fecha": fecha, "link": link}
+        with patch("tradingagents_ar.datos.noticias.lista", return_value=[nota("Audi A3 en Argentina"),
+                nota("A3 Mercados anunció nuevos contratos"), nota("A3 Mercados noticia vieja", "2025-12-21"),
+                nota("A3 Mercados enlace inválido", link="javascript:bad")]) as buscar:
+            res = herramientas._noticias_ranking({"ticker": "A3", "nombre": "A3"}, hoy)
+            self.assertEqual([n["titulo"] for n in res], ["A3 Mercados anunció nuevos contratos"])
+            self.assertIn('"A3 Mercados"', buscar.call_args.args[0])
 
     def test_mapa_cartera(self):
         v = {"posiciones": [{"ticker": "GGAL", "tipo": "local", "valor_ars": 100000, "peso": .5, "precio": 5000},
@@ -213,11 +282,16 @@ class Rutas(unittest.TestCase):
         self.assertEqual(self.cli.delete(f"/api/alertas/{aid}", headers=self.h).json()["alertas"], [])
 
     def test_tareas_con_token(self):
+        with patch.dict(os.environ, {"TAREA_TOKEN": ""}):
+            self.assertEqual(self.cli.post("/api/tareas/alertas").status_code, 401)
         with patch.dict(os.environ, {"TAREA_TOKEN": "x"}):
             self.assertEqual(self.cli.post("/api/tareas/alertas").status_code, 401)
             self.assertEqual(self.cli.post("/api/tareas/resumen?token=mal").status_code, 401)
             with patch.object(alertas, "cotizaciones", return_value=PRECIOS):
                 self.assertEqual(self.cli.post("/api/tareas/alertas?token=x").status_code, 200)
+                self.assertEqual(self.cli.post("/api/tareas/alertas", headers={"Authorization": "Bearer x"}).status_code, 200)
+            self.assertEqual(self.cli.get("/api/tareas/resumen").status_code, 401)
+            self.assertEqual(self.cli.get("/api/tareas/resumen", headers={"Authorization": "Bearer x"}).status_code, 200)
 
     def test_preferencia_resumen(self):
         r = self.cli.post("/api/preferencias", headers=self.h, json={"resumen_diario": True})

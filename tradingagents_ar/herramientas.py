@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
+import unicodedata
+from urllib.parse import urlsplit
 
 import numpy as np
 import pandas as pd
@@ -139,23 +142,62 @@ def comparar(tickers: list[str], moneda: str = "ars", dias: int = 365) -> dict:
 
 # ------------------------------------------------------------------ ranking de la semana
 
+_NOMBRES_RANKING = {
+    "A3": ("A3 Mercados", "Matba Rofex"),
+    "MOLI": ("Molinos Río de la Plata",),
+    "AGRO": ("Agrometal",),
+    "SAMI": ("San Miguel Global", "San Miguel citrícola", "citrícola San Miguel"),
+}
+
+
+def _normalizar_noticia(texto: str) -> str:
+    sin_tildes = unicodedata.normalize("NFKD", texto.casefold())
+    return " ".join(re.findall(r"[a-z0-9]+", "".join(c for c in sin_tildes if not unicodedata.combining(c))))
+
+
+def _noticias_ranking(f: dict, hoy: str) -> list:
+    """No buscar símbolos ambiguos. Si no hay identidad y titular verificables, omitir."""
+    from .datos import noticias
+    ticker = f["ticker"]
+    nombre = f.get("nombre") or NOMBRES.get(ticker) or ""
+    nombres = _NOMBRES_RANKING.get(ticker, (nombre,) if nombre and nombre != ticker else ())
+    nombres = tuple(n for n in nombres if len(_normalizar_noticia(n)) >= 3)
+    if not nombres:
+        return []
+    consulta = " OR ".join(f'"{n}"' for n in nombres)
+    try:
+        notas = noticias.lista(consulta, hoy, dias=7, maximo=12)
+    except Exception:
+        return []
+    desde = dt.date.fromisoformat(hoy) - dt.timedelta(days=7)
+    hasta = dt.date.fromisoformat(hoy)
+    resultado = []
+    for nota in notas:
+        try:
+            fecha = dt.date.fromisoformat(nota.get("fecha", ""))
+        except (ValueError, TypeError):
+            continue
+        if not desde <= fecha <= hasta or urlsplit(nota.get("link", "")).scheme != "https":
+            continue
+        titulo = " " + _normalizar_noticia(nota.get("titulo", "")) + " "
+        if any(" " + _normalizar_noticia(n) + " " in titulo for n in nombres):
+            resultado.append(nota)
+        if len(resultado) == 2:
+            break
+    return resultado
+
+
 def ranking(universo: str, n: int = 5) -> dict:
     """Los que más subieron y bajaron en la semana (1S), con las noticias recientes de cada uno."""
-    from .datos import noticias
     m = mc.calcular(universo, "1S")
     filas = [f for f in m["filas"] if (f.get("monto") or 0) > 0]
     if universo in ("acciones", "cedears"):        # que no aparezcan papeles casi sin operaciones
         filas = filas[: max(20, len(filas) * 2 // 3)]
     orden = sorted(filas, key=lambda f: f["pct"])
-    hoy = dt.date.today().isoformat()
+    hoy = dt.datetime.now(AR).date().isoformat()
 
     def con_noticias(f):
-        nombre = f["nombre"] if f["nombre"] != f["ticker"] else f["ticker"]
-        try:
-            notas = noticias.lista(f'"{nombre}"', hoy, dias=7, maximo=2)
-        except Exception:  # noqa: BLE001
-            notas = []
-        return {**f, "noticias": notas}
+        return {**f, "noticias": _noticias_ranking(f, hoy)}
     return {"universo": universo, "moneda": m["moneda"], "hora": m["hora"],
             "suben": [con_noticias(f) for f in orden[::-1][:n] if f["pct"] > 0],
             "bajan": [con_noticias(f) for f in orden[:n] if f["pct"] < 0],

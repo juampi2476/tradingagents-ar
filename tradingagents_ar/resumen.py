@@ -6,6 +6,7 @@ que sigue el usuario; y el calendario de hoy y de la semana. Datos de mercado, n
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 import html
 
 from . import alertas, calendario, db, mapa_calor, notificar
@@ -121,15 +122,34 @@ def correr(url: str, mercado: dict, log=print, forzar_email: str | None = None) 
     usuarios = [forzar_email] if forzar_email else [u["email"] for u in db.usuarios_resumen_diario()]
     if not usuarios:
         return {"enviados": 0}
+    if not forzar_email:
+        db.ejecutar("CREATE TABLE IF NOT EXISTS resumen_envios (email TEXT NOT NULL, fecha TEXT NOT NULL, "
+                    "enviado INTEGER DEFAULT 0, reclamo TEXT, reclamo_hasta TEXT, PRIMARY KEY(email, fecha))")
     c = comunes(mercado)
     precios = alertas.cotizaciones()
-    enviados = 0
+    enviados = fallidos = 0
     for email in usuarios:
+        token = uuid.uuid4().hex
+        dia = hoy.isoformat()
+        if not forzar_email:
+            ahora = dt.datetime.now(dt.timezone.utc)
+            hasta = (ahora + dt.timedelta(minutes=30)).isoformat(timespec="seconds")
+            r = db.ejecutar("INSERT INTO resumen_envios (email, fecha, reclamo, reclamo_hasta) VALUES (?,?,?,?) "
+                            "ON CONFLICT (email, fecha) DO UPDATE SET reclamo=excluded.reclamo, "
+                            "reclamo_hasta=excluded.reclamo_hasta WHERE resumen_envios.enviado=0 AND "
+                            "(resumen_envios.reclamo_hasta IS NULL OR resumen_envios.reclamo_hasta<=?) RETURNING email",
+                            (email, dia, token, hasta, ahora.isoformat(timespec="seconds")), uno=True)
+            if not r:
+                continue
         try:
             asunto, cuerpo = armar(email, c, url, precios)
             ok, det = notificar.enviar_html(email, asunto, cuerpo)
-            enviados += int(ok)
-            log(f"[resumen] {email}: {'enviado' if ok else 'NO enviado'} ({det})")
         except Exception as e:  # noqa: BLE001
-            log(f"[resumen] {email}: error {type(e).__name__}: {e}")
-    return {"enviados": enviados, "usuarios": len(usuarios)}
+            ok, det = False, type(e).__name__
+        if not forzar_email:
+            db.ejecutar("UPDATE resumen_envios SET enviado=?, reclamo=NULL, reclamo_hasta=NULL "
+                        "WHERE email=? AND fecha=? AND reclamo=?", (int(ok), email, dia, token))
+        enviados += int(ok)
+        fallidos += int(not ok)
+        log(f"[resumen] {'enviado' if ok else 'pendiente de reintento'}")
+    return {"enviados": enviados, "usuarios": len(usuarios), "fallidos": fallidos}

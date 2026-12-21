@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import math
 import re
+import threading
 import uuid
 
 from fastapi import HTTPException
@@ -26,17 +28,23 @@ PANELES = ("arg_stocks", "arg_cedears", "arg_bonds", "arg_notes")
 TOPE = {"free": 3, "investor": 20, "quantpro": 100}
 RE_TICKER = re.compile(r"[A-Z0-9.]{1,12}\Z")
 _INICIADO = False
+_INICIO_LOCK = threading.Lock()
+_LEASE = dt.timedelta(minutes=30)
 
 
 def iniciar():
     global _INICIADO
-    if _INICIADO:
-        return
-    db.ejecutar("""CREATE TABLE IF NOT EXISTS alertas (
-        id TEXT PRIMARY KEY, email TEXT, ticker TEXT, tipo TEXT, valor REAL, activa INTEGER DEFAULT 1,
-        creada TEXT, disparada TEXT, precio_disparo REAL)""")
-    db.ejecutar("CREATE INDEX IF NOT EXISTS alertas_email ON alertas (email)")
-    _INICIADO = True
+    with _INICIO_LOCK:
+        if _INICIADO:
+            return
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS alertas (
+            id TEXT PRIMARY KEY, email TEXT, ticker TEXT, tipo TEXT, valor REAL, activa INTEGER DEFAULT 1,
+            creada TEXT, disparada TEXT, precio_disparo REAL, pct_disparo REAL, reclamo TEXT, reclamo_hasta TEXT)""")
+        # Migración aditiva de las bases que ya tenían alertas en staging.
+        for col, tipo in (("pct_disparo", "REAL"), ("reclamo", "TEXT"), ("reclamo_hasta", "TEXT")):
+            db._agregar_columna("alertas", col, tipo)
+        db.ejecutar("CREATE INDEX IF NOT EXISTS alertas_email ON alertas (email)")
+        _INICIADO = True
 
 
 def cotizaciones() -> dict:
@@ -49,7 +57,7 @@ def cotizaciones() -> dict:
                 pct = float(x.get("pct_change") or 0)
             except (TypeError, ValueError):
                 continue
-            if precio > 0 and sym not in out:
+            if math.isfinite(precio) and math.isfinite(pct) and precio > 0 and sym not in out:
                 out[sym] = {"precio": precio, "pct": pct}
     return out
 
@@ -75,7 +83,7 @@ def crear(email: str, ticker: str, tipo: str, valor: float, precios: dict | None
         valor = float(valor)
     except (TypeError, ValueError):
         raise HTTPException(400, "Poné un número.")
-    if not (valor > 0) or (tipo in ("sube_dia", "baja_dia") and valor > 50):
+    if not math.isfinite(valor) or not (valor > 0) or (tipo in ("sube_dia", "baja_dia") and valor > 50):
         raise HTTPException(400, "El valor tiene que ser mayor a 0 (y en las de variación diaria, hasta 50 %).")
     activas = db.ejecutar("SELECT COUNT(*) AS n FROM alertas WHERE email=? AND activa=1", (email,), uno=True)["n"]
     if activas >= tope(email):
@@ -128,23 +136,57 @@ def _mail(email: str, saltadas: list, url: str) -> tuple[str, str]:
 
 
 def revisar(url: str, precios: dict | None = None, log=print) -> dict:
-    """Revisa todas las alertas activas y avisa las que se cumplieron. Devuelve cuántas saltaron y avisó."""
+    """Guarda el cruce antes de enviar y reclama atómicamente cada aviso.
+
+    Si falla el correo se reintenta aunque el precio haya revertido. La concesión
+    vence tras 30 min si el proceso muere. Una caída después de la aceptación
+    del proveedor y antes del UPDATE puede provocar un reenvío (at-least-once).
+    """
     iniciar()
     activas = db.ejecutar("SELECT * FROM alertas WHERE activa=1", todos=True)
     if not activas:
         return {"revisadas": 0, "saltaron": 0, "mails": 0}
-    precios = precios if precios is not None else cotizaciones()
+    if precios is None:
+        precios = cotizaciones() if any(not a["disparada"] for a in activas) else {}
     por_usuario: dict = {}
+    saltaron = 0
     for a in activas:
+        if a["disparada"]:
+            continue
         c = precios.get(a["ticker"])
         if c and cumple(a, c):
-            db.ejecutar("UPDATE alertas SET activa=0, disparada=?, precio_disparo=? WHERE id=? AND activa=1",
-                        (db.ahora(), c["precio"], a["id"]))
-            por_usuario.setdefault(a["email"], []).append((a, c))
-    mails = 0
+            r = db.ejecutar("UPDATE alertas SET disparada=?, precio_disparo=?, pct_disparo=? "
+                            "WHERE id=? AND activa=1 AND disparada IS NULL RETURNING id",
+                            (db.ahora(), c["precio"], c["pct"], a["id"]), uno=True)
+            saltaron += int(bool(r))
+    pendientes = db.ejecutar("SELECT * FROM alertas WHERE activa=1 AND disparada IS NOT NULL", todos=True)
+    for a in pendientes:
+        por_usuario.setdefault(a["email"], []).append(a)
+    mails = fallidos = 0
     for email, saltadas in por_usuario.items():
-        asunto, cuerpo = _mail(email, saltadas, url)
-        ok, det = notificar.enviar_html(email, asunto, cuerpo)
+        token = uuid.uuid4().hex
+        ahora = dt.datetime.now(dt.timezone.utc)
+        hasta = (ahora + _LEASE).isoformat(timespec="seconds")
+        reclamadas = []
+        for a in saltadas:
+            r = db.ejecutar("UPDATE alertas SET reclamo=?, reclamo_hasta=? WHERE id=? AND activa=1 "
+                            "AND disparada IS NOT NULL AND (reclamo_hasta IS NULL OR reclamo_hasta<=?) RETURNING id",
+                            (token, hasta, a["id"], ahora.isoformat(timespec="seconds")), uno=True)
+            if r:
+                reclamadas.append(a)
+        if not reclamadas:
+            continue
+        try:
+            lote = [(a, {"precio": a["precio_disparo"], "pct": a["pct_disparo"] or 0.0}) for a in reclamadas]
+            asunto, cuerpo = _mail(email, lote, url)
+            ok, det = notificar.enviar_html(email, asunto, cuerpo)
+        except Exception as exc:
+            ok, det = False, type(exc).__name__
+        if ok:
+            db.ejecutar("UPDATE alertas SET activa=0, reclamo=NULL, reclamo_hasta=NULL WHERE reclamo=?", (token,))
+        else:
+            db.ejecutar("UPDATE alertas SET reclamo=NULL, reclamo_hasta=NULL WHERE reclamo=?", (token,))
+            fallidos += len(reclamadas)
         mails += int(ok)
-        log(f"[alertas] {email}: {len(saltadas)} alerta(s), mail {'enviado' if ok else 'NO enviado'} ({det})")
-    return {"revisadas": len(activas), "saltaron": sum(len(s) for s in por_usuario.values()), "mails": mails}
+        log(f"[alertas] {len(reclamadas)} alerta(s), mail {'enviado' if ok else 'pendiente de reintento'}")
+    return {"revisadas": len(activas), "saltaron": saltaron, "mails": mails, "fallidos": fallidos}
