@@ -67,7 +67,32 @@ _INICIADO = False
 
 # ------------------------------------------------------------------ configuración
 
-def activas() -> bool:
+STAGING = "https://tradingagents-ar-staging.onrender.com"
+PRODUCCION = "https://tradingagents-ar.onrender.com"
+
+
+def piloto() -> bool:
+    return os.getenv("MP_SUS_PILOTO") == "1"
+
+
+def _piloto_valido(email: str | None) -> bool:
+    permitido = os.getenv("MP_SUS_TEST_ALLOWED_EMAIL", "").strip().casefold()
+    comprador = os.getenv("MP_SUS_PAGADOR_PRUEBA", "").strip()
+    vendedor = os.getenv("MP_SUS_VENDEDOR_PRUEBA_ID", "").strip()
+    return (url_base() == STAGING
+            and (os.getenv("RENDER_EXTERNAL_URL") or STAGING).rstrip("/") == STAGING
+            and bool(permitido) and bool(email) and email.strip().casefold() == permitido
+            and bool(re.fullmatch(r"test_user_[0-9]+@testuser\.com", comprador, re.I))
+            and vendedor.isdigit())
+
+
+def activas(email: str | None = None) -> bool:
+    if piloto():
+        return _piloto_valido(email)
+    if url_base() == STAGING:
+        return False  # nunca activar cobros/límites para todos los visitantes del staging público
+    if url_base() == PRODUCCION and modo_prueba():
+        return False  # las claves/datos de prueba jamás habilitan la producción
     return os.getenv("SUSCRIPCIONES_ACTIVAS") == "1"
 
 
@@ -75,14 +100,14 @@ def cobro_configurado() -> bool:
     return bool(os.getenv("MP_SUS_ACCESS_TOKEN"))
 
 
-def cobro_habilitado() -> bool:
+def cobro_habilitado(email: str | None = None) -> bool:
     """Permiso para nuevos cobros, separado de la consulta/cancelación de cobros existentes."""
-    return (activas() and cobro_configurado() and bool(os.getenv("MP_SUS_WEBHOOK_SECRET", "").strip())
+    return (activas(email) and cobro_configurado() and bool(os.getenv("MP_SUS_WEBHOOK_SECRET", "").strip())
             and urlsplit(url_base()).scheme == "https")
 
 
 def modo_prueba() -> bool:
-    return os.getenv("MP_SUS_ACCESS_TOKEN", "").startswith("TEST-") or bool(os.getenv("MP_SUS_PAGADOR_PRUEBA"))
+    return piloto() or os.getenv("MP_SUS_ACCESS_TOKEN", "").startswith("TEST-") or bool(os.getenv("MP_SUS_PAGADOR_PRUEBA"))
 
 
 def url_base() -> str:
@@ -138,7 +163,7 @@ def _asegurar(email: str) -> dict:
     f = _fila(email)
     if f:
         return f
-    prueba = _iso(_ahora() + dt.timedelta(days=DIAS_PRUEBA)) if activas() else None
+    prueba = _iso(_ahora() + dt.timedelta(days=DIAS_PRUEBA)) if activas(email) else None
     db.ejecutar("INSERT INTO suscripciones (email, prueba_hasta, actualizado) VALUES (?,?,?) ON CONFLICT (email) DO NOTHING",
                 (email, prueba, _iso(_ahora())))
     return _fila(email)
@@ -165,7 +190,7 @@ def _suscripcion_vigente(f: dict | None) -> str | None:
 
 def plan_de(email: str | None) -> dict:
     """{"plan", "origen": suscripcion|prueba|free|sin_limites, ...}. Con los planes apagados, todos tienen todo."""
-    if not activas():
+    if not activas(email):
         return {"plan": "quantpro", "origen": "sin_limites"}
     if not email:
         return {"plan": "free", "origen": "free"}
@@ -203,7 +228,7 @@ def uso_mes(email: str) -> int:
 
 def consumir_analisis(email: str | None) -> None:
     """Cuenta un análisis con IA del mes; corta con 402 si ya usó los de su plan."""
-    if not activas():
+    if not activas(email):
         return
     if not email:
         raise HTTPException(401, "Entrá con tu mail para pedir análisis con IA.")
@@ -218,7 +243,7 @@ def consumir_analisis(email: str | None) -> None:
 
 
 def devolver_analisis(email: str | None) -> None:
-    if activas() and email:
+    if activas(email) and email:
         db.ejecutar("UPDATE plan_uso SET analisis=analisis-1 WHERE email=? AND mes=? AND analisis>0", (email, _mes()))
 
 
@@ -265,8 +290,18 @@ def crear(email: str, plan: str, email_mp: str | None = None) -> dict:
     """Crea la suscripción pendiente en Mercado Pago y devuelve el enlace donde el usuario carga su tarjeta."""
     if plan not in PAGOS:
         raise HTTPException(400, "Plan inválido.")
-    if not cobro_habilitado():
+    if not cobro_habilitado(email):
         raise HTTPException(503, "Las suscripciones todavía no están habilitadas.")
+    if piloto():
+        # Comprobación con Mercado Pago antes de cada alta: no basta con el prefijo del token.
+        try:
+            vendedor = _mp("GET", "/users/me")
+        except ErrorMP:
+            raise HTTPException(503, "No se pudo verificar al vendedor de prueba.")
+        if (str(vendedor.get("id")) != os.getenv("MP_SUS_VENDEDOR_PRUEBA_ID")
+                or "test_user" not in (vendedor.get("tags") or [])
+                or vendedor.get("site_id") != "MLA"):
+            raise HTTPException(503, "El piloto requiere un vendedor de prueba argentino verificado.")
     _asegurar(email)
     reserva = "crear:" + hashlib.sha256(email.encode()).hexdigest()
     # Reserva atómica persistida: bloquea duplicados incluso entre procesos del servidor.
@@ -432,14 +467,14 @@ def dar_de_baja(email: str) -> dict:
 
 
 def estado(email: str) -> dict:
-    f = sincronizar(email) if activas() or cobro_configurado() else _fila(email)
-    if activas():
+    f = sincronizar(email) if activas(email) or cobro_configurado() else _fila(email)
+    if activas(email):
         f = f or _asegurar(email)
     p = plan_de(email)
     f = f or {}
     plan_actual = p["plan"]
     return {
-        "activas": activas(), "cobro": cobro_habilitado(), "prueba_mp": modo_prueba(),
+        "activas": activas(email), "cobro": cobro_habilitado(email), "prueba_mp": modo_prueba() if activas(email) else False,
         "plan": plan_actual, "plan_nombre": PLANES[plan_actual]["nombre"], "origen": p["origen"],
         "prueba_hasta": f.get("prueba_hasta") if p["origen"] == "prueba" else None,
         "suscripcion": {"plan": f.get("plan"), "estado": f.get("estado"), "monto": f.get("monto"),
@@ -447,7 +482,7 @@ def estado(email: str) -> dict:
                         "pagado_hasta": f.get("pagado_hasta"),
                         "pendiente_link": f.get("init_point") if f.get("estado") == "pending" else None}
         if f.get("preapproval_id") else None,
-        "uso": {"analisis": uso_mes(email) if activas() else 0, "tope": PLANES[plan_actual]["analisis_mes"]},
+        "uso": {"analisis": uso_mes(email) if activas(email) else 0, "tope": PLANES[plan_actual]["analisis_mes"]},
         "planes": [{"id": k, **{c: v[c] for c in ("nombre", "precio", "fundador", "analisis_mes")}} for k, v in PLANES.items()],
         "cupos_fundador": cupos_fundador_restantes(), "cobros_fundador": COBROS_FUNDADOR,
     }

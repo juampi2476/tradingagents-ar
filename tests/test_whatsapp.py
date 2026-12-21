@@ -93,6 +93,24 @@ class WhatsAppTest(unittest.TestCase):
         self.assertEqual(self._webhook(self._payload([self._texto(f"alta {cod}")])).status_code, 200)
         return cod
 
+    def test_planes_y_pago_whatsapp_solo_si_vinculado_y_habilitado(self):
+        from tradingagents_ar import suscripciones as sus
+        with patch.object(sus, "cobro_habilitado", return_value=False), patch.object(sus, "crear") as crear:
+            resp=wa.responder("PAGAR INVESTOR", WA_USUARIO, {"email":EMAIL}, self.ctx)
+            self.assertIn("todavía no", resp)
+            crear.assert_not_called()
+        with patch.object(sus, "cobro_habilitado", return_value=True), patch.object(sus, "piloto", return_value=True), patch.object(sus, "crear", return_value={"monto":5900,"fundador":True,"init_point":"https://www.mercadopago.com.ar/subscriptions/checkout"}) as crear:
+            self.assertIn("Conectar", wa.responder("PAGAR INVESTOR", WA_USUARIO, None, self.ctx))
+            crear.assert_not_called()
+            self.assertIn("PAGAR INVESTOR", wa.responder("PLANES",WA_USUARIO,{"email":EMAIL},self.ctx))
+            crear.assert_not_called()
+            msg=wa.responder("PAGAR INVESTOR",WA_USUARIO,{"email":EMAIL},self.ctx)
+            crear.assert_called_once_with(EMAIL,"investor")
+            self.assertIn("PILOTO DE PRUEBA",msg)
+            self.assertIn("https://www.mercadopago.com.ar/",msg)
+            self.assertIn("5.900",msg)
+            self.assertNotIn(EMAIL,msg)
+
     # --------------------------------------------------------- webhook y firma
     def test_verificacion_del_webhook(self):
         ok = self.cli.get("/api/whatsapp/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verificar-123",

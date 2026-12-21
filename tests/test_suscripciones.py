@@ -363,6 +363,45 @@ class SuscripcionesTest(unittest.TestCase):
             self.assertEqual(r.status_code, 503)
         self.assertFalse(self.mp.subs)
 
+    def test_piloto_privado_solo_autoriza_el_email_y_vendedor_de_prueba(self):
+        cfg = {"MP_SUS_PILOTO": "1", "PUBLIC_URL": sus.STAGING, "RENDER_EXTERNAL_URL": sus.STAGING,
+               "MP_SUS_TEST_ALLOWED_EMAIL": EMAIL, "MP_SUS_PAGADOR_PRUEBA": "test_user_123@testuser.com",
+               "MP_SUS_VENDEDOR_PRUEBA_ID": "555", "SUSCRIPCIONES_ACTIVAS": "0"}
+        with patch.dict(os.environ, cfg):
+            self.assertFalse(self.cli.get("/api/suscripcion").json()["cobro"])
+            self.assertFalse(self.cli.get("/api/suscripcion", headers={"x-test-email":"otro@example.invalid"}).json()["cobro"])
+            self.assertTrue(self.cli.get("/api/suscripcion", headers={"x-test-email":EMAIL}).json()["cobro"])
+            self.assertEqual(sus.plan_de("otro@example.invalid")["origen"], "sin_limites")
+            with patch.object(sus, "_mp", wraps=sus._mp) as mp:
+                r = self.cli.post("/api/suscripcion", json={"plan":"investor"}, headers={"x-test-email":"otro@example.invalid"})
+                self.assertEqual(r.status_code, 503)
+                self.assertEqual(mp.call_count, 0)
+            # Usar un token cuyo vendedor no coincide debe abortar antes de crear un checkout.
+            with patch.object(sus, "_mp", return_value={"id":555,"site_id":"MLA","tags":["normal"]}) as mp:
+                r = self.cli.post("/api/suscripcion", json={"plan":"investor"}, headers={"x-test-email":EMAIL})
+                self.assertEqual(r.status_code, 503)
+                self.assertEqual(mp.call_count, 1)
+            original = sus._mp
+            def llamada(metodo, ruta, **kw):
+                if ruta == "/users/me":
+                    return {"id":555,"site_id":"MLA","tags":["test_user"]}
+                return original(metodo,ruta,**kw)
+            with patch.object(sus, "_mp", side_effect=llamada):
+                r = self.cli.post("/api/suscripcion", json={"plan":"investor","email_mp":"otro@example.invalid"}, headers={"x-test-email":EMAIL})
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(self.mp.pedidos[-1][2]["payer_email"], cfg["MP_SUS_PAGADOR_PRUEBA"])
+            with patch.dict(os.environ, {"PUBLIC_URL":sus.PRODUCCION,"RENDER_EXTERNAL_URL":sus.PRODUCCION}):
+                self.assertFalse(sus.cobro_habilitado(EMAIL))
+            with patch.dict(os.environ, {"MP_SUS_PAGADOR_PRUEBA":"comprador_real@example.invalid"}):
+                self.assertFalse(sus.cobro_habilitado(EMAIL))
+
+    def test_staging_no_activa_cobros_globales_y_produccion_rechaza_test(self):
+        with patch.dict(os.environ, {"PUBLIC_URL":sus.STAGING,"MP_SUS_PILOTO":"0","SUSCRIPCIONES_ACTIVAS":"1"}):
+            self.assertFalse(sus.cobro_habilitado(EMAIL))
+            self.assertEqual(sus.plan_de(EMAIL)["origen"],"sin_limites")
+        with patch.dict(os.environ, {"PUBLIC_URL":sus.PRODUCCION,"MP_SUS_PILOTO":"0","SUSCRIPCIONES_ACTIVAS":"1"}):
+            self.assertFalse(sus.cobro_habilitado(EMAIL))
+
     # ---------------------------------------------------------------- avisos
 
     def _aviso(self, tipo, data_id, firma=True, ts="1734700000", request_id="req-1"):

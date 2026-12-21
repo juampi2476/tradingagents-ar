@@ -509,6 +509,7 @@ def _menu(url: str) -> str:
             "• *PORTAFOLIO*: cómo está tu cartera hoy\n"
             "• *CARTERA*: la cartera modelo que seguís y sus cambios\n"
             "• *SEGUIDOS*: los activos que seguís\n"
+            "• *PLANES*: precios y opciones de suscripción\n"
             "• *BAJA*: dejar de recibir mensajes\n\n"
             f"Todo lo demás, en la página: {url}\nNo es asesoramiento financiero.")
 
@@ -536,6 +537,35 @@ def responder(texto: str, wa_id: str, v: dict | None, ctx: Contexto) -> str | No
     email = v["email"]
     if t in ("", "HOLA", "AYUDA", "MENU", "MENÚ", "?", "INICIO"):
         return _menu(url)
+    if t in ("PLANES", "PRECIO", "PRECIOS", "SUSCRIPCION", "SUSCRIPCIÓN"):
+        from . import suscripciones as sus
+        mensaje = ("*TradingAgents AR — Planes mensuales (ARS)*\n"
+                   "• Free: $0\n• Investor: $7.900\n• Quant Pro: $14.900\n"
+                   "Oferta fundadora: Investor $5.900 y Quant Pro $10.900 durante los primeros 3 cobros, si hay cupo.\n")
+        if not sus.cobro_habilitado(email):
+            return mensaje + f"Los cobros todavía no están habilitados. Más información: {url}"
+        modo = "PILOTO DE PRUEBA — sin dinero real.\n" if sus.piloto() else ""
+        return (modo + mensaje + "Para recibir el enlace oficial de Mercado Pago, escribí *PAGAR INVESTOR* "
+                "o *PAGAR QUANT PRO*. La suscripción es mensual y se puede cancelar. "
+                "No se activa un plan pago hasta que Mercado Pago confirme el cobro.")
+    pago = re.fullmatch(r"PAGAR\s+(INVESTOR|QUANT\s*PRO)", t)
+    if pago:
+        from . import suscripciones as sus
+        plan = "investor" if pago.group(1) == "INVESTOR" else "quantpro"
+        if not sus.cobro_habilitado(email):
+            return "Los cobros todavía no están habilitados."
+        try:
+            j = sus.crear(email, plan)
+        except HTTPException as exc:
+            return f"No se pudo generar el enlace: {exc.detail}"
+        monto = f"$ {j['monto']:,.0f}".replace(",", ".")
+        fundador = (f" Durante los primeros 3 cobros; después $ {sus.PLANES[plan]['precio']:,.0f}."
+                    .replace(",", ".") if j["fundador"] else "")
+        modo = "PILOTO DE PRUEBA — sin dinero real.\n" if sus.piloto() else ""
+        return (f"{modo}*TradingAgents AR – {sus.PLANES[plan]['nombre']}*\n{monto} ARS por mes."
+                f"{fundador} Cobro mensual automático, cancelable.\n"
+                f"Continuá solo si querés contratar, en Mercado Pago: {j['init_point']}\n"
+                "TradingAgents AR no recibe los datos de tu tarjeta.")
     if t in ("PORTAFOLIO", "PORTFOLIO", "MI CARTERA", "MICARTERA", "TENENCIA"):
         txt = ctx.portafolio(email) if ctx.portafolio else None
         return txt or ("Todavía no cargaste tu cartera. Subila en la página, en Mi cartera hoy: "

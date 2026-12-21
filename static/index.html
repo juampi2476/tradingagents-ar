@@ -1944,6 +1944,7 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
       <label class="sub" style="display:block;margin-top:14px">Mail de tu cuenta de Mercado Pago (si es distinto del que usás acá)
         <input id="plMailMp" type="email" placeholder="opcional" style="margin-top:6px;width:100%;max-width:360px"></label>
       <div class="nota" style="line-height:1.6">El cobro es mensual y automático con Mercado Pago (tarjeta o dinero en cuenta). El precio fundador vale para tus primeros <b id="plCobrosF">3</b> cobros; después pasa solo al precio normal. Podés cancelar cuando quieras desde esta pantalla con el botón «Cancelar suscripción» o desde el <a href="/baja" style="color:var(--ind2)">botón de baja</a>: no se te vuelve a cobrar y seguís con tu plan hasta el final del mes pago. Dentro de los 10 días de contratar podés usar el <a href="/arrepentimiento" style="color:var(--ind2)">botón de arrepentimiento</a> y se te devuelve lo cobrado. Al suscribirte aceptás los <a href="/terminos" style="color:var(--ind2)">términos y condiciones</a>. La información de la plataforma es general y no constituye asesoramiento de inversión.</div>
+      <div class="nota oculto" id="plPiloto"><strong>Piloto privado de Mercado Pago.</strong> Solo se utiliza el comprador de prueba configurado. No ingreses una tarjeta real.</div>
       <div class="nota oculto" id="plNoCobro">Las suscripciones todavía no están habilitadas. Mientras tanto podés usar la plataforma normalmente.</div>
     </div>
   </div>
@@ -2503,7 +2504,7 @@ async function cargarSuscripcion(){
   try { SUS = await api("suscripcion"); } catch(e){ SUS = null; }
   const visible = !!(SUS && (SUS.activas || SUS.cobro));
   $("#navPlan").classList.toggle("oculto", !visible);
-  if(SUS && SUS.cobro){
+  if(SUS && SUS.cobro && !SUS.prueba_mp){
     $("#lpPlanesTxt").textContent = "Precios mensuales en pesos argentinos (ARS). Suscribite con Mercado Pago y cancelá cuando quieras.";
     $("#lpPlanesNota").textContent = (SUS.cupos_fundador > 0 ? `Quedan ${SUS.cupos_fundador} lugares con precio fundador. ` : "") + "Al registrarte tenés 7 días de prueba de Quant Pro sin tarjeta.";
     document.querySelectorAll("[data-plan-cta]").forEach(a => a.textContent = "Suscribirme");
@@ -2534,6 +2535,8 @@ async function cargarPlan(){
     $("#plPendiente").classList.toggle("oculto", !sus.pendiente_link); if(sus.pendiente_link) $("#plPendiente").href = sus.pendiente_link;
     $("#plBaja").classList.toggle("oculto", !["authorized","pending","paused"].includes(sus.estado));
   }
+  $("#plPiloto").classList.toggle("oculto", !S.prueba_mp);
+  $("#plMailMp").closest("label").classList.toggle("oculto", !!S.prueba_mp);
   $("#plNoCobro").classList.toggle("oculto", !!S.cobro);
   $("#plCobrosF").textContent = S.cobros_fundador || 3;
   $("#plCupos").textContent = S.cobro && S.cupos_fundador > 0 ? `quedan ${S.cupos_fundador} lugares con precio fundador` : "";
