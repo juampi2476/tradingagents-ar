@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratorio Alfa · TradingAgents AR</title>
+<script src="/static/vendor/chart.umd.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0a0e19;--card:#111827;--line:#25324a;--text:#e6e9f5;--sub:#aab1cf;--accent:#818cf8;--green:#34d399}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#172045 0,transparent 35%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,sans-serif}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}.wrap{max-width:1160px;margin:auto;padding:24px}.head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px}.brand{font-weight:750;color:var(--text)}h1{font-size:clamp(27px,4vw,42px);letter-spacing:-.035em;line-height:1.15;margin:20px 0 8px}p{margin:8px 0}.sub{color:var(--sub)}.grid{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:16px;margin-top:22px}.panel{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:19px;min-width:0}.side{align-self:start}label{display:block;color:var(--sub);font-size:13px;margin:13px 0 5px}select,button{width:100%;border-radius:9px;padding:12px;font:inherit;border:1px solid var(--line);background:#0b1120;color:var(--text)}button{margin-top:15px;background:#6366f1;color:white;border:0;font-weight:700;cursor:pointer}button:disabled{opacity:.65;cursor:wait}.legal{margin-top:16px;padding-top:13px;border-top:1px solid var(--line);font-size:13px}.caps{font-size:13px;color:var(--sub);padding:12px;border:1px solid var(--line);border-radius:9px;margin-top:14px}.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:15px 0}.kpi{padding:13px;background:#0b1120;border:1px solid var(--line);border-radius:10px;min-width:0}.kpi span{font-size:12px;color:var(--sub);display:block}.kpi strong{font-size:clamp(20px,3vw,28px);font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}h2{font-size:19px;margin:4px 0 8px}h3{font-size:15px;margin:20px 0 7px}.pos{color:var(--green)}.neg{color:#fb7185}.chart{height:280px;margin:20px 0}.hidden{display:none}#status{margin-top:12px;font-size:13px;color:var(--sub)}#status.err{color:#fb7185}.pill{color:var(--accent);font-size:13px}.note{font-size:13px;color:var(--sub);border-left:2px solid var(--accent);padding-left:12px;margin-top:14px}@media(max-width:760px){.wrap{padding:16px}.grid{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr}.panel{padding:14px}.chart{height:235px}}@media(max-width:360px){.kpis{grid-template-columns:1fr}}
+</style></head>
+<body><main class="wrap"><header class="head"><a class="brand" href="/?v=quant">TradingAgents AR</a><a href="/?v=quant">← Volver al analista quant</a></header>
+<div class="pill" style="margin-top:20px">Investigación experimental · v5</div>
+<h1>Laboratorio Alfa</h1><p class="sub">Ensayo histórico que compara carteras experimentales con el S&amp;P 500, netas de costos, con control de riesgo, rotación y concentración. Es investigación educativa, no una recomendación.</p>
+<div class="grid"><aside class="panel side"><h2>Configuración del ensayo</h2>
+<label for="perfil">Nivel de riesgo del ensayo</label><select id="perfil"><option value="conservador">Conservador</option><option value="moderado">Moderado</option><option value="agresivo" selected>Agresivo</option><option value="muy_agresivo">Muy agresivo</option></select>
+<label for="universo">Universo</label><select id="universo"><option value="con_cripto">CEDEARs, acciones locales + cripto</option><option value="sin_cripto">CEDEARs y acciones locales, sin cripto</option></select>
+<div class="caps" id="caps"></div>
+<button id="run">Calcular ensayo</button><div id="status" role="status" aria-live="polite"></div>
+<p class="legal sub">Investigación educativa: las asignaciones son simuladas, no recomendaciones de inversión. No cambia tu cartera, no opera dinero real ni genera alertas. Para calcular, ingresá con acceso al analista Quant.</p>
+</aside><section class="panel" id="panel"><div id="intro"><h2>Comparación contra el índice</h2><p class="sub">Elegí un perfil y calculá el ensayo para ver la cartera, su retorno histórico, costos, caídas y resultados frente al SPY y al modelo 1/N.</p><p class="note">Todas las carteras se comparan con el índice, sin apalancamiento. Cada una tiene su propio límite de volatilidad y de cripto spot. El conservador acepta riesgo de renta variable; no es una cartera de preservación de capital.</p></div>
+<div id="result" class="hidden"><div id="period" class="sub"></div><h2 id="title">Resultado</h2><div id="kpis" class="kpis"></div><div id="conclusion" class="note"></div>
+<div class="chart"><canvas id="chart" aria-label="Evolución de un dólar histórico por modelo"></canvas></div>
+<h3>Resultados históricos netos · mismo período</h3><div class="scroll"><table id="metrics"></table></div>
+<h3>Últimos 36 meses observados</h3><div class="scroll"><table id="recent"></table></div>
+<h3>Composición simulada del ensayo (no es una recomendación)</h3><div class="scroll"><table id="weights"></table></div>
+<h3>Exposición directa por grupo de riesgo</h3><div class="scroll"><table id="groups"></table></div><p class="sub">Los grupos se solapan; no suman 100 %. Los ETF amplios no se desagregan en sus activos internos.</p>
+<div id="details" class="note"></div><details style="margin-top:15px"><summary>Metodología y límites</summary><p class="sub">Optimiza un exceso estimado sobre SPY con retornos pasados, regularización del alfa hacia cero y costos marginales de operación. La estimación por activo pondera más las observaciones del mismo régimen y penaliza la varianza activa. Además, compara rebalancear contra conservar las posiciones vigentes, después de costos y restricciones. El reparto histórico no es una promesa, la volatilidad realizada puede sobrepasar su objetivo y la serie de activos tiene sesgo de supervivencia.</p><p id="method" class="sub"></p><p class="sub">Se usan precios en USD del subyacente, no precios históricos de los CEDEARs locales; algunos instrumentos actuales no existían durante parte del historial. La liquidez simula letras del Tesoro de EE.UU.; comisiones reales pueden variar. No hay evidencia de desempeño prospectivo del laboratorio.</p></details></div></section></div></main>
+<script>
+const $=id=>document.getElementById(id), fmt=(v,d=2)=>Number.isFinite(v)?v.toLocaleString("es-AR",{minimumFractionDigits:d,maximumFractionDigits:d}):"—",pct=(v,d=2)=>fmt(v,d)+" %";
+const prof={conservador:[14,0,20,10],moderado:[20,5,25,15],agresivo:[24,10,30,20],muy_agresivo:[32,20,35,25]};
+let chart=null;
+function caps(){let [v,c,g,sub]=prof[$("perfil").value];if($("universo").value==="sin_cripto"){c=0;} $("caps").textContent="Volatilidad ex ante máxima: "+v+" % anual. Cripto spot: hasta "+c+" %. Sin apalancamiento; inversión máxima 100 %. Máx. por grupo: "+g+" %. Semiconductores y acciones locales: "+sub+" % cada subgrupo.";}
+$("perfil").onchange=caps;$("universo").onchange=caps;caps();
+function cell(t,v){let x=document.createElement(t);x.textContent=v;return x;}
+function table(id,headers,rows){const t=$(id);t.replaceChildren();const h=document.createElement("tr");headers.forEach(x=>h.append(cell("th",x)));t.append(h);rows.forEach(row=>{const tr=document.createElement("tr");row.forEach(v=>tr.append(cell("td",v)));t.append(tr);});}
+function metricRows(m,k){return [["Alfa v5 · diversificación",m.alpha[k]],...(m.v4?[["Alfa v4 · anterior",m.v4[k]]]:[]),["Modelo auditado 1/N",m.referencia[k]],["S&P 500",m.spy[k]],["SPY + liquidez (sin apalancar)",m.spy_liquidez[k]]].map(([n,v])=>[n,pct(v.cagr),pct(v.vol),fmt(v.sharpe),pct(-v.max_dd),v.costos_anual==null?"—":pct(v.costos_anual),v.info_ratio==null?"—":fmt(v.info_ratio)]);}
+function render(r){if(r.supuestos?.apalancamiento!==false||!r.version?.includes("v5-diversificado"))throw Error("El resultado no corresponde al modelo sin apalancamiento.");const m=r.metricas,a=m.alpha.todo,b=m.spy.todo,d=a.cagr-b.cagr;
+$("intro").classList.add("hidden");$("result").classList.remove("hidden");$("title").textContent=r.perfil.nombre+" · Alfa experimental";$("period").textContent=r.fecha_desde+" — "+r.fecha_hasta+" · USD · cierre simulado "+r.fecha_senal+(r.preview_local?" · datos congelados":"")+(r.universo_efectivo==="sin_cripto"?" · universo sin cripto":" · cripto spot habilitada");
+$("kpis").replaceChildren();for(const [l,v,cl] of [["Retorno anualizado",pct(a.cagr),""],["Diferencia anualizada vs. SPY",(d>=0?"+":"")+fmt(d)+" pp",d>=0?"pos":"neg"],["Volatilidad realizada",pct(a.vol),""]]){const x=document.createElement("div");x.className="kpi";const lab=cell("span",l),val=cell("strong",v);val.className=cl;x.append(lab,val);$("kpis").append(x);}
+const ci=a.ic95_exceso;$("conclusion").textContent=(d>0?"Superó al SPY en este historial. ":"No superó al SPY en este historial. ")+"Intervalo de confianza retrospectivo de exceso aritmético anual: "+fmt(ci[0])+" a "+fmt(ci[1])+" pp. "+(ci[0]<=0&&ci[1]>=0?"Incluye cero: no demuestra una ventaja estadística. ":"No es validación prospectiva. ")+"Los últimos 36 meses no son una muestra inédita. Los intervalos son descriptivos, no ajustados por todas las revisiones; universo con sesgo de supervivencia."+(Number.isFinite(r.stress_concentracion_cagr)?" En la prueba histórica sin NVDA ni AMD, CAGR "+pct(r.stress_concentracion_cagr)+". Sin semiconductores: "+pct(r.stress_semis_cagr)+".":" En las pruebas congeladas hasta noviembre de 2026, ningún perfil superó al SPY al excluir NVDA y AMD.");
+const heads=["Modelo","CAGR","Volatilidad","Sharpe","Caída máxima","Costos/año","Info. ratio"];table("metrics",heads,metricRows(m,"todo"));table("recent",heads,metricRows(m,"ultimos_36"));
+table("weights",["Activo","Peso"],[...r.activos.map(x=>[x.ticker,pct(x.peso)]),["Liquidez",pct(r.actual.liquidez*100)]]);
+const sub=new Set(["Semiconductores","Argentina (acciones locales)"]);
+table("groups",["Grupo","Peso actual","Máximo histórico","Límite"],Object.entries(r.actual.grupos).map(([name,weight])=>[name,pct(weight*100),pct(r.diagnostico.max_grupos_observados[name]),pct(100*(sub.has(name)?r.perfil.subgrupo_max:r.perfil.sector_max))]));
+$("details").textContent="Volatilidad estimada de la cartera: "+pct(r.actual.vol_ex_ante*100)+". Patrimonio invertido: "+pct(r.diagnostico.exposicion_bruta_actual)+". Cripto spot: "+pct(r.diagnostico.cripto_efectiva_actual)+". Sin deuda ni apalancamiento. Meses con datos faltantes: "+r.diagnostico.faltantes_meses+". Decisiones de respaldo por solver: "+r.diagnostico.fallos_solver+". Meses en que se prefirió conservar (incluye reparaciones de riesgo): "+r.diagnostico.meses_conserva+".";
+$("method").textContent="Banda 3 %. Ventana "+r.supuestos.ventana_meses+" meses. Costos por lado "+pct(r.supuestos.costo_lado*100,3)+". "+r.supuestos.cripto+" "+r.supuestos.modelo_costos+" "+r.supuestos.concentracion+" "+r.supuestos.benchmark_riesgo;
+
+if(chart)chart.destroy();if(window.Chart){chart=new Chart($("chart"),{type:"line",data:{labels:r.curva.fechas,datasets:[["Alfa v5",r.curva.alpha,"#818cf8"],...(r.curva.v4?[["Alfa v4",r.curva.v4,"#d8a56a"]]:[]),["1/N",r.curva.referencia,"#34d399"],["SPY",r.curva.spy,"#aab1cf"],["SPY + liquidez",r.curva.spy_liquidez,"#64748b"]].map(([label,data,borderColor])=>({label,data,borderColor,borderWidth:2,pointRadius:0}))},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{legend:{labels:{color:"#aab1cf"}}},scales:{x:{ticks:{color:"#aab1cf",maxTicksLimit:6},grid:{color:"#25324a"}},y:{ticks:{color:"#aab1cf"},grid:{color:"#25324a"}}}}});}
+}
+$("run").onclick=async()=>{
+ const btn=$("run"),status=$("status"),perfil=$("perfil"),universo=$("universo");
+ btn.disabled=perfil.disabled=universo.disabled=true; status.className="";
+ status.textContent="Calculando el ensayo. El primer cálculo puede tardar varios minutos.";
+ $("intro").classList.remove("hidden");$("result").classList.add("hidden");
+ const body=JSON.stringify({perfil:perfil.value,universo:universo.value});
+ try {
+   const deadline=Date.now()+15*60*1000;
+   for(;;){
+     const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),30000);let res,data;
+     try{res=await fetch("/api/quant/alpha",{method:"POST",headers:{"Content-Type":"application/json"},body,cache:"no-store",signal:ac.signal});data=await res.json();}finally{clearTimeout(timer);}
+     if(res.status===202){
+       if(Date.now()>deadline)throw Error("El cálculo sigue en curso. Podés volver a consultar más tarde.");
+       status.textContent="Calculando en segundo plano… Podés dejar esta pestaña abierta.";
+       await new Promise(resolve=>setTimeout(resolve,3000));continue;
+     }
+     if(!res.ok)throw Error(typeof data.detail==="string"?data.detail:"No se pudo completar el cálculo.");
+     render(data);status.textContent="Ensayo completado. No se modificó ninguna cartera.";break;
+   }
+ }catch(e){status.className="err";status.textContent=e.name==="AbortError"?"El servidor tardó en responder. Volvé a consultar.":(e.message||"Error de conexión.");}
+ finally{btn.disabled=perfil.disabled=universo.disabled=false;}
+};
+</script></body></html>

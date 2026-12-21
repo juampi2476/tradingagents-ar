@@ -1780,6 +1780,11 @@ Después ajusta cuánto invertir según tu perfil: si sos conservador, deja más
         <div class="err" id="qErr"></div>
       </div>
     </div>
+    <div class="card oculto" id="alphaCard" style="margin-top:14px;border-color:rgba(129,140,248,.4)">
+      <div class="ctit"><h4>Laboratorio Alfa · S&amp;P 500</h4><span class="sub">Modelo experimental</span></div>
+      <p class="sub">Compará una asignación diversificada experimental con el S&P 500, neta de costos, según tu nivel de riesgo. Sin apalancamiento. Los resultados son históricos; no es el modelo de seguimiento ni genera alertas.</p>
+      <a class="btn" href="/static/quant-alpha.html">Abrir laboratorio Alfa</a>
+    </div>
     <div id="qCargando" class="card oculto" style="margin-top:14px"><span class="spin"></span> El analista está bajando 16 años de precios de ~80 activos y probando las estrategias… (la primera vez del día puede tardar 1 o 2 minutos en el servidor gratis)</div>
     <div id="qRes" class="oculto" style="margin-top:14px">
       <div class="card" style="margin-bottom:14px;border-color:rgba(34,197,94,.35)">
@@ -2180,7 +2185,7 @@ async function admin(ruta, extra={}){
 }
 function abrirPanel(){ $("#panel").classList.remove("oculto"); if(CFG.requiere_clave && !codigoAdmin()) $("#pCodigoBox").classList.remove("oculto"); cargarPanel(); }
 function cerrarPanel(){ $("#panel").classList.add("oculto"); }
-async function refrescarConfig(){ try { CFG = await (await fetch("api/config")).json(); armarSelector(); } catch(e){} }
+async function refrescarConfig(){ try { CFG = await (await fetch("api/config")).json(); armarSelector(); const alphaCard=document.getElementById("alphaCard");if(alphaCard)alphaCard.classList.toggle("oculto", CFG.alfa_experimental!==true); } catch(e){} }
 async function cargarPanel(est){
   $("#pErr").textContent = "";
   try { est = est || await admin("estado"); } catch(e){ $("#pErr").textContent = e.message; $("#pLista").innerHTML = ""; return; }

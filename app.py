@@ -172,6 +172,7 @@ def config():
                    [{"ticker": k, "tipo": "local", "nombre": NOMBRES.get(k, k)} for k in list(LOCALES_ADR) + LOCALES_SIN_ADR])
     mock = CONFIG["proveedor"] == "mock"
     return {"requiere_clave": bool(APP_CLAVE), "mock": mock, "sugerencias": sugerencias, "max_dia": MAX_DIA,
+            "alfa_experimental": os.getenv("ALFA_LAB_HABILITADO", "1") == "1",
             "ias": [] if mock else motor_ia.disponibles(),
             "ias_todas": [{k: v for k, v in p.items() if k != "mascara"} for p in motor_ia.estado_proveedores()]}
 
@@ -1379,6 +1380,86 @@ def quant_analizar(request: Request):
     if not cfg:
         raise HTTPException(400, "Primero respondé el cuestionario de riesgo.")
     return JSONResponse(_quant_resultado(e, cfg))
+
+
+# Laboratorio de investigación independiente: no lee ni modifica la cartera del usuario,
+# no envía alertas y no cambia VERSION_MODELO ni las tareas de precálculo de 1/N.
+from tradingagents_ar import quant_alpha
+_ALPHA_LOCK = threading.Lock()
+_ALPHA_STATE = {}
+_ALPHA_INFLIGHT = None
+_ALPHA_RETRY_SEC = 60
+
+
+class PedidoAlpha(BaseModel):
+    perfil: str
+    universo: str = "con_cripto"
+
+
+def _alpha_worker(clave, fecha, perfil, universo):
+    """Un trabajo global por proceso. El cálculo pesado no ocupa una solicitud
+    HTTP durante minutos; el cliente consulta el estado del mismo trabajo.
+    """
+    global _ALPHA_INFLIGHT
+    try:
+        def calcular():
+            r = quant_alpha.analizar(fecha, perfil, universo, .03)
+            if r.get("error"):
+                raise ValueError("Datos insuficientes para el ensayo.")
+            return _finito(json.loads(json.dumps(r, default=float)))
+        r = cacheado(clave, calcular, ttl_horas=20)
+        if (not isinstance(r,dict) or r.get("version")!=quant_alpha.VERSION
+                or r.get("perfil",{}).get("id")!=perfil
+                or r.get("universo")!=universo or r.get("supuestos",{}).get("apalancamiento") is not False):
+            raise ValueError("Resultado incompatible con la versión solicitada.")
+        estado = {"estado":"listo","resultado":{k:v for k,v in r.items() if k!="historial"}}
+    except Exception as exc:
+        # El proveedor de datos puede incluir detalles sensibles en excepciones.
+        # No enviar ni registrar su texto ni el contenido de la respuesta.
+        print("[Laboratorio Alfa]",type(exc).__name__,flush=True)
+        estado = {"estado":"error","reintentar":time.monotonic()+_ALPHA_RETRY_SEC}
+    with _ALPHA_LOCK:
+        _ALPHA_STATE[clave] = estado
+        if _ALPHA_INFLIGHT == clave:
+            _ALPHA_INFLIGHT = None
+
+
+@app.post("/api/quant/alpha")
+def quant_alpha_experimento(p: PedidoAlpha, request: Request):
+    global _ALPHA_INFLIGHT
+    e = _requiere_sesion(request)
+    planes.requiere_plan(e, "quant")
+    if os.getenv("ALFA_LAB_HABILITADO","1") != "1":
+        raise HTTPException(503, "El laboratorio experimental está temporalmente deshabilitado.")
+    if p.perfil not in quant_alpha.VOL_MAX or p.universo not in ("con_cripto", "sin_cripto"):
+        raise HTTPException(400, "Elegí un perfil y un universo válidos.")
+    fecha=_hoy()
+    prefijo=f"quant-alpha|{quant_alpha.VERSION}|{fecha}|"
+    clave=f"{prefijo}{p.perfil}|{p.universo}|0.03"
+    with _ALPHA_LOCK:
+        # 8 combinaciones por día; conservar trabajo del día anterior solo
+        # mientras sigue ejecutándose. Nada de datos personales en el caché.
+        for k in list(_ALPHA_STATE):
+            if not k.startswith(prefijo) and k!=_ALPHA_INFLIGHT:
+                del _ALPHA_STATE[k]
+        estado = _ALPHA_STATE.get(clave,{})
+        if estado.get("estado")=="listo":
+            return JSONResponse(estado["resultado"],headers={"Cache-Control":"no-store"})
+        if estado.get("estado")=="error" and estado["reintentar"]>time.monotonic():
+            raise HTTPException(503,"No se pudo calcular el laboratorio. Probá de nuevo en un minuto.",headers={"Retry-After":"60"})
+        if _ALPHA_INFLIGHT==clave:
+            return JSONResponse({"estado":"calculando"},status_code=202,headers={"Retry-After":"3","Cache-Control":"no-store"})
+        if _ALPHA_INFLIGHT is not None:
+            raise HTTPException(429,"El laboratorio está calculando otro perfil. Volvé a consultar al terminar.",headers={"Retry-After":"5"})
+        _ALPHA_INFLIGHT=clave
+        _ALPHA_STATE[clave]={"estado":"calculando"}
+        try:
+            threading.Thread(target=_alpha_worker,args=(clave,fecha,p.perfil,p.universo),daemon=True).start()
+        except Exception:
+            _ALPHA_INFLIGHT=None
+            _ALPHA_STATE.pop(clave,None)
+            raise HTTPException(503,"No se pudo iniciar el laboratorio.")
+        return JSONResponse({"estado":"calculando"},status_code=202,headers={"Retry-After":"3","Cache-Control":"no-store"})
 
 
 @app.post("/api/quant/reiniciar")
