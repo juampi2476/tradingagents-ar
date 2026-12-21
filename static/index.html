@@ -926,30 +926,35 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
 
 
 /* ---------- asistente de consultas ---------- */
-#asis-btn{position:fixed;right:18px;bottom:18px;z-index:90;display:flex;align-items:center;gap:10px;border:0;cursor:pointer;
-  background:linear-gradient(135deg,#4f46e5,#0e7490);color:#fff;font-weight:700;font-size:14px;padding:12px 16px 12px 12px;border-radius:999px;
-  box-shadow:0 10px 30px rgba(79,70,229,.45)}
+#asis-btn{position:fixed;right:18px;bottom:18px;z-index:90;display:flex;align-items:center;gap:10px;border:1px solid rgba(165,180,252,.36);cursor:pointer;background:linear-gradient(135deg,#4f46e5,#0e7490);color:#fff;font-weight:700;font-size:14px;padding:12px 16px 12px 12px;border-radius:999px;box-shadow:0 10px 30px rgba(79,70,229,.4)}
 #asis-btn .asis-ico{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:17px}
-#asis-panel{position:fixed;right:18px;bottom:84px;z-index:91;width:min(380px,calc(100vw - 24px));height:min(560px,calc(100vh - 110px));
-  display:none;flex-direction:column;background:#0c1224;border:1px solid rgba(148,163,255,.25);border-radius:18px;overflow:hidden;
-  box-shadow:0 20px 60px rgba(0,0,0,.55)}
+#asis-panel{position:fixed;right:18px;bottom:84px;z-index:91;width:min(424px,calc(100vw - 24px));height:min(620px,calc(100dvh - 108px));max-height:calc(100vh - 100px);display:none;flex-direction:column;background:#0c1224;border:1px solid rgba(148,163,255,.26);border-radius:20px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.56)}
 #asis-panel.on{display:flex}
-#asis-panel header{display:flex;align-items:center;gap:10px;padding:14px 16px;background:linear-gradient(135deg,#1e1b4b,#0b3b4a);color:#fff}
-#asis-panel header b{flex:1;font-size:15px}
-#asis-panel header button{background:none;border:0;color:#cbd5ff;font-size:20px;cursor:pointer;line-height:1}
-#asis-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.5}
-.asis-m{max-width:88%;padding:10px 12px;border-radius:14px;white-space:normal;word-wrap:break-word}
-.asis-m.bot{background:#141c36;color:#e6e9f5;border-top-left-radius:4px;align-self:flex-start}
-.asis-m.yo{background:#4f46e5;color:#fff;border-top-right-radius:4px;align-self:flex-end}
+#asis-panel .asis-header{display:flex;align-items:center;gap:10px;padding:14px 16px;background:linear-gradient(135deg,#1e1b4b,#0b3b4a);color:#fff;flex-shrink:0}
+#asis-panel .asis-avatar{display:grid;place-items:center;width:38px;height:38px;flex-shrink:0;border-radius:12px;background:#ffffff14;font-size:18px;border:1px solid #ffffff22}
+#asis-panel .asis-title{flex:1;min-width:0;font-size:15px;font-weight:700;line-height:1.3}
+#asis-panel .asis-title small{display:block;font-size:11.5px;font-weight:400;color:#cbd5e1;margin-top:3px}
+#asis-panel .asis-header button{background:none;border:0;color:#dbe3ff;font-size:19px;cursor:pointer;line-height:1;padding:8px;border-radius:8px}
+#asis-panel .asis-header button:hover{background:#ffffff14}
+#asis-msgs{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:1.55;overscroll-behavior:contain}
+.asis-m{max-width:92%;padding:11px 13px;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.asis-m.bot{background:#141c36;color:#e6e9f5;border-top-left-radius:4px;align-self:flex-start;border:1px solid #a5b4fc12}
+.asis-m.yo{background:#4338ca;color:#fff;border-top-right-radius:4px;align-self:flex-end}
 .asis-m a{color:#a5b4fc}
-.asis-m .asis-wa{display:inline-block;margin-top:8px;background:#16a34a;color:#fff;text-decoration:none;font-weight:700;padding:8px 12px;border-radius:10px}
-#asis-rapidos{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px}
-#asis-rapidos button{background:#141c36;border:1px solid rgba(148,163,255,.3);color:#cbd5ff;border-radius:999px;padding:7px 11px;font-size:12.5px;cursor:pointer}
-#asis-form{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid rgba(148,163,255,.15)}
-#asis-form textarea{flex:1;resize:none;height:42px;max-height:110px;background:#070b17;color:#e6e9f5;border:1px solid rgba(148,163,255,.3);border-radius:12px;padding:10px;font:inherit;font-size:14px}
-#asis-form button{border:0;background:#4f46e5;color:#fff;border-radius:12px;padding:0 14px;font-weight:700;cursor:pointer}
-#asis-nota{font-size:11px;color:#8b93b5;padding:0 14px 10px}
-@media(max-width:560px){#asis-btn .asis-txt{display:none}#asis-btn{padding:10px}#asis-panel{right:12px;bottom:76px}}
+.asis-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.asis-m .asis-action{display:inline-flex;align-items:center;padding:8px 10px;border:1px solid #818cf86b;border-radius:9px;color:#dbe2ff;background:#312e8144;font-weight:650;font-size:12.5px;text-decoration:none;white-space:normal}
+.asis-m .asis-wa{background:#166534;border-color:#22c55e66;color:#fff}
+#asis-rapidos{display:flex;flex-wrap:wrap;gap:6px;padding:2px 14px 10px;max-height:105px;overflow:auto;flex-shrink:0}
+#asis-rapidos button{background:#141c36;border:1px solid rgba(148,163,255,.3);color:#cbd5ff;border-radius:999px;padding:7px 11px;font-size:12px;cursor:pointer;line-height:1.3}
+#asis-rapidos button:hover{background:#252d55}
+#asis-rapidos button:disabled,#asis-form button:disabled,#asis-reiniciar:disabled{opacity:.55;cursor:default}
+#asis-form{display:flex;align-items:flex-end;gap:8px;padding:10px 12px 9px;border-top:1px solid rgba(148,163,255,.15);flex-shrink:0}
+#asis-form textarea{flex:1;min-width:0;resize:none;height:44px;max-height:100px;background:#070b17;color:#e6e9f5;border:1px solid rgba(148,163,255,.3);border-radius:12px;padding:10px;font:inherit;font-size:14px}
+#asis-form textarea:focus{outline:1px solid #818cf8}
+#asis-form button{border:0;background:#4f46e5;color:#fff;border-radius:12px;padding:0 14px;height:44px;font-weight:700;cursor:pointer}
+#asis-nota{font-size:10.5px;line-height:1.4;color:#aab1cf;padding:0 14px 11px;flex-shrink:0}
+.asis-loading{color:#aab1cf!important;font-style:italic}
+@media(max-width:560px){#asis-btn .asis-txt{display:none}#asis-btn{padding:10px}#asis-panel{right:12px;bottom:76px;height:min(620px,calc(100dvh - 92px))}}
 </style>
 </head>
 <body>
@@ -4032,61 +4037,111 @@ function pintarFrontera(){
 </script>
 
 <!-- ================= ASISTENTE DE CONSULTAS ================= -->
-<button id="asis-btn" type="button" aria-label="Abrir el asistente de TradingAgents AR"><span class="asis-ico">💬</span><span class="asis-txt">¿Tenés dudas?</span></button>
-<div id="asis-panel" role="dialog" aria-label="Asistente de TradingAgents AR">
-  <header><span class="asis-ico">🤖</span><b>Asistente TradingAgents AR</b><button type="button" id="asis-cerrar" aria-label="Cerrar el asistente">×</button></header>
-  <div id="asis-msgs" aria-live="polite"></div>
-  <div id="asis-rapidos"></div>
-  <form id="asis-form"><textarea id="asis-txt" placeholder="Escribí tu consulta…" maxlength="600" aria-label="Tu consulta"></textarea><button type="submit">Enviar</button></form>
-  <div id="asis-nota">Respuestas automáticas e informativas. No es asesoramiento de inversión.</div>
-</div>
+<button id="asis-btn" type="button" aria-label="Abrir el asistente de TradingAgents AR" aria-expanded="false" aria-controls="asis-panel"><span class="asis-ico">💬</span><span class="asis-txt">¿Tenés dudas?</span></button>
+<section id="asis-panel" role="dialog" aria-label="Asistente de TradingAgents AR" aria-hidden="true">
+  <header class="asis-header"><span class="asis-avatar" aria-hidden="true">✦</span><div class="asis-title">Asistente TradingAgents AR<small>Planes · Herramientas · Soporte</small></div><button type="button" id="asis-reiniciar" aria-label="Nueva conversación" title="Nueva conversación">↻</button><button type="button" id="asis-cerrar" aria-label="Cerrar el asistente" title="Cerrar">×</button></header>
+  <div id="asis-msgs" role="log" aria-live="polite" aria-relevant="additions"></div>
+  <div id="asis-rapidos" aria-label="Consultas sugeridas"></div>
+  <form id="asis-form"><textarea id="asis-txt" placeholder="¿En qué te ayudamos?" maxlength="600" aria-label="Tu consulta" rows="2"></textarea><button id="asis-enviar" type="submit">Enviar</button></form>
+  <div id="asis-nota">No compartas contraseñas, códigos ni datos de tarjeta. Respuestas informativas, no asesoramiento de inversión.</div>
+</section>
 <script>
 (function(){
   const $a = s => document.querySelector(s);
-  let iniciado = false;
-  const escA = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  function formato(t){
-    let h = escA(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-    h = h.replace(/\[([^\]]+)\]\(((?:\?|\/)[^)\s]*)\)/g, (m, txt, url) => `<a href="${url}" data-asis-link="${url}">${txt}</a>`);
-    return h.replace(/\n/g, "<br>");
+  const permitidos = new Set(["?v=analizar","?v=portafolio","?v=quant","?v=estrategias","?v=mercado","?v=academia","?v=plan","/baja","/arrepentimiento","/privacidad","/terminos","/#lp-planes"]);
+  let iniciado = false, ocupado = false, contexto = null, planContexto = null, botonesIniciales = [];
+  function enlaceSeguro(url){return typeof url === "string" && permitidos.has(url);}
+  function waSeguro(url){
+    try{const u=new URL(url); return u.protocol==="https:" && u.hostname==="wa.me" && !u.username && !u.password && !u.port && /^\/\d{7,15}$/.test(u.pathname);}
+    catch(e){return false;}
   }
-  function msg(texto, quien, persona){
-    const d = document.createElement("div"); d.className = "asis-m " + quien;
-    d.innerHTML = quien === "bot" ? formato(texto) : escA(texto).replace(/\n/g, "<br>");
-    if(persona){ const a = document.createElement("a"); a.className = "asis-wa"; a.href = persona; a.target = "_blank"; a.rel = "noopener";
-      a.textContent = "💬 Hablar por WhatsApp"; d.appendChild(document.createElement("br")); d.appendChild(a); }
-    $a("#asis-msgs").appendChild(d); $a("#asis-msgs").scrollTop = 1e9; return d;
+  function textoSeguro(d,texto,bot){
+    const t=String(texto ?? "");
+    if(!bot){d.textContent=t;return;}
+    // DOM seguro: nada del modelo o del usuario se interpreta como HTML.
+    const patron=/\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)/g;
+    let anterior=0,m;
+    while((m=patron.exec(t))){
+      d.appendChild(document.createTextNode(t.slice(anterior,m.index)));
+      if(m[1]){const b=document.createElement("b");b.textContent=m[1];d.appendChild(b);}
+      else if(enlaceSeguro(m[3])){const a=document.createElement("a");a.href=m[3];a.dataset.asisLink=m[3];a.textContent=m[2];d.appendChild(a);}
+      else{d.appendChild(document.createTextNode(m[2]));}
+      anterior=patron.lastIndex;
+    }
+    d.appendChild(document.createTextNode(t.slice(anterior)));
+  }
+  function msg(texto,quien,persona,acciones=[]){
+    const d=document.createElement("div");d.className="asis-m "+quien;
+    textoSeguro(d,texto,quien==="bot");
+    const grupo=document.createElement("div");grupo.className="asis-actions";
+    for(const item of (Array.isArray(acciones)?acciones:[])){
+      if(!item||!enlaceSeguro(item.url))continue;
+      const a=document.createElement("a");a.className="asis-action";a.href=item.url;a.dataset.asisLink=item.url;a.textContent=item.texto||"Abrir herramienta";grupo.appendChild(a);
+    }
+    if(persona&&waSeguro(persona)){
+      const a=document.createElement("a");a.className="asis-action asis-wa";a.href=persona;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Hablar por WhatsApp ↗";grupo.appendChild(a);
+    }
+    if(grupo.childNodes.length)d.appendChild(grupo);
+    $a("#asis-msgs").appendChild(d);$a("#asis-msgs").scrollTop=$a("#asis-msgs").scrollHeight;return d;
+  }
+  function bloquear(v){
+    ocupado=v;
+    $a("#asis-enviar").disabled=v;
+    $a("#asis-reiniciar").disabled=v;
+    $a("#asis-rapidos").querySelectorAll("button").forEach(b=>b.disabled=v);
+    $a("#asis-panel").setAttribute("aria-busy",String(v));
+  }
+  function pintarBotones(sugerencias){
+    const zona=$a("#asis-rapidos");zona.replaceChildren();
+    for(const b of (sugerencias||[])){
+      if(!b||typeof b.id!=="string")continue;
+      const x=document.createElement("button");x.type="button";x.textContent=b.texto; x.disabled=ocupado;
+      x.onclick=()=>{if(ocupado)return;msg(b.texto,"yo");pedir({boton:b.id});};zona.appendChild(x);
+    }
   }
   async function pedir(cuerpo){
-    const espera = msg("…", "bot");
-    try {
-      const r = await fetch("api/asistente", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(cuerpo)});
-      const j = await r.json().catch(() => ({}));
-      espera.remove();
-      if(!r.ok) return msg(j.detail || "No pude responder ahora. Probá en un rato.", "bot");
-      msg(j.respuesta, "bot", j.persona);
-    } catch(e){ espera.remove(); msg("No pude conectarme. Revisá tu conexión y probá de nuevo.", "bot"); }
+    if(ocupado)return;
+    bloquear(true);
+    const espera=msg("Buscando respuesta…","bot");espera.classList.add("asis-loading");
+    const control=new AbortController(), timer=setTimeout(()=>control.abort(),30000);
+    try{
+      const r=await fetch("/api/asistente",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...cuerpo,contexto,plan_contexto:planContexto}),signal:control.signal});
+      const j=await r.json().catch(()=>({}));espera.remove();
+      if(!r.ok){msg(typeof j.detail==="string"?j.detail:"No pude responder ahora. Probá en un rato.","bot");return;}
+      if(j.contexto){contexto=j.contexto.tema||null;planContexto=j.contexto.plan||null;}
+      msg(j.respuesta,"bot",j.persona,j.acciones);
+      pintarBotones(j.sugerencias?.length?j.sugerencias:botonesIniciales);
+    }catch(e){espera.remove();msg("No pude conectarme. Probá de nuevo en un rato.","bot");}
+    finally{clearTimeout(timer);bloquear(false);if($a("#asis-panel").classList.contains("on"))$a("#asis-txt").focus();}
   }
-  async function abrir(){
-    $a("#asis-panel").classList.add("on"); $a("#asis-txt").focus();
-    if(iniciado) return; iniciado = true;
-    try {
-      const j = await (await fetch("api/asistente")).json();
-      msg(j.saludo, "bot");
-      $a("#asis-rapidos").innerHTML = "";
-      j.botones.forEach(b => { const x = document.createElement("button"); x.type = "button"; x.textContent = b.texto;
-        x.onclick = () => { msg(b.texto, "yo"); pedir({boton: b.id}); }; $a("#asis-rapidos").appendChild(x); });
-    } catch(e){ msg("¡Hola! 👋 ¿En qué te puedo ayudar?", "bot"); }
+  async function iniciar(){
+    if(iniciado||ocupado)return;
+    bloquear(true);
+    try{
+      const r=await fetch("/api/asistente");if(!r.ok)throw Error("inicio");
+      const j=await r.json();iniciado=true;
+      botonesIniciales=Array.isArray(j.botones)?j.botones:[];
+      msg(j.saludo,"bot");pintarBotones(botonesIniciales);
+    }catch(e){msg("No pude conectarme al asistente. Cerrá y volvé a abrir para reintentar.","bot");}
+    finally{bloquear(false);}
   }
-  $a("#asis-btn").onclick = () => $a("#asis-panel").classList.contains("on") ? $a("#asis-panel").classList.remove("on") : abrir();
-  $a("#asis-cerrar").onclick = () => $a("#asis-panel").classList.remove("on");
-  $a("#asis-form").onsubmit = e => { e.preventDefault(); const t = $a("#asis-txt").value.trim(); if(!t) return;
-    $a("#asis-txt").value = ""; msg(t, "yo"); pedir({mensaje: t}); };
-  $a("#asis-txt").addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); $a("#asis-form").requestSubmit(); } });
-  $a("#asis-msgs").addEventListener("click", e => {
-    const a = e.target.closest("[data-asis-link]"); if(!a) return;
-    const u = a.dataset.asisLink;
-    if(u.startsWith("?v=") && typeof vista === "function"){ e.preventDefault(); vista(new URLSearchParams(u.slice(1)).get("v")); window.scrollTo({top:0}); }
+  function cerrar(){
+    $a("#asis-panel").classList.remove("on");$a("#asis-panel").setAttribute("aria-hidden","true");$a("#asis-btn").setAttribute("aria-expanded","false");$a("#asis-btn").focus();
+  }
+  function abrir(){
+    $a("#asis-panel").classList.add("on");$a("#asis-panel").setAttribute("aria-hidden","false");$a("#asis-btn").setAttribute("aria-expanded","true");$a("#asis-txt").focus();iniciar();
+  }
+  $a("#asis-btn").onclick=()=> $a("#asis-panel").classList.contains("on")?cerrar():abrir();
+  $a("#asis-cerrar").onclick=cerrar;
+  $a("#asis-reiniciar").onclick=()=>{if(ocupado)return;contexto=null;planContexto=null;iniciado=false;$a("#asis-msgs").replaceChildren();pintarBotones([]);$a("#asis-txt").value="";iniciar();};
+  $a("#asis-form").onsubmit=e=>{e.preventDefault();if(ocupado)return;const t=$a("#asis-txt").value.trim();if(!t)return;$a("#asis-txt").value="";msg(t,"yo");pedir({mensaje:t});};
+  $a("#asis-txt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();if(!ocupado)$a("#asis-form").requestSubmit();}});
+  $a("#asis-panel").addEventListener("keydown",e=>{if(e.key==="Escape")cerrar();});
+  $a("#asis-msgs").addEventListener("click",e=>{
+    const a=e.target.closest("[data-asis-link]");if(!a)return;
+    const u=a.dataset.asisLink;if(!enlaceSeguro(u)){e.preventDefault();return;}
+    if(u.startsWith("?v=")&&typeof vista==="function"){e.preventDefault();cerrar();vista(new URLSearchParams(u.slice(1)).get("v"));window.scrollTo({top:0});}
+    else if(u==="/#lp-planes"&&typeof vista==="function"){e.preventDefault();cerrar();vista("inicio");requestAnimationFrame(()=>document.getElementById("lp-planes")?.scrollIntoView({behavior:"smooth"}));}
   });
 })();
 </script>

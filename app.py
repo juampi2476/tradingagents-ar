@@ -94,7 +94,7 @@ from tradingagents_ar import whatsapp
 from tradingagents_ar import suscripciones as planes
 planes.register(app, _requiere_sesion, _email_sesion)
 from tradingagents_ar import asistente
-asistente.register(app)
+asistente.register(app, _email_sesion)
 whatsapp.register(app, _requiere_sesion, lambda: _wa_contexto())   # _wa_contexto se define al final del archivo
 
 
