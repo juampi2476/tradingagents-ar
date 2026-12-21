@@ -59,7 +59,7 @@ def _profile(pid, universo):
     p["subgrupo_max"] = SUBGRUPO_MAX[pid]
     if universo == "sin_cripto":
         p["cripto_max"] = 0.
-    p["desc"] = (f"Busca superar al SPY sin apalancamiento; volatilidad ex ante máxima "
+    p["desc"] = (f"Se compara con el SPY sin apalancamiento; volatilidad ex ante máxima "
                  f"{100*p['vol_obj']:.0f} % anual, cripto spot hasta {100*p['cripto_max']:.0f} %.")
     return p
 
