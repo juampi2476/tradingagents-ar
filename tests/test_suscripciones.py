@@ -168,6 +168,23 @@ class SuscripcionesTest(unittest.TestCase):
         self.assertEqual(c.exception.status_code, 402)
         self.assertEqual(sus.uso_mes(EMAIL), 3)       # el intento rechazado no cuenta
 
+    def test_cuenta_sin_cargo_tiene_todo_sin_limites_ni_cobro(self):
+        self._vencer_prueba()
+        with patch.dict(os.environ, {"CUENTAS_SIN_CARGO": "otro@example.invalid, CLIENTE@example.invalid"}):
+            p = sus.plan_de(EMAIL)
+            self.assertEqual((p["plan"], p["origen"]), ("quantpro", "sin_cargo"))
+            sus.requiere_plan(EMAIL, "quant")
+            sus.requiere_plan(EMAIL, "optimizar")
+            for _ in range(60):
+                sus.consumir_analisis(EMAIL)
+            self.assertEqual(sus.uso_mes(EMAIL), 0)
+            with self.assertRaises(HTTPException) as c:
+                sus.crear(EMAIL, "quantpro")
+            self.assertEqual(c.exception.status_code, 409)
+            self.assertFalse(sus.sin_cargo("nadie@example.invalid"))
+            self.assertFalse(sus.sin_cargo(None))
+        self.assertEqual(sus.plan_de(EMAIL)["plan"], "free")
+
     def test_analisis_sin_sesion_con_planes_activos(self):
         with self.assertRaises(HTTPException) as c:
             sus.consumir_analisis(None)
