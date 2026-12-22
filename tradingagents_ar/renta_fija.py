@@ -85,9 +85,112 @@ NOTICIAS = {"soberano_usd": "bonos argentinos riesgo país", "cer": "bonos CER i
             "tasa_fija": "LECAP tasa fija licitación Tesoro"}
 
 
+# ------------------------------------------------------------------ REM (expectativas del BCRA)
+# ArgentinaDatos tarda en cargar cada REM nuevo (en diciembre de 2026 todavía tenía el de octubre: 21,8 % de inflación
+# a 12 meses, cuando el de noviembre ya decía 23,5 %). Por eso primero se prueba la planilla oficial del BCRA de los
+# últimos dos meses y, si no se puede leer, se usa ArgentinaDatos avisando de qué mes es.
+URL_REM = ("https://www.bcra.gob.ar/archivos/Pdfs/PublicacionesEstadisticas/informes/"
+           "relevamiento-expectativas-mercado-tablas-{a}-{m:02d}.xlsx")
+MESES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9, "oct": 10,
+         "nov": 11, "dic": 12}
+
+
+def _fecha_ref(texto: str) -> str | None:
+    """'var. % i.a.; nov-27' o '$/USD; nov-27' -> '2027-11-01'."""
+    import re
+    m = re.search(r"([a-záé]{3})[-/ ](\d{2,4})", str(texto).lower())
+    if not m or m.group(1)[:3] not in MESES:
+        return None
+    anio = int(m.group(2)) + (2000 if len(m.group(2)) == 2 else 0)
+    return f"{anio}-{MESES[m.group(1)[:3]]:02d}-01"
+
+
+def leer_planilla_rem(contenido: bytes) -> dict | None:
+    """Busca en la planilla del REM la mediana de inflación (IPC nivel general) y de tipo de cambio para los próximos
+    12 meses. Tolerante al formato: recorre todas las hojas buscando la fila de encabezados con 'Mediana'."""
+    import io
+    from openpyxl import load_workbook
+    try:
+        libro = load_workbook(io.BytesIO(contenido), read_only=True, data_only=True)
+    except Exception:  # noqa: BLE001
+        return None
+    out = {}
+    for hoja in libro.worksheets:
+        col_med = None
+        indicador = ""
+        for fila in hoja.iter_rows(values_only=True):
+            celdas = [("" if c is None else str(c)).strip() for c in fila]
+            if col_med is None:
+                for i, c in enumerate(celdas):
+                    if c.lower() == "mediana":
+                        col_med = i
+                continue
+            if celdas and celdas[0] and not celdas[0].lower().startswith("próx"):
+                indicador = celdas[0].lower()
+            texto = " ".join(celdas).lower()
+            if "próx. 12 meses" not in texto and "proximos 12 meses" not in texto and "próximos 12 meses" not in texto:
+                continue
+            try:
+                med = float(str(fila[col_med]).replace(",", "."))
+            except (TypeError, ValueError, IndexError):
+                continue
+            ref = next((_fecha_ref(c) for c in celdas if _fecha_ref(c)), None)
+            if "ipc nivel general" in indicador and "inflacion" not in out and 0 < med < 300:
+                out["inflacion"], out["inflacion_ref"] = med / 100, ref
+            elif indicador.startswith("tipo de cambio") and "tc" not in out and 50 < med < 100000:
+                out["tc"], out["tc_ref"] = med, ref
+    return out if {"inflacion", "tc"} <= set(out) else None
+
+
+def _rem_bcra(hoy: dt.date) -> dict | None:
+    import requests
+    for atras in (1, 2):
+        a, m = hoy.year, hoy.month - atras
+        while m <= 0:
+            a, m = a - 1, m + 12
+        try:
+            r = requests.get(URL_REM.format(a=a, m=m), timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+            if r.status_code != 200 or len(r.content) < 5000:
+                continue
+            datos = leer_planilla_rem(r.content)
+        except Exception:  # noqa: BLE001
+            continue
+        if datos:
+            return {**datos, "informe": f"{a}-{m:02d}", "fuente": "BCRA (planilla del REM)"}
+    return None
+
+
+def rem_actual() -> dict:
+    """Expectativas del REM más nuevas disponibles, con el mes del relevamiento y si está desactualizado."""
+    from .datos.cache import cacheado
+    hoy = _hoy()
+
+    def bajar():
+        d = _rem_bcra(hoy)
+        if d:
+            return d
+        crudo = mercado_ar._get(f"{mercado_ar.AD}/finanzas/rem/ultimo", ttl=24) or []
+        out = {"fuente": "ArgentinaDatos (REM del BCRA)"}
+        for x in crudo if isinstance(crudo, list) else []:
+            if x.get("muestra") != "todos" or x.get("periodoTipo") != "proximos_12_meses":
+                continue
+            ind = (x.get("indicador") or "").lower()
+            if "ipc nivel general" in ind:
+                out.update(inflacion=float(x["mediana"]) / 100, inflacion_ref=x.get("referenciaFecha"))
+            elif ind.startswith("tipo de cambio"):
+                out.update(tc=float(x["mediana"]), tc_ref=x.get("referenciaFecha"))
+            out["informe"] = x.get("informe") or str(x.get("fecha", ""))[:7]
+        return out if "inflacion" in out else None
+    d = cacheado(f"rem_actual|{hoy.isoformat()}", bajar, ttl_horas=12) or {}
+    if d.get("informe"):
+        a, m = (int(x) for x in d["informe"].split("-")[:2])
+        # el REM de un mes se publica a principios del mes siguiente: más de ~40 días es que hay uno más nuevo
+        d["desactualizado"] = (hoy - dt.date(a, m, 1)).days > 70
+    return d
+
+
 def _inflacion_esperada() -> float | None:
-    r = mercado_ar.rem()
-    return r.get("inflacion")
+    return rem_actual().get("inflacion")
 
 
 def ficha(ticker: str) -> dict | None:
@@ -165,9 +268,12 @@ def reporte(f: dict) -> str:
         txt = (f"### {f['ticker']}, bono en pesos que ajusta por inflación (CER), vence {m['vence']} "
                f"({m['dias']} días)\nPrecio $ {m['precio']}. TIR real {m['tir']:+.2f} % anual "
                f"(lo que rinde por encima de la inflación)"
-               + (f", duration {m['duration']} años" if m.get("duration") else "") + ".\n")
+               + (f", duration {m['duration']} años" if m.get("duration") else "") + ". La TIR real puede diferir 1-2 "
+               "puntos entre fuentes según cómo se tome el rezago del CER: no sobreinterpretes diferencias chicas.\n")
         if f.get("inflacion_rem_12m") is not None:
-            txt += f"Inflación esperada a 12 meses (REM del BCRA, mediana): {f['inflacion_rem_12m']} %.\n"
+            r = rem_actual()
+            txt += (f"Inflación esperada a 12 meses (REM del BCRA, mediana, relevamiento {r.get('informe', '?')}"
+                    + (", puede haber uno más nuevo" if r.get("desactualizado") else "") + f"): {f['inflacion_rem_12m']} %.\n")
         if f.get("tasa_fija_comparable"):
             l = f["tasa_fija_comparable"]
             txt += (f"Tasa fija de plazo parecido: {l['ticker']} ({l['dias']} días) TEA {l['tea']} %. Inflación "
@@ -241,7 +347,7 @@ def comparador() -> dict:
     esperadas (REM del BCRA, mediana) y los soberanos además de que el país pague."""
     hoy = _hoy()
     tasas = mercado_ar.tasas_hoy()
-    r = mercado_ar.rem()
+    r = rem_actual()
     infl = r.get("inflacion")
     mep = may = None
     try:
@@ -252,7 +358,13 @@ def comparador() -> dict:
     except Exception:  # noqa: BLE001
         pass
     base_tc = may or mep            # el REM pronostica el dólar mayorista: la brecha se supone constante
-    dev = (r["tc"] / base_tc - 1) if r.get("tc") and base_tc else None      # devaluación esperada a 12 meses
+    dev = None
+    if r.get("tc") and base_tc:
+        dev = r["tc"] / base_tc - 1
+        if r.get("tc_ref"):          # el pronóstico es para un mes puntual (p. ej. nov-27): se lleva a un año exacto
+            dias = (dt.date.fromisoformat(str(r["tc_ref"])[:10]) - hoy).days
+            if 150 <= dias <= 500:
+                dev = (1 + dev) ** (365 / dias) - 1
     # los CER de menos de 2 meses tienen TIR muy ruidosas (unas pocas operaciones mueven mucho la tasa): no se comparan
     ls, cer = letras(), [b for b in bonos._cer(hoy) if b["dias"] >= 60 and -10 < b["tir"] < 15]
     sob = {m["ticker"]: m for m in bonos.panel(hoy)["soberanos"]}
@@ -293,10 +405,18 @@ def comparador() -> dict:
             if "usd" not in o:
                 o["usd"] = en_usd(o["ars"])
         op.sort(key=lambda o: -(o["ars"] if o["ars"] is not None else -999))
-        filas.append({"dias": d, "opciones": op})
+        # sensibilidad: con qué suba del dólar empata el bono en dólares con la mejor tasa pactada en pesos
+        pesos = [o for o in op if o["tipo"] == "pactada" and o["ars"] is not None]
+        usd = next((o for o in op if o["que"].startswith("Bono en dólares")), None)
+        empate = None
+        if pesos and usd and usd.get("usd") is not None:
+            mejor = max(pesos, key=lambda o: o["ars"])
+            empate = {"contra": mejor["que"], "devaluacion": round(((1 + mejor["ars"] / 100) / (1 + usd["usd"] / 100) - 1) * 100, 1)}
+        filas.append({"dias": d, "opciones": op, "empate_dolar": empate})
     return {"plazos": filas, "inflacion_rem_12m": round(infl * 100, 1) if infl is not None else None,
             "devaluacion_esperada_12m": round(dev * 100, 1) if dev is not None else None,
-            "mep": mep, "mayorista": may, "tc_rem": r.get("tc"), "rem_fecha": r.get("fecha"),
+            "mep": mep, "mayorista": may, "tc_rem": r.get("tc"), "rem_informe": r.get("informe"),
+            "rem_fuente": r.get("fuente"), "rem_desactualizado": r.get("desactualizado"),
             "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M"),
             "nota": "Rendimientos anualizados. Plazo fijo y tasa fija son tasas pactadas; la caución se renueva a la tasa "
                     "de cada día; el CER y el pase a dólares usan la inflación y el dólar mayorista esperados por el REM "

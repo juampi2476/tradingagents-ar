@@ -46,7 +46,8 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.p = [patch.object(bonos.mercado_ar, "_live", side_effect=lambda p: PANEL.get(p, {})),
                   patch.object(bonos.mercado_ar, "_get", side_effect=get),
-                  patch.object(RF.mercado_ar, "rem", return_value=REM),
+                  patch.object(RF, "rem_actual", return_value={**REM, "informe": "2026-11", "fuente": "prueba",
+                                                                 "desactualizado": False}),
                   patch.object(RF.mercado_ar, "tasas_hoy", return_value=TASAS),
                   patch.object(RF, "_hoy", return_value=HOY), patch.object(bonos, "AR", bonos.AR),
                   patch("tradingagents_ar.datos.macro.riesgo_pais", return_value=None),
@@ -112,12 +113,46 @@ class Comparador(Base):
         nombres = [o["que"] for o in p90["opciones"]]
         self.assertTrue(any(n.startswith("Plazo fijo") for n in nombres))
         self.assertTrue(any(n.startswith("Bono en dólares GD30") for n in nombres))
+        e = p90["empate_dolar"]
+        gd30 = next(o for o in p90["opciones"] if o["que"].startswith("Bono en dólares"))
+        pact = max((o for o in p90["opciones"] if o["tipo"] == "pactada"), key=lambda o: o["ars"])
+        self.assertAlmostEqual((1 + gd30["usd"] / 100) * (1 + e["devaluacion"] / 100), 1 + pact["ars"] / 100, places=2)
         dolar = next(o for o in p90["opciones"] if o["que"] == "Dólar MEP quieto")
         self.assertEqual(dolar["usd"], 0.0)
         p30 = next(p for p in c["plazos"] if p["dias"] == 30)
         self.assertFalse(any(o["que"].startswith("CER") for o in p30["opciones"]))      # CER de menos de 2 meses: no
         pf = next(o for o in p90["opciones"] if o["que"].startswith("Plazo fijo"))
         self.assertAlmostEqual(pf["usd"], ((1 + pf["ars"] / 100) / (1900 / 1600) - 1) * 100, places=0)
+
+
+class Rem(unittest.TestCase):
+    def test_lee_la_planilla_del_bcra(self):
+        import io
+        from openpyxl import Workbook
+        wb = Workbook()
+        h = wb.active
+        h.append(["Relevamiento de Expectativas de Mercado"])
+        h.append(["Variable", "Período", "Referencia", "Mediana", "Promedio"])
+        h.append(["Precios minoristas (IPC nivel general-Nacional; INDEC)", "dic-26", "var. % mensual", 1.8, 1.9])
+        h.append([None, "próx. 12 meses", "var. % i.a.; nov-27", 23.5, 23.9])
+        h.append(["Precios minoristas (IPC núcleo-Nacional; INDEC)", "próx. 12 meses", "var. % i.a.; nov-27", 22.0, 22.1])
+        h.append(["Tipo de cambio nominal", "dic-26", "$/USD", 1600, 1610])
+        h.append([None, "próx. 12 meses", "$/USD; nov-27", 2010, 2000])
+        b = io.BytesIO()
+        wb.save(b)
+        d = RF.leer_planilla_rem(b.getvalue())
+        self.assertAlmostEqual(d["inflacion"], 0.235)
+        self.assertEqual(d["inflacion_ref"], "2027-11-01")
+        self.assertEqual((d["tc"], d["tc_ref"]), (2010.0, "2027-11-01"))
+        self.assertIsNone(RF.leer_planilla_rem(b"no es un excel"))
+
+    def test_avisa_si_esta_desactualizado(self):
+        with patch.object(RF, "_hoy", return_value=dt.date(2026, 12, 21)), \
+             patch("tradingagents_ar.datos.cache.cacheado", side_effect=lambda c, f, ttl_horas=0: {"informe": "2026-10", "inflacion": .218}):
+            self.assertTrue(RF.rem_actual()["desactualizado"])
+        with patch.object(RF, "_hoy", return_value=dt.date(2026, 12, 21)), \
+             patch("tradingagents_ar.datos.cache.cacheado", side_effect=lambda c, f, ttl_horas=0: {"informe": "2026-11", "inflacion": .235}):
+            self.assertFalse(RF.rem_actual()["desactualizado"])
 
 
 class Agentes(Base):
