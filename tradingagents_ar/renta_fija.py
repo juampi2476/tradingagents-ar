@@ -152,49 +152,62 @@ def leer_planilla_rem(contenido: bytes) -> dict | None:
     return out if {"inflacion", "tc"} <= set(out) else None
 
 
-def _rem_bcra(hoy: dt.date) -> dict | None:
+def _rem_bcra(hoy: dt.date) -> dict:
+    """Baja la planilla del REM del BCRA (último o anteúltimo mes). Devuelve los datos o {"error": motivo}."""
     import requests
+    errores = []
     for atras in (1, 2):
         a, m = hoy.year, hoy.month - atras
         while m <= 0:
             a, m = a - 1, m + 12
         try:
-            r = requests.get(URL_REM.format(a=a, m=m), timeout=10, headers={"User-Agent": "Mozilla/5.0"})
-            if r.status_code != 200 or len(r.content) < 5000:
-                continue
-            datos = leer_planilla_rem(r.content)
-        except Exception:  # noqa: BLE001
+            r = requests.get(URL_REM.format(a=a, m=m), timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+        except Exception as e:  # noqa: BLE001
+            errores.append(f"{a}-{m:02d}: {type(e).__name__}")
             continue
+        if r.status_code != 200 or len(r.content) < 5000:
+            errores.append(f"{a}-{m:02d}: HTTP {r.status_code}")
+            continue
+        datos = leer_planilla_rem(r.content)
         if datos:
             return {**datos, "informe": f"{a}-{m:02d}", "fuente": "BCRA (planilla del REM)"}
-    return None
+        errores.append(f"{a}-{m:02d}: formato no reconocido")
+    return {"error": "; ".join(errores)}
+
+
+def _rem_argentinadatos() -> dict | None:
+    crudo = mercado_ar._get(f"{mercado_ar.AD}/finanzas/rem/ultimo", ttl=24) or []
+    out = {"fuente": "ArgentinaDatos (REM del BCRA)"}
+    for x in crudo if isinstance(crudo, list) else []:
+        if x.get("muestra") != "todos" or x.get("periodoTipo") != "proximos_12_meses":
+            continue
+        ind = (x.get("indicador") or "").lower()
+        if "ipc nivel general" in ind:
+            out.update(inflacion=float(x["mediana"]) / 100, inflacion_ref=x.get("referenciaFecha"))
+        elif ind.startswith("tipo de cambio"):
+            out.update(tc=float(x["mediana"]), tc_ref=x.get("referenciaFecha"))
+        out["informe"] = x.get("informe") or str(x.get("fecha", ""))[:7]
+    return out if "inflacion" in out else None
 
 
 def rem_actual() -> dict:
-    """Expectativas del REM más nuevas disponibles, con el mes del relevamiento y si está desactualizado."""
+    """Expectativas del REM más nuevas disponibles, con el mes del relevamiento y si está desactualizado.
+    Primero la planilla del BCRA (se guarda 12 h si se pudo leer; si falla se reintenta a la hora siguiente)
+    y si no, ArgentinaDatos, que a veces tarda semanas en cargar el relevamiento nuevo."""
     from .datos.cache import cacheado
     hoy = _hoy()
-
-    def bajar():
-        d = _rem_bcra(hoy)
-        if d:
-            return d
-        crudo = mercado_ar._get(f"{mercado_ar.AD}/finanzas/rem/ultimo", ttl=24) or []
-        out = {"fuente": "ArgentinaDatos (REM del BCRA)"}
-        for x in crudo if isinstance(crudo, list) else []:
-            if x.get("muestra") != "todos" or x.get("periodoTipo") != "proximos_12_meses":
-                continue
-            ind = (x.get("indicador") or "").lower()
-            if "ipc nivel general" in ind:
-                out.update(inflacion=float(x["mediana"]) / 100, inflacion_ref=x.get("referenciaFecha"))
-            elif ind.startswith("tipo de cambio"):
-                out.update(tc=float(x["mediana"]), tc_ref=x.get("referenciaFecha"))
-            out["informe"] = x.get("informe") or str(x.get("fecha", ""))[:7]
-        return out if "inflacion" in out else None
-    d = cacheado(f"rem_actual|{hoy.isoformat()}", bajar, ttl_horas=12) or {}
+    ahora = dt.datetime.now()
+    d = cacheado(f"rem_bcra|{hoy.isoformat()}", lambda: (lambda x: None if "error" in x else x)(
+        cacheado(f"rem_bcra_intento|{hoy.isoformat()}|{ahora:%H}", lambda: _rem_bcra(hoy), ttl_horas=1)), ttl_horas=12)
+    if not d:
+        fallo = cacheado(f"rem_bcra_intento|{hoy.isoformat()}|{ahora:%H}", lambda: _rem_bcra(hoy), ttl_horas=1) or {}
+        d = dict(cacheado("rem_argentinadatos", _rem_argentinadatos, ttl_horas=6) or {})
+        if d and fallo.get("error"):
+            d["error_bcra"] = fallo["error"]
+    d = dict(d)
     if d.get("informe"):
         a, m = (int(x) for x in d["informe"].split("-")[:2])
-        # el REM de un mes se publica a principios del mes siguiente: más de ~40 días es que hay uno más nuevo
+        # el REM de un mes se publica a principios del mes siguiente: más de 70 días es que hay uno más nuevo
         d["desactualizado"] = (hoy - dt.date(a, m, 1)).days > 70
     return d
 
@@ -426,7 +439,7 @@ def comparador() -> dict:
     return {"plazos": filas, "inflacion_rem_12m": round(infl * 100, 1) if infl is not None else None,
             "devaluacion_esperada_12m": round(dev * 100, 1) if dev is not None else None,
             "mep": mep, "mayorista": may, "tc_rem": r.get("tc"), "rem_informe": r.get("informe"),
-            "rem_fuente": r.get("fuente"), "rem_desactualizado": r.get("desactualizado"),
+            "rem_fuente": r.get("fuente"), "rem_desactualizado": r.get("desactualizado"), "rem_error_bcra": r.get("error_bcra"),
             "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M"),
             "nota": "Rendimientos anualizados. Plazo fijo y tasa fija son tasas pactadas; la caución se renueva a la tasa "
                     "de cada día; el CER y el pase a dólares usan la inflación y el dólar mayorista esperados por el REM "

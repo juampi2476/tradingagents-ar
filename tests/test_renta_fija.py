@@ -175,6 +175,18 @@ class Rem(unittest.TestCase):
         self.assertEqual(d["inflacion_ref"], "2027-11-01")
         self.assertEqual((d["tc"], d["tc_ref"]), (2008.26, "2027-11-01"))
 
+    def test_si_el_bcra_falla_usa_argentinadatos_y_dice_por_que(self):
+        with patch.object(RF, "_hoy", return_value=dt.date(2031, 3, 9)), \
+             patch.object(RF, "_rem_bcra", return_value={"error": "2031-02: HTTP 403"}), \
+             patch.object(RF, "_rem_argentinadatos", return_value={"informe": "2031-01", "inflacion": .2, "fuente": "AD"}):
+            d = RF.rem_actual()
+        self.assertEqual((d["informe"], d["error_bcra"]), ("2031-01", "2031-02: HTTP 403"))
+        with patch.object(RF, "_hoy", return_value=dt.date(2031, 3, 10)), \
+             patch.object(RF, "_rem_bcra", return_value={"informe": "2031-02", "inflacion": .21, "tc": 3000}):
+            d = RF.rem_actual()
+        self.assertEqual(d["informe"], "2031-02")
+        self.assertNotIn("error_bcra", d)
+
     def test_avisa_si_esta_desactualizado(self):
         with patch.object(RF, "_hoy", return_value=dt.date(2026, 12, 21)), \
              patch("tradingagents_ar.datos.cache.cacheado", side_effect=lambda c, f, ttl_horas=0: {"informe": "2026-10", "inflacion": .218}):
