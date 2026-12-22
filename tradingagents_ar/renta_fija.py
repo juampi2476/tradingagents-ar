@@ -384,8 +384,8 @@ def comparador() -> dict:
     dev = None
     if r.get("tc") and base_tc:
         dev = r["tc"] / base_tc - 1
-        if r.get("tc_ref"):          # el pronóstico es para un mes puntual (p. ej. nov-27): se lleva a un año exacto
-            dias = (dt.date.fromisoformat(str(r["tc_ref"])[:10]) - hoy).days
+        if r.get("tc_ref"):          # el pronóstico es el promedio de un mes (p. ej. nov-27): se toma la mitad de ese
+            dias = (dt.date.fromisoformat(str(r["tc_ref"])[:10]) + dt.timedelta(days=14) - hoy).days  # mes y se lleva a un año
             if 150 <= dias <= 500:
                 dev = (1 + dev) ** (365 / dias) - 1
     # los CER de menos de 2 meses tienen TIR muy ruidosas (unas pocas operaciones mueven mucho la tasa): no se comparan
