@@ -61,7 +61,22 @@ class TradingAgentsAR:
         from concurrent.futures import ThreadPoolExecutor
         n = CONFIG["max_noticias"]
 
+        ficha = None
+        if inst.es_bono:
+            from .. import renta_fija
+            ficha = renta_fija.ficha(inst.ticker)
+            if not ficha:
+                raise ValueError(f"No encontré datos de {inst.ticker}: revisá el ticker del bono o la letra.")
+
         def tecnico_y_precios():
+            if inst.es_bono:
+                df = renta_fija.historia(inst.ticker)
+                if len(df) > 30:
+                    tec = mercado.reporte_tecnico(df, f"{inst.ticker}D en BYMA (dólares MEP, cada 100 VN)")
+                else:
+                    tec = ("No hay una serie histórica gratuita de precios de este bono: el análisis técnico se hace "
+                           "sobre la curva de tasas.\n")
+                return df, tec + "\n" + renta_fija.reporte(ficha)
             if inst.es_futuro:
                 df = rofex.historico(inst.ticker, fecha, 400)
                 tec = mercado.reporte_tecnico(df, f"Futuro {inst.ticker}") if not df.empty else "Sin serie del futuro."
@@ -85,6 +100,8 @@ class TradingAgentsAR:
             return df, tec
 
         def fundamentos():
+            if inst.es_bono:
+                return renta_fija.reporte(ficha)
             if inst.es_futuro:
                 sub = inst.ticker.split("/")[0]
                 ref = resolver(sub) if sub not in ("DLR",) and "." not in sub else None
@@ -103,14 +120,15 @@ class TradingAgentsAR:
         with ThreadPoolExecutor(max_workers=6) as ex:
             f_tec = ex.submit(tecnico_y_precios)
             f_fun = ex.submit(fundamentos)
-            f_n1 = ex.submit(noticias.noticias_activo, inst.nombre_busqueda, fecha, 14, n)
+            f_n1 = ex.submit(noticias.noticias_activo, renta_fija.NOTICIAS[ficha["tipo"]] if inst.es_bono else
+                             inst.nombre_busqueda, fecha, 14, n)
             f_n2 = ex.submit(noticias.noticias_global, fecha, 7, 8)
             f_mac = ex.submit(macro_del_activo)
             f_n3 = ex.submit(noticias.noticias_mercado_local, fecha, 7, n)
             df, tec = f_tec.result()
             d = {"df": df, "tecnico": tec, "fundamentos": f_fun.result(),
                  "noticias": f_n1.result() + "\n" + f_n2.result(),
-                 "macro": f_mac.result() + "\n" + f_n3.result()}
+                 "macro": f_mac.result() + "\n" + f_n3.result(), "ficha": ficha}
         d["puntaje"] = _puntaje_tecnico(d["df"])
         return d
 
@@ -129,11 +147,11 @@ class TradingAgentsAR:
         inst = resolver(ticker, tipo)
         avisar = progreso or (lambda etapa, texto: None)
         acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
-        P = P_BASE.version(inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
+        P = P_BASE.version("bono" if inst.es_bono else inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
         self._log(f"\n=== {inst.ticker} ({inst.tipo}) al {fecha} ===")
         avisar("datos", "Descargando precios, CCL, macro, noticias y balances")
         d = self._datos(inst, fecha)
-        if d["df"] is None or d["df"].empty:
+        if (d["df"] is None or d["df"].empty) and not inst.es_bono:
             raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
         sc = d["puntaje"]
         f_paquete = None

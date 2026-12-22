@@ -287,6 +287,12 @@ def _detectar_tipo(t: str) -> Optional[str]:
     if "/" in t or t in I.CEDEARS or t in I.LOCALES_ADR or t in I.LOCALES_SIN_ADR:
         return None
     try:
+        from tradingagents_ar import renta_fija
+        if renta_fija.clasificar(t):
+            return "bono"
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         from tradingagents_ar import mercado_ar
         if t in (mercado_ar._live("arg_cedears") or {}) or t in (mercado_ar._live("arg_stocks") or {}):
             return None
@@ -313,7 +319,7 @@ def analizar(ped: Pedido, request: Request):
         raise HTTPException(400, "El mail no parece válido.")
     if not RE_TICKER.match(ped.ticker):
         raise HTTPException(400, "Ticker inválido.")
-    if ped.tipo not in (None, "", "cedear", "local", "futuro", "exterior"):
+    if ped.tipo not in (None, "", "cedear", "local", "futuro", "exterior", "bono"):
         raise HTTPException(400, "Tipo inválido.")
     if not ped.tipo:
         ped.tipo = _detectar_tipo(ped.ticker)
@@ -1407,6 +1413,14 @@ def bonos_ver():
     from tradingagents_ar import bonos
     datos = mapa_calor.en_segundo_plano(("bonos",), bonos.obtener, 600)
     return _lento(("bonos",), datos)
+
+
+@app.get("/api/renta-fija/comparador")
+def renta_fija_comparador():
+    """¿Qué rinde más a cada plazo? Plazo fijo, caución, tasa fija, CER, bono en dólares y dólar. Gratis."""
+    from tradingagents_ar import renta_fija
+    datos = mapa_calor.en_segundo_plano(("comparador_rf",), renta_fija.comparador, 1800)
+    return _lento(("comparador_rf",), datos)
 
 
 @app.get("/api/ranking")
