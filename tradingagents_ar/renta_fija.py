@@ -117,15 +117,25 @@ def leer_planilla_rem(contenido: bytes) -> dict | None:
     out = {}
     for hoja in libro.worksheets:
         col_med = None
+        var_en_col0 = False
         indicador = ""
         for fila in hoja.iter_rows(values_only=True):
             celdas = [("" if c is None else str(c)).strip() for c in fila]
-            if col_med is None:
-                for i, c in enumerate(celdas):
-                    if c.lower() == "mediana":
-                        col_med = i
+            llenas = [c for c in celdas if c]
+            # Fila de título de un bloque (p. ej. "Precios minoristas (IPC nivel general-Nacional; INDEC)" o
+            # "Tipo de cambio nominal"): una sola celda con texto. Las de encabezados ("Período | Referencia |
+            # Mediana ...") y las de datos tienen varias.
+            if len(llenas) == 1 and not llenas[0].lower().startswith(("próx", "prox")):
+                indicador = llenas[0].lower()
                 continue
-            if celdas and celdas[0] and not celdas[0].lower().startswith("próx"):
+            if any(c.lower() == "mediana" for c in celdas):
+                col_med = next(i for i, c in enumerate(celdas) if c.lower() == "mediana")
+                # Si la primera columna del encabezado no es el período, ahí va el nombre de la variable.
+                var_en_col0 = celdas[0].lower() not in ("período", "periodo")
+                continue
+            if col_med is None:
+                continue
+            if var_en_col0 and celdas[0] and not celdas[0].lower().startswith(("próx", "prox")):
                 indicador = celdas[0].lower()
             texto = " ".join(celdas).lower()
             if "próx. 12 meses" not in texto and "proximos 12 meses" not in texto and "próximos 12 meses" not in texto:

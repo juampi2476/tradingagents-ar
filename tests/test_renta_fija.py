@@ -146,6 +146,35 @@ class Rem(unittest.TestCase):
         self.assertEqual((d["tc"], d["tc_ref"]), (2010.0, "2027-11-01"))
         self.assertIsNone(RF.leer_planilla_rem(b"no es un excel"))
 
+    def test_lee_el_formato_real_del_bcra(self):
+        """Formato de la planilla real (informe de noviembre de 2026): un título por bloque en una fila sola,
+        después 'Período | Referencia | Mediana ...' y las filas de datos."""
+        import io
+        from openpyxl import Workbook
+        wb = Workbook()
+        h = wb.active
+        for fila in (["Relevamiento de Expectativas de Mercado (REM) - noviembre 2026"], [],
+                     ["Precios minoristas (IPC nivel general-Nacional; INDEC)"],
+                     ["Período", "Referencia", "Mediana", "Promedio", "Desvío"],
+                     ["dic-26", "var. % mensual", 2.0, 2.0, 0.2],
+                     ["próx. 12 meses", "var. % i.a.; nov-27", 23.5, 23.6, 2.7],
+                     ["Precios minoristas (IPC núcleo-Nacional; INDEC)"],
+                     ["Período", "Referencia", "Mediana", "Promedio", "Desvío"],
+                     ["próx. 12 meses", "var. % i.a.; nov-27", 22.33, 22.8, 2.9],
+                     ["Tasa de interés (BADLAR)"],
+                     ["Período", "Referencia", "Mediana", "Promedio", "Desvío"],
+                     ["próx. 12 meses", "TNA; %; nov-27", 26, 26.1, 5.7],
+                     ["Tipo de cambio nominal"],
+                     ["Período", "Referencia", "Mediana", "Promedio", "Desvío"],
+                     ["próx. 12 meses", "$/USD; nov-27", 2008.26, 2011.9, 145.9]):
+            h.append(fila)
+        b = io.BytesIO()
+        wb.save(b)
+        d = RF.leer_planilla_rem(b.getvalue())
+        self.assertAlmostEqual(d["inflacion"], 0.235)
+        self.assertEqual(d["inflacion_ref"], "2027-11-01")
+        self.assertEqual((d["tc"], d["tc_ref"]), (2008.26, "2027-11-01"))
+
     def test_avisa_si_esta_desactualizado(self):
         with patch.object(RF, "_hoy", return_value=dt.date(2026, 12, 21)), \
              patch("tradingagents_ar.datos.cache.cacheado", side_effect=lambda c, f, ttl_horas=0: {"informe": "2026-10", "inflacion": .218}):
