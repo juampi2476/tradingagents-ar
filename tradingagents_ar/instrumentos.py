@@ -204,22 +204,49 @@ NOMBRES_CEDEAR = {"BABA": "Alibaba", "JD": "JD.com", "NIO": "NIO", "XPEV": "XPen
                   "DESP": "Despegar", "SATL": "Satellogic", "GPRK": "GeoPark", "LAC": "Lithium Americas", "NG": "NovaGold",
                   "PAAS": "Pan American Silver", "HMY": "Harmony Gold", "RACE": "Ferrari", "XP": "XP Inc", "ADGO": "Adecoagro",
                   "E": "Eni", "TX": "Ternium", "ENPH": "Enphase", "MP": "MP Materials"}
-EXTERNO_DISTINTO = {"BRKB": "BRK-B", "DISN": "DIS", "BA.C": "BA", "TXR": "TX"}
+# Ticker en BYMA -> ticker del original, cuando no se llaman igual. Verificado el 23/12/2026 contra los precios: para los 428
+# papeles del panel de CEDEARs, precio afuera × CCL / precio en BYMA da un ratio exacto.
+EXTERNO_DISTINTO = {"BRKB": "BRK-B", "DISN": "DIS", "BA.C": "BAC", "TXR": "TX", "ADGO": "AGRO", "XROX": "XRX", "WBO": "WB",
+                    "BBV": "BBVA", "TEN": "TS", "PKS": "PKX", "TRVV": "TRV", "NOKA": "NOK", "AKO.B": "AKO-B", "BAYN": "BAYN.DE",
+                    "KOFM": "KOF", "BNG": "BG"}
+EXTERNO_DISTINTO.update({t: t + ".SA" for t in (          # CEDEARs de acciones que cotizan en San Pablo
+    "ABEV3 B3SA3 BBAS3 BBDC3 CSNA3 EQTL3 HAPV3 ITUB3 LREN3 MGLU3 NATU3 PETR3 PRIO3 RDOR3 RENT3 SBSP3 SUZB3 TIMS3 VALE3 "
+    "VIVT3 WEGE3").split()})
+# El inversor escribe el nombre de afuera: BAC (que en BYMA es otra cosa: Boeing en dólares cable) -> BA.C, DIS -> DISN...
+ALIAS_BYMA = {e: b for b, e in EXTERNO_DISTINTO.items() if "." not in e and e != "AGRO"}      # AGRO en BYMA es Agrometal
+ALIAS_BYMA.update({"BRK.B": "BRKB"})
+
+
+def _panel(nombre: str) -> dict:
+    try:
+        from . import mercado_ar
+        return mercado_ar._live(nombre) or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def ticker_byma(t: str) -> str:
+    """El papel en pesos: AAPLD y AAPLC son Apple liquidada en dólares; DIS se compra como DISN."""
+    t = ALIAS_BYMA.get(t, t)
+    if t in EXTERNO_DISTINTO or t in CEDEARS or len(t) < 2 or t[-1] not in "CD":
+        return t
+    p = _panel("arg_cedears")
+    for base in (t[:-1], t[:-1].rstrip(".")):
+        try:
+            if t in p and base in p and 0 < float(p[t]["c"]) < float(p[base]["c"]) / 100:
+                return base
+        except (KeyError, TypeError, ValueError):
+            pass
+    return t
 
 
 def _es_cedear(t: str) -> bool:
     if t in LOCALES_ADR or t in LOCALES_SIN_ADR:
         return False
-    if t in CEDEARS or t in EXTERNO_DISTINTO:
+    if t in CEDEARS or t in EXTERNO_DISTINTO or t in _panel("arg_cedears"):
         return True
-    try:
-        from . import mercado_ar
-        if t in (mercado_ar._live("arg_cedears") or {}):
-            return True
-        if t in (mercado_ar._live("arg_stocks") or {}):
-            return False
-    except Exception:  # noqa: BLE001
-        pass
+    if t in _panel("arg_stocks"):
+        return False
     # si el panel de BYMA no responde: las listas propias de la página (mapa de calor y ETFs)
     try:
         from .expectativas import META
@@ -238,10 +265,11 @@ def nombre_empresa(simbolo: str) -> str:
 
 
 def resolver_analisis(ticker: str, tipo: Optional[str] = None) -> Instrumento:
-    t = ticker.upper().strip().replace(".BA", "")
+    t = ticker.upper().strip()
+    t = ticker_byma(t[:-3] if t.endswith(".BA") else t)
     if tipo in (None, "", "local", "cedear") and "/" not in t and (tipo == "cedear" or _es_cedear(t)):
         if t in LOCALES_ADR or t in LOCALES_SIN_ADR:
             return resolver(t, None)
         ext, ratio = CEDEARS.get(t, (EXTERNO_DISTINTO.get(t, t), None))
-        return Instrumento(t, "cedear", f"{t}.BA", ext, ratio, nombre_empresa(ext) if t not in NOMBRES else NOMBRES[t])
+        return Instrumento(t, "cedear", f"{t.replace('.', '-')}.BA", ext, ratio, nombre_empresa(ext) if t not in NOMBRES else NOMBRES[t])
     return resolver(ticker, tipo or None)

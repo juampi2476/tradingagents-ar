@@ -85,6 +85,84 @@ class Descargas(unittest.TestCase):
             self.assertNotEqual(mercado.precios("AAA", "2026-12-21").Close.iloc[-1], mercado.precios("ZZZ", "2026-12-21").Close.iloc[-1])
 
 
+class TodosConSuOriginal(unittest.TestCase):
+    PANEL = {"AAPL": {"c": 30120}, "AAPLD": {"c": 18.11}, "BA": {"c": 11810}, "BA.C": {"c": 20600}, "BAC": {"c": 6.73}, "DISN": {"c": 19720},
+             "PETR3": {"c": 14390}, "AMD": {"c": 84475}, "ANT": {"c": 17860}, "META": {"c": 53400}, "XROX": {"c": 2090}}
+
+    def r(self, t, tipo=None):
+        with patch("tradingagents_ar.mercado_ar._live", side_effect=lambda p: self.PANEL if p == "arg_cedears" else {"AGRO": {}}):
+            i = I.resolver_analisis(t, tipo)
+            return i.ticker, i.tipo, i.yahoo_externo
+
+    def test_equivalencias(self):
+        self.assertEqual(self.r("BA"), ("BA", "cedear", "BA"))              # Boeing
+        self.assertEqual(self.r("BA.C"), ("BA.C", "cedear", "BAC"))         # Bank of America
+        self.assertEqual(self.r("BAC"), ("BA.C", "cedear", "BAC"))
+        self.assertEqual(self.r("DIS"), ("DISN", "cedear", "DIS"))
+        self.assertEqual(self.r("AAPLD"), ("AAPL", "cedear", "AAPL"))
+        self.assertEqual(self.r("AMD"), ("AMD", "cedear", "AMD"))
+        self.assertEqual(self.r("PETR3")[2], "PETR3.SA")
+        self.assertEqual(self.r("XROX")[2], "XRX")
+        self.assertEqual(self.r("AGRO")[1], "local")                         # Agrometal, no Adecoagro
+
+    def test_brasil_en_dolares(self):
+        def p(t, h, d=400):
+            return serie(60, base=5.0, paso=0) if t == "BRL=X" else serie(60, base=50.0, paso=0)
+        with patch.object(mercado, "precios", side_effect=p):
+            x = mercado.precios_usd("PETR3.SA", "2026-12-21")
+        self.assertAlmostEqual(x.Close.iloc[-1], serie(60, base=50.0, paso=0).Close.iloc[-1] / serie(60, base=5.0, paso=0).Close.iloc[-1])
+
+    def test_un_cedear_nunca_se_analiza_con_byma(self):
+        i = I.Instrumento("RARO", "cedear", "RARO.BA", "RARO", None, "RARO")
+        with patch.object(mercado, "precios", side_effect=lambda t, h, d=400: serie() if t == "RARO.BA" else pd.DataFrame()):
+            with self.assertRaisesRegex(ValueError, "original"):
+                mercado.senales_de(i, "2026-12-21")
+
+    def test_recien_listado_y_sin_serie_en_byma(self):
+        i = I.Instrumento("ANT", "cedear", "ANT.BA", "ANT", None, "ANT")
+        with patch.object(mercado, "precios", side_effect=lambda t, h, d=400: serie(15) if t == "ANT" else pd.DataFrame()):
+            df, sim, _ = mercado.senales_de(i, "2026-12-21")
+        self.assertIn("solo 15 ruedas", mercado.reporte_tecnico(df, "ANT"))
+        with patch("tradingagents_ar.mercado_ar._live", return_value=self.PANEL):
+            self.assertAlmostEqual(mercado.factor_pesos(pd.DataFrame(), df, "ANT"), 17860 / df.Close.iloc[-1])
+
+
+class Integral(unittest.TestCase):
+    """Lo que apareció al comparar 22 activos con fuentes externas (23/12/2026)."""
+
+    def test_ratio_mal_cargado(self):
+        self.assertEqual(mercado.ratio_real(5, 14.97), 15)        # JPM
+        self.assertEqual(mercado.ratio_real(1, 9.94), 10)         # YPF
+        self.assertEqual(mercado.ratio_real(20, 19.86), 20)
+        self.assertEqual(mercado.ratio_real(None, 10.02), 10)
+        self.assertEqual((mercado.ratio_real(None, 0.98), mercado.ratio_real(None, 0.251)), (1, 0.25))
+
+    def test_dia_que_falta_se_completa_y_el_feriado_no(self):
+        import yfinance as yf
+        hoy = pd.Timestamp.today().normalize()
+        d = serie(30, fin=hoy).copy()
+        ayer, antes = d.index[-2], d.index[-3]
+
+        class T:
+            def __init__(self, t): pass
+            def history(self, **k):
+                i = pd.DatetimeIndex([ayer + pd.Timedelta(hours=h) for h in (10, 11, 12)]).tz_localize("America/New_York")
+                return pd.DataFrame({"Open": [1, 2, 3], "High": [4, 9, 5], "Low": [1, .5, 2], "Close": [2, 3, 7], "Volume": [10, 20, 30]}, index=i)
+        with patch.object(yf, "Ticker", T):
+            r = mercado._completar_huecos("AAPL", d.drop([ayer, antes]), "")
+        self.assertEqual((r.Close[ayer], r.High[ayer], r.Volume[ayer]), (7, 9, 60))
+        self.assertNotIn(antes, r.index)
+
+    def test_balance_atrasado_y_bancos(self):
+        q = lambda f: pd.DataFrame([[1.0]], index=["Net Income"], columns=pd.to_datetime([f]))
+        with patch.object(fundamentales, "_trimestrales", return_value=q("2026-08-31")):
+            self.assertIn("08/2026", fundamentales.balance_viejo("MU", "2026-12-23"))
+        with patch.object(fundamentales, "_trimestrales", return_value=q("2026-09-30")):
+            self.assertEqual(fundamentales.balance_viejo("AAPL", "2026-12-23"), "")
+        self.assertTrue(fundamentales._es_banco("JPM") and fundamentales._es_banco("GGAL"))
+        self.assertFalse(fundamentales._es_banco("V") or fundamentales._es_banco("AAPL"))
+
+
 class Valuacion(unittest.TestCase):
     def setUp(self):
         c = pd.to_datetime(["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30"])
@@ -271,6 +349,16 @@ class SinCartera(unittest.TestCase):
             self.assertIn("No sabés si quien lee ya tiene", p.GESTOR)
             self.assertEqual(p.GESTOR.count("REGLAS PARA TODOS"), 1)
             self.assertIn('"largo_plazo"', p.GESTOR)
+            self.assertIn('"argentina"', p.GESTOR)
+            self.assertIn("el CONTEXTO es la base del análisis", p.ANALISTA_TECNICO)
+        self.assertIn("REM", prompts.version("cedear").ANALISTA_MACRO)
+
+    def test_contexto_llega_a_la_decision(self):
+        d = correr("AAPL", {"AAPL.BA": 30000.0, "AAPL": 340.0})[0]["decision"]
+        self.assertEqual(list(d["contexto"]), ["global", "argentina", "activo"])
+        self.assertEqual(D._contexto({"global": "sube", "argentina": {"efecto": "raro", "texto": "x"}, "activo": 3}),
+                         {"global": {"efecto": "neutral", "texto": "sube"}, "argentina": {"efecto": "neutral", "texto": "x"}})
+        self.assertIn("04/02/2027", contexto.proximo_balance("AAPL", "2026-12-23"))
 
 
 if __name__ == "__main__":

@@ -48,8 +48,12 @@ def _bloque_precio(df: pd.DataFrame) -> dict | None:
 
 
 def _resumen(df: pd.DataFrame) -> dict:
-    if df is None or len(df) < 30:
+    if df is None or df.empty:
         return {}
+    if len(df) < 30:             # recién listado: solo el precio
+        c = df["Close"]
+        return {"ultimo": _lim(c.iloc[-1]), "fecha": df.index[-1].strftime("%Y-%m-%d"), "var_1d": _lim(c.pct_change().iloc[-1] * 100),
+                "max_52s": _lim(c.max()), "min_52s": _lim(c.min())}
     d = mercado.indicadores(df)
     u, v = d.iloc[-1], mercado.con_volumen_cerrado(d)
     c = d["Close"]
@@ -68,7 +72,7 @@ def _arbitraje(inst, hasta: str) -> dict | None:
     if not inst.yahoo_externo:
         return None
     loc = mercado.precios(inst.yahoo_local, hasta, 400)
-    ext = mercado.precios(inst.yahoo_externo, hasta, 400)
+    ext = mercado.precios_usd(inst.yahoo_externo, hasta, 400)
     ccl = mercado.serie_ccl(hasta, 400)
     if loc.empty or ext.empty or ccl.empty:
         return None
@@ -78,16 +82,16 @@ def _arbitraje(inst, hasta: str) -> dict | None:
         return None
     u = j.iloc[-1]
     ratio_impl = u.ext * u.ccl / u.pl
-    ratio = inst.ratio or round(ratio_impl)
+    ratio = mercado.ratio_real(inst.ratio, ratio_impl)
     ccl_impl = j["pl"] * ratio / j["ext"]
     prima = (ccl_impl / j["ccl"] - 1) * 100
     usd = j["pl"] / j["ccl"]
     t = j.tail(N_RUEDAS)
     return {
         "ratio": ratio, "ratio_implicito": _lim(ratio_impl),
-        "ratio_dudoso": bool(inst.ratio and abs(ratio_impl / inst.ratio - 1) > 0.15),
+        "ratio_dudoso": False,
         "ccl_mercado": _lim(u.ccl), "ccl_implicito": _lim(ccl_impl.iloc[-1]),
-        "prima": _lim(prima.iloc[-1]), "prima_prom_60": _lim(prima.tail(60).mean()),
+        "prima": _lim(prima.iloc[-1]), "prima_prom_60": _lim(prima.tail(60).median()),
         "precio_usd": _lim(usd.iloc[-1]),
         "ret_usd_20d": _lim(usd.pct_change(20).iloc[-1] * 100),
         "ret_ext_20d": _lim(j["ext"].pct_change(20).iloc[-1] * 100),
@@ -141,6 +145,9 @@ def _fundamentos(inst, hasta: str) -> dict | None:
     try:
         out["multiplos"] = [{"nombre": n, "valor": _lim(v), "texto": txt}
                             for n, (v, txt) in fundamentales.multiplos(tk, hasta).items() if n != "Aviso"]
+        viejo = fundamentales.balance_viejo(tk, hasta)
+        if viejo:
+            out["descripcion"] = "⚠️ " + viejo[0].upper() + viejo[1:] + "."
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -199,7 +206,7 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
         ext = pd.DataFrame()
     else:
         df = df_local if df_local is not None else mercado.precios(inst.yahoo_local, hasta, 400)
-        ext = mercado.precios(inst.yahoo_externo, hasta, 400) if inst.yahoo_externo else pd.DataFrame()
+        ext = mercado.precios_usd(inst.yahoo_externo, hasta, 400) if inst.yahoo_externo else pd.DataFrame()
     ficha = None
     if getattr(inst, "es_bono", False):
         from .. import renta_fija

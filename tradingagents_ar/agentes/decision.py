@@ -49,9 +49,24 @@ def leer_accion(x, es_futuro: bool = False) -> str | None:
     return halladas.pop() if len(halladas) == 1 else None
 
 
+TITULO_CONTEXTO = {"global": "El mundo", "argentina": "La Argentina", "activo": "La empresa o el activo"}
+
+
 def _acotar(x, defecto, lo, hi):
     n = numero(x)
     return defecto if n is None else float(min(max(n, lo), hi))
+
+
+def _contexto(x) -> dict:
+    """{global, argentina, activo}: {efecto, texto}. Solo lo que vino bien formado."""
+    out = {}
+    for k in ("global", "argentina", "activo"):
+        v = x.get(k) if isinstance(x, dict) else None
+        v = {"texto": v} if isinstance(v, str) else v
+        if isinstance(v, dict) and str(v.get("texto") or "").strip():
+            e = str(v.get("efecto") or "").strip().lower()
+            out[k] = {"efecto": e if e in ("a favor", "en contra", "neutral") else "neutral", "texto": str(v["texto"]).strip()}
+    return out
 
 
 def armar(j: dict, inst, ultimo: float | None, atr: float | None = None) -> dict | None:
@@ -67,7 +82,7 @@ def armar(j: dict, inst, ultimo: float | None, atr: float | None = None) -> dict
     exp = exp / 100 if exp > 1 else exp
     conf = _acotar(j.get("confianza"), 0.5, 0, 100)
     conf = conf / 100 if conf > 1 else conf
-    d = {"decision": dec, "exposicion": exp, "horizonte_dias": int(_acotar(j.get("horizonte_dias"), 20, 1, 365)),
+    d = {"decision": dec, "contexto": _contexto(j.get("contexto")), "exposicion": exp, "horizonte_dias": int(_acotar(j.get("horizonte_dias"), 20, 1, 365)),
          "confianza": conf, "resumen": str(j.get("resumen") or "Sin resumen."),
          "corto_plazo": {"decision": dec, "razon": str(corto.get("razon") or "")},
          "largo_plazo": {"decision": leer_accion(largo.get("decision"), inst.es_futuro), "razon": str(largo.get("razon") or "")},

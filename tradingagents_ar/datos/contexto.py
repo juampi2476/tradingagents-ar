@@ -9,7 +9,8 @@ import pandas as pd
 from . import mercado
 
 MUNDO = [("^GSPC", "S&P 500", "pct"), ("^IXIC", "Nasdaq", "pct"), ("^VIX", "VIX (miedo en Wall Street)", "nivel"),
-         ("^TNX", "Tasa de EE.UU. a 10 años (%)", "nivel"), ("DX-Y.NYB", "Dólar contra monedas fuertes (DXY)", "pct")]
+         ("^TNX", "Tasa de EE.UU. a 10 años (%)", "nivel"), ("DX-Y.NYB", "Dólar contra monedas fuertes (DXY)", "pct"),
+         ("BZ=F", "Petróleo Brent (US$)", "pct"), ("GC=F", "Oro (US$)", "pct")]
 
 ETF_SECTOR = {"Tecnología": "XLK", "Comunicaciones": "XLC", "Consumo discrecional": "XLY", "Consumo básico": "XLP",
               "Financiero": "XLF", "Salud": "XLV", "Energía": "XLE", "Industria": "XLI", "Materiales": "XLB",
@@ -26,7 +27,7 @@ def _t(x, nd=1):
 
 def _cierre(tk: str, hasta: str, dias: int = 400) -> pd.Series:
     try:
-        df = mercado.precios(tk, hasta, dias)
+        df = mercado.precios_usd(tk, hasta, dias)
         return df["Close"].dropna() if not df.empty else pd.Series(dtype=float)
     except Exception:  # noqa: BLE001
         return pd.Series(dtype=float)
@@ -76,6 +77,22 @@ def _sp500() -> dict:
         with open(os.path.join(os.path.dirname(__file__), "sp500.json"), encoding="utf-8") as f:
             _SP.update({s.replace(".", "-"): sec for s, _, sec in json.load(f)})
     return _SP
+
+
+def proximo_balance(simbolo: str | None, hasta: str) -> str:
+    """Fecha estimada del próximo balance (calendario de Nasdaq que ya usa la página)."""
+    if not simbolo or simbolo.endswith("-USD"):
+        return ""
+    try:
+        from .balances_nasdaq import balances
+        f, hora = balances().get(simbolo, (None, None))
+    except Exception:  # noqa: BLE001
+        return ""
+    if not f or f < hasta:
+        return ""
+    dias = (pd.Timestamp(f) - pd.Timestamp(hasta)).days
+    return (f"### Próximo evento\n- Presenta balance alrededor del {pd.Timestamp(f):%d/%m/%Y} (en {dias} días{', ' + hora if hora else ''}): "
+            "ese día el precio puede saltar y pasar de largo un stop.\n")
 
 
 def sector_de(simbolo: str) -> str | None:

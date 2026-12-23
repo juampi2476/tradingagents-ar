@@ -10,7 +10,7 @@ import html
 import json
 import urllib.parse
 
-from .agentes.decision import texto_niveles
+from .agentes.decision import TITULO_CONTEXTO, texto_niveles
 
 try:
     import markdown as _md
@@ -151,6 +151,11 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         ["Stop loss", st], ["Objetivo", ob],
         ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
     ]))
+    if d.get("contexto"):
+        col = {"a favor": "#16a34a", "en contra": "#dc2626"}
+        partes.append(_seccion("El contexto", _tabla([[
+            f"<b>{TITULO_CONTEXTO[k]}</b><br><span style='color:{col.get(v['efecto'], '#6b7280')}'>{v['efecto']}</span>",
+            html.escape(v["texto"])] for k, v in d["contexto"].items()])))
     partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
     for c in d.get("controles") or []:
         partes.append(f'<p style="font-size:12px;color:#92400e">⚙️ Control automático: {html.escape(c)}</p>')

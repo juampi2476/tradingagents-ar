@@ -95,7 +95,7 @@ class TradingAgentsAR:
                 original.update(df=sen, simbolo=sim, nombre=nombre)
                 tec = mercado.reporte_tecnico(sen, f"SEÑALES: {nombre}, {sim} (USD)")
                 if inst.yahoo_externo != sim:    # el ETF que copia a bitcoin: cuánto se opera y si sigue bien el precio
-                    tec += "\n" + mercado.reporte_tecnico(mercado.precios(inst.yahoo_externo, fecha, 400),
+                    tec += "\n" + mercado.reporte_tecnico(mercado.precios_usd(inst.yahoo_externo, fecha, 400),
                                                           f"{inst.yahoo_externo}, el ETF que lo replica, en Nueva York (USD)", 5)
                 return df, tec + "\n" + mercado.analisis_arbitraje(inst, fecha, solo_prima=True)
             tec = mercado.reporte_tecnico(df, f"{inst.ticker} en BYMA (ARS)")
@@ -117,6 +117,7 @@ class TradingAgentsAR:
                     "Derivado de tipo de cambio/commodity: ver macro."
             fondo, que = contexto.serie_de_fondo(inst)
             return "\n".join([fundamentales.reporte_fundamental(inst, fecha), contexto.largo_plazo(fondo, fecha, que),
+                              contexto.proximo_balance(fondo, fecha),
                               "" if fondo != (inst.yahoo_externo or inst.ticker) else contexto.contra_sector(fondo, fecha)])
 
         def macro_del_activo():
@@ -266,10 +267,12 @@ class TradingAgentsAR:
         if not dec:       # mejor avisar que inventar un "mantener"
             raise ValueError("La IA no devolvió una decisión que se pueda leer. Probá de nuevo en unos minutos.")
         if orig:             # la decisión es sobre el original; en pesos se muestra el equivalente de hoy
-            f = mercado.factor_pesos(d["df"], orig["df"])
+            f = mercado.factor_pesos(d["df"], orig["df"], inst.ticker)
             dec["original"] = {"simbolo": orig["simbolo"], "nombre": orig["nombre"], "moneda": "USD"}
             dec["en_pesos"] = {k: round(dec[k] * f, 2) if f and dec.get(k) else None for k in ("entrada", "stop", "objetivo")}
         self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
+        if not dec["contexto"]:
+            self._log("[gestor] no devolvió el contexto")
         res = {"ticker": inst.ticker, "tipo": inst.tipo, "fecha": fecha, "decision": dec,
                "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
                "debate_riesgo": hist_r, "debate": debate, "debate_riesgo_lista": debate_r,
@@ -323,6 +326,7 @@ def _mock_json(sc, inst, ultimo=None):
     a, u = _mock_accion(sc, inst), ultimo or 100.0
     s = -1 if a == "CORTO" else 1
     return "```json\n" + json.dumps({
+        "contexto": {k: {"efecto": "neutral", "texto": "prueba"} for k in ("global", "argentina", "activo")},
         "corto_plazo": {"decision": a, "razon": "prueba"}, "largo_plazo": {"decision": a, "razon": "prueba"},
         "entrada": u, "stop": u * (1 - s * .10), "objetivo": u * (1 + s * .30), "exposicion": round(min(abs(sc), 1), 2),
         "horizonte_dias": 20, "confianza": 0.5,

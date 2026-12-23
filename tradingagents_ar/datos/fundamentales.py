@@ -60,6 +60,23 @@ def _val(df, filas, col):
     return None
 
 
+def _es_banco(tk: str) -> bool:
+    from .contexto import sector_de
+    return tk in {"GGAL", "BMA", "BBAR", "SUPV", "HSBC", "ITUB", "BBD", "NU", "SAN", "BCS", "XP"} or (
+        sector_de(tk) == "Financiero" and tk not in {"V", "MA", "PYPL", "SPGI", "MCO", "MSCI", "FICO", "BLK"})
+
+
+def balance_viejo(tk: str, hasta: str) -> str:
+    """Las empresas de EE.UU. presentan 2 a 6 semanas después de cerrar el trimestre. Si el último que trae Yahoo cerró hace
+    más de 105 días, seguramente ya salió uno más nuevo que todavía no cargaron: hay que decirlo."""
+    cols = _publicados(_trimestrales(tk), pd.Timestamp(hasta))
+    if not cols:
+        return ""
+    dias = (pd.Timestamp(hasta) - pd.Timestamp(cols[0])).days
+    return (f"el último balance que tenemos es del trimestre cerrado en {pd.Timestamp(cols[0]):%m/%Y}; seguramente ya hay uno más "
+            "nuevo que cambia el P/E y los márgenes") if dias > 105 else ""
+
+
 def _en_usd(tk: str) -> bool:
     if tk in BALANCE_EN_USD:
         return True
@@ -80,6 +97,8 @@ def multiplos(tk: str, hasta: str) -> dict:
     def ttm(f):
         v = [_val(q, f, c) for c in cols]
         return None if any(x is None for x in v) else sum(v)
+    # en un banco la deuda es el negocio y la "caja libre" se mueve con los depósitos: esos números confunden
+    banco = _es_banco(tk)
     ventas, neta, oper = ttm(VENTAS), ttm(["Net Income Common Stockholders", "Net Income"]), ttm("Operating Income")
     out = {}
     def pct(x):
@@ -99,9 +118,9 @@ def multiplos(tk: str, hasta: str) -> dict:
     caja = _val(b, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"], cb[0]) if cb else None
     if pn and pn > 0 and neta is not None:
         out["ROE"] = (neta / pn, pct(neta / pn))
-    if pn and pn > 0 and deuda is not None:
+    if pn and pn > 0 and deuda is not None and not banco:
         out["Deuda / patrimonio"] = (deuda / pn, f"{deuda / pn:.2f}")
-    if deuda is not None and caja is not None:
+    if deuda is not None and caja is not None and not banco:
         out["Deuda neta"] = (deuda - caja, ("tiene más caja que deuda" if caja > deuda else
                              f"{(deuda - caja) / 1e9:,.1f} mil millones" + ("" if _en_usd(tk) else " (en su moneda)")))
     cf = _yf(tk, "quarterly_cashflow")
@@ -129,7 +148,7 @@ def multiplos(tk: str, hasta: str) -> dict:
         out["Precio / ventas"] = (cap / ventas, f"{cap / ventas:.1f}")
     if pn and pn > 0:
         out["Precio / valor libro"] = (cap / pn, f"{cap / pn:.1f}")
-    if fcl is not None:
+    if fcl is not None and not banco and not (neta and neta > 0 and fcl > 2.5 * neta):     # MELI: son depósitos de clientes
         out["Caja libre / precio"] = (fcl / cap, pct(fcl / cap))
     prom = _pe_historico(tk, t, acc)
     if prom and neta and neta > 0:
@@ -190,6 +209,11 @@ def reporte_fundamental(inst, hasta: str) -> str:
             if m:
                 out.append("Valuación y salud (calculado con los últimos 4 trimestres publicados y el precio de hoy): "
                            + " | ".join(f"{k}: {v[1]}" for k, v in m.items()))
+            viejo = balance_viejo(tk, hasta)
+            if viejo:
+                out.append(f"ATENCIÓN, DATO ATRASADO: {viejo}. Usá las noticias de resultados si las hay y aclaralo en el informe.")
+            if inst.tipo == "local":
+                out.append("Los balances en pesos incluyen inflación: un crecimiento de ventas en pesos no es crecimiento real.")
             if not m.get("P/E (12 meses)"):
                 out.append("No se pudo calcular el P/E (faltan trimestres o el balance está en otra moneda): decilo, no lo inventes.")
         except Exception as e:  # noqa: BLE001

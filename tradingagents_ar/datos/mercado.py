@@ -35,9 +35,37 @@ def _yahoo(ticker: str, desde: str, hasta: str) -> pd.DataFrame:
             df.columns = df.columns.get_level_values(0)
         df.index = pd.DatetimeIndex(df.index).tz_localize(None).normalize()
         df = df[~df.index.duplicated(keep="last")]
-        return df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+        df = df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+        return _completar_huecos(ticker, df, hasta)
 
     return cacheado(f"yahoo|{ticker}|{desde}|{hasta}", bajar)
+
+
+def ratio_real(cargado: float | None, implicito: float) -> float:
+    """Papeles de BYMA por cada acción de afuera. Los ratios cambian con los splits: si el cargado no coincide con el que
+    surge de los precios (JPM decía 5 y es 15), vale el de los precios."""
+    if cargado and abs(implicito / cargado - 1) <= 0.15:
+        return cargado
+    return round(implicito) if implicito >= 0.75 else 1 / round(1 / implicito)      # CAAP: 1 papel = 4 acciones
+
+
+def _completar_huecos(ticker: str, df: pd.DataFrame, fin: str) -> pd.DataFrame:
+    """Yahoo a veces deja vacío el cierre de ayer durante horas. Si en la última semana falta un día hábil, se arma con
+    los datos por hora (si fue feriado, tampoco hay datos por hora y no se agrega nada)."""
+    if df.empty or ticker.endswith("-USD") or (pd.Timestamp.today() - df.index[-1]).days > 5:
+        return df
+    faltan = [d for d in pd.bdate_range(df.index[-1] - pd.Timedelta(days=7), df.index[-1]) if d not in df.index]
+    if not faltan:
+        return df
+    try:
+        import yfinance as yf
+        h = yf.Ticker(ticker).history(period="10d", interval="60m", auto_adjust=False, actions=False, prepost=False)
+        h.index = pd.DatetimeIndex(h.index).tz_localize(None).normalize()
+        g = h.groupby(level=0).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+        nuevas = g[g.index.isin(faltan)].dropna(subset=["Close"])
+        return pd.concat([df, nuevas]).sort_index() if len(nuevas) else df
+    except Exception:  # noqa: BLE001
+        return df
 
 
 def precios(ticker_yahoo: str, hasta: str, dias: int = 400) -> pd.DataFrame:
@@ -125,6 +153,22 @@ def con_volumen_cerrado(d: pd.DataFrame) -> pd.Series:
     return d.iloc[-2] if len(d) > 1 and d.index[-1].date() >= dt.date.today() else d.iloc[-1]
 
 
+CAMBIO = {".SA": ("BRL=X", False, "en San Pablo"), ".DE": ("EURUSD=X", True, "en Fráncfort")}   # par, si se multiplica, plaza
+
+
+def precios_usd(simbolo: str, hasta: str, dias: int = 400) -> pd.DataFrame:
+    """Precios del activo original SIEMPRE en dólares (los CEDEARs brasileños cotizan en reales en San Pablo)."""
+    df = precios(simbolo, hasta, dias)
+    for suf, (par, multiplica, _) in CAMBIO.items():
+        if simbolo.endswith(suf) and not df.empty:
+            fx = precios(par, hasta, dias)["Close"]
+            fx = fx.reindex(fx.index.union(df.index)).ffill().bfill().reindex(df.index)
+            df = df.copy()
+            for c in ("Open", "High", "Low", "Close"):
+                df[c] = df[c] * fx if multiplica else df[c] / fx
+    return df
+
+
 def senales_de(inst, hasta: str) -> tuple[pd.DataFrame, str, str]:
     """El ACTIVO ORIGINAL, que es lo que se analiza siempre: el papel en Nueva York para un CEDEAR, bitcoin para IBIT, el
     ADR para una acción argentina que cotiza afuera. Lo de BYMA es solo el envase en pesos.
@@ -134,26 +178,40 @@ def senales_de(inst, hasta: str) -> tuple[pd.DataFrame, str, str]:
     from . import contexto
     fondo, que = contexto.serie_de_fondo(inst)
     for sim, nombre in dict.fromkeys([(fondo, que), (inst.yahoo_externo, inst.nombre_busqueda)]):
-        df = precios(sim, hasta, 400) if sim else pd.DataFrame()
-        if len(df) >= 30:
-            donde = "" if sim.endswith("-USD") else " en Nueva York"
+        df = precios_usd(sim, hasta, 400) if sim else pd.DataFrame()
+        if len(df) >= 30 or (inst.tipo == "cedear" and len(df)):       # recién salido a la bolsa: igual se mira el original
+            donde = "" if sim.endswith("-USD") else " " + CAMBIO.get(sim[-3:], ("", 0, "en Nueva York"))[2]
             return df, sim, f"{nombre}{donde}" if donde else nombre.split(" (")[0]       # "Bitcoin", no el nombre del ETF
+    if inst.tipo == "cedear":            # nunca analizar un CEDEAR con lo que pasa en BYMA
+        raise ValueError(f"No encontré el activo original de {inst.ticker} afuera, así que no lo analizo: hacerlo con los datos "
+                         "de BYMA daría una conclusión poco confiable.")
     return pd.DataFrame(), "", ""
 
 
-def factor_pesos(df_local: pd.DataFrame, original: pd.DataFrame) -> float | None:
+def factor_pesos(df_local: pd.DataFrame, original: pd.DataFrame, ticker: str = "") -> float | None:
     """Pesos del papel en BYMA por cada dólar del activo original, en el último día en que operaron los dos (bitcoin
     también opera los fines de semana). Sirve para mostrar en pesos un nivel decidido en dólares."""
-    if df_local is None or original is None or df_local.empty or original.empty:
+    if original is None or original.empty:
         return None
+    if df_local is None or df_local.empty:        # Yahoo no tiene la serie de algunos CEDEARs: el precio de hoy del panel de BYMA
+        from ..instrumentos import _panel
+        try:
+            return float(_panel("arg_cedears")[ticker]["c"]) / float(original["Close"].iloc[-1]) or None
+        except (KeyError, TypeError, ValueError):
+            return None
     j = pd.concat([df_local["Close"], original["Close"]], axis=1, keys=["l", "o"]).dropna()
     return float(j["l"].iloc[-1] / j["o"].iloc[-1]) if len(j) else None
 
 
 def reporte_tecnico(df: pd.DataFrame, titulo: str, n_filas: int = 10) -> str:
     """Texto compacto con el estado técnico (lo que lee el analista técnico)."""
-    if df.empty or len(df) < 30:
-        return f"{titulo}: sin datos suficientes."
+    if df.empty:
+        return f"### {titulo}: sin datos."
+    if len(df) < 30:
+        c = df["Close"]
+        return (f"### {titulo}\nCotiza hace solo {len(df)} ruedas: NO alcanza para tendencia, RSI ni medias; no los inventes. Último "
+                f"{_fmt(c.iloc[-1])}, desde su primer día {(c.iloc[-1] / c.iloc[0] - 1) * 100:+.1f}%, mínimo {_fmt(c.min())}, "
+                f"máximo {_fmt(c.max())}.\n")
     d = indicadores(df)
     u, v = d.iloc[-1], con_volumen_cerrado(d)
     cols = ["Close", "Volume", "rsi_14", "macd_hist", "sma_50", "sma_200"]
@@ -182,7 +240,7 @@ def analisis_arbitraje(inst, hasta: str, solo_prima: bool = False) -> str:
     if not inst.yahoo_externo:
         return "Sin subyacente en el exterior (acción solo BYMA)."
     loc = precios(inst.yahoo_local, hasta, 120)
-    ext = precios(inst.yahoo_externo, hasta, 120)
+    ext = precios_usd(inst.yahoo_externo, hasta, 120)
     ccl = serie_ccl(hasta, 120)
     if loc.empty or ext.empty or ccl.empty:
         return "No se pudo calcular el arbitraje (faltan datos)."
@@ -193,23 +251,22 @@ def analisis_arbitraje(inst, hasta: str, solo_prima: bool = False) -> str:
     u = j.iloc[-1]
     # ratio implícito: cuántas unidades locales equivalen a 1 subyacente
     ratio_impl = u.ext * u.ccl / u.pl
-    ratio = inst.ratio or round(ratio_impl)
+    ratio = ratio_real(inst.ratio, ratio_impl)
     ccl_impl = j['pl'] * ratio / j["ext"]
     prima = (ccl_impl / j["ccl"] - 1) * 100
     aviso = ""
-    if inst.ratio and abs(ratio_impl / inst.ratio - 1) > 0.15:
-        aviso = (f"\nATENCIÓN: el ratio cargado ({inst.ratio}) no coincide con el implícito "
-                 f"({ratio_impl:.1f}). Puede haber habido un split: verificá en BYMA.")
+    prom = prima.tail(60).median()                # mediana: un split en el medio no la deforma
+    prom = f"típica de las últimas 60 ruedas {prom:+.2f}%" if abs(prom - prima.iloc[-1]) < 10 else "sin promedio: hubo un split"
     tipo = "CEDEAR" if inst.tipo == "cedear" else "acción local vs ADR"
     if solo_prima:
         return (f"### Papel en BYMA ({inst.ticker}): solo si está caro o barato contra el original\n"
                 f"Precio {u.pl:,.2f} pesos. CCL de mercado {u.ccl:,.2f}, CCL implícito {ccl_impl.iloc[-1]:,.2f}: "
-                f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% (promedio 60 ruedas {prima.tail(60).mean():+.2f}%).{aviso}\n"
+                f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% ({prom}).{aviso}\n"
                 "El volumen y los indicadores de BYMA no se informan a propósito: no dicen nada del activo.\n")
     return (
         f"### Arbitraje {tipo} ({inst.ticker} vs {inst.yahoo_externo}, ratio {ratio})\n"
         f"CCL de mercado {u.ccl:,.2f} | CCL implícito en {inst.ticker} {ccl_impl.iloc[-1]:,.2f} | "
-        f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% (promedio 60 ruedas {prima.tail(60).mean():+.2f}%).\n"
+        f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% ({prom}).\n"
         f"Precio local en USD CCL: {u.pl / u.ccl:,.4f} | Retorno 20 ruedas en USD CCL: "
         f"{((j['pl'] / j['ccl']).pct_change(20).iloc[-1]) * 100:+.2f}% vs subyacente "
         f"{j['ext'].pct_change(20).iloc[-1] * 100:+.2f}%.{aviso}\n"
