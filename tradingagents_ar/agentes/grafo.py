@@ -69,6 +69,8 @@ class TradingAgentsAR:
             if not ficha:
                 raise ValueError(f"No encontré datos de {inst.ticker}: revisá el ticker del bono o la letra.")
 
+        original: dict = {}
+
         def tecnico_y_precios():
             if inst.es_bono:
                 df = renta_fija.historia(inst.ticker)
@@ -88,18 +90,20 @@ class TradingAgentsAR:
                 tec = mercado.reporte_tecnico(df, f"{inst.ticker} en {MERCADOS.get(inst.moneda, 'el exterior')} "
                                                   f"({inst.moneda})")
                 return df, tec + "\n" + _nota_exterior(inst)
+            sen, sim, nombre = mercado.senales_de(inst, fecha)
+            if not sen.empty:                    # siempre el activo original; de BYMA solo la prima
+                original.update(df=sen, simbolo=sim, nombre=nombre)
+                tec = mercado.reporte_tecnico(sen, f"SEÑALES: {nombre}, {sim} (USD)")
+                if inst.yahoo_externo != sim:    # el ETF que copia a bitcoin: cuánto se opera y si sigue bien el precio
+                    tec += "\n" + mercado.reporte_tecnico(mercado.precios(inst.yahoo_externo, fecha, 400),
+                                                          f"{inst.yahoo_externo}, el ETF que lo replica, en Nueva York (USD)", 5)
+                return df, tec + "\n" + mercado.analisis_arbitraje(inst, fecha, solo_prima=True)
             tec = mercado.reporte_tecnico(df, f"{inst.ticker} en BYMA (ARS)")
             if CONFIG["medir_en_ccl"] and not df.empty:
                 usd = mercado.serie_en_usd(df, fecha)
                 if len(usd) > 30:
                     tec += (f"En USD CCL: último {usd.iloc[-1]:.4f}, retorno 20 ruedas "
                             f"{usd.pct_change(20).iloc[-1] * 100:+.2f}%, 60 ruedas {usd.pct_change(60).iloc[-1] * 100:+.2f}%.\n")
-            if inst.yahoo_externo:
-                ext = mercado.precios(inst.yahoo_externo, fecha, 400)
-                tec += "\n" + mercado.reporte_tecnico(ext, f"Subyacente {inst.yahoo_externo} en EE.UU. (USD)", 5)
-            fondo, que = contexto.serie_de_fondo(inst)
-            if fondo and fondo != inst.yahoo_externo:        # IBIT: lo que manda es bitcoin
-                tec += "\n" + mercado.reporte_tecnico(mercado.precios(fondo, fecha, 400), f"Lo que replica: {que}, {fondo} (USD)", 5)
             tec += "\n" + mercado.analisis_arbitraje(inst, fecha)
             return df, tec
 
@@ -117,7 +121,7 @@ class TradingAgentsAR:
 
         def macro_del_activo():
             base = "\n".join([macro.reporte_macro(fecha), contexto.expectativas_rem(fecha), contexto.mundo(fecha)])
-            if not inst.es_exterior:
+            if not inst.es_exterior and inst.tipo != "cedear":
                 return base
             return ("ACTIVO DEL EXTERIOR: su precio depende sobre todo de la economía y las tasas del país donde "
                     f"cotiza ({inst.moneda}) y del clima global. El contexto argentino que sigue importa para el "
@@ -135,7 +139,8 @@ class TradingAgentsAR:
             d = {"df": df, "tecnico": tec, "fundamentos": f_fun.result(),
                  "noticias": f_n1.result() + "\n" + f_n2.result(),
                  "macro": f_mac.result() + "\n" + f_n3.result(), "ficha": ficha}
-        d["puntaje"] = _puntaje_tecnico(d["df"])
+        d["original"] = original
+        d["puntaje"] = _puntaje_tecnico(original.get("df", d["df"]))
         return d
 
     # ------------------------------------------------------------------ flujo
@@ -153,11 +158,12 @@ class TradingAgentsAR:
         inst = resolver_analisis(ticker, tipo)
         avisar = progreso or (lambda etapa, texto: None)
         acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
-        P = P_BASE.version("bono" if inst.es_bono else inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
+        P = P_BASE.version("bono" if inst.es_bono else "cedear" if inst.tipo == "cedear" else inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
         self._log(f"\n=== {inst.ticker} ({inst.tipo}) al {fecha} ===")
         avisar("datos", "Descargando precios, CCL, macro, noticias y balances")
         d = self._datos(inst, fecha)
-        if (d["df"] is None or d["df"].empty) and not inst.es_bono:
+        orig = d["original"]
+        if (d["df"] is None or d["df"].empty) and not orig and not inst.es_bono:
             raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
         sc = d["puntaje"]
         f_paquete = None
@@ -167,9 +173,14 @@ class TradingAgentsAR:
         ultimo, atr = _precio_y_atr(d)
         # la posición solo se informa en un backtest; a un usuario se le analiza el activo, no su cartera
         pos = "" if posicion_actual is None else f"Posición actual: {posicion_actual:.0%} del capital. "
-        num = (f"Precio de referencia: {ultimo:,.2f} {inst.moneda}" + (f"; en un día normal se mueve {atr:,.2f} ({atr / ultimo * 100:.1f}%)"
+        num = (f"Precio de referencia: {ultimo:,.2f} {'USD' if orig else inst.moneda}" + (f"; en un día normal se mueve {atr:,.2f} ({atr / ultimo * 100:.1f}%)"
                if atr else "") + ". ") if ultimo else ""
         cab = f"Activo: {inst.ticker} ({inst.nombre_busqueda}; {inst.tipo}). Fecha de decisión: {fecha}. {pos}{num}\n\n"
+        if orig:
+            cab = (f"Se analiza el ACTIVO ORIGINAL: {orig['nombre']} ({orig['simbolo']}), en dólares. En BYMA se compra con el ticker "
+                   f"{inst.ticker} ({'CEDEAR' if inst.tipo == 'cedear' else 'acción local; el ADR es el mismo papel en Nueva York'}). Fecha de "
+                   f"decisión: {fecha}. {pos}{num}Entrada, stop y objetivo van SIEMPRE en esos dólares: la página los pasa sola a "
+                   "pesos.\n\n")
         if inst.es_exterior:
             cab = (f"Activo: {inst.ticker} ({inst.nombre_busqueda}), del exterior, cotiza en {inst.moneda}. "
                    f"Fecha de decisión: {fecha}. {pos}{num}"
@@ -254,6 +265,10 @@ class TradingAgentsAR:
                 break
         if not dec:       # mejor avisar que inventar un "mantener"
             raise ValueError("La IA no devolvió una decisión que se pueda leer. Probá de nuevo en unos minutos.")
+        if orig:             # la decisión es sobre el original; en pesos se muestra el equivalente de hoy
+            f = mercado.factor_pesos(d["df"], orig["df"])
+            dec["original"] = {"simbolo": orig["simbolo"], "nombre": orig["nombre"], "moneda": "USD"}
+            dec["en_pesos"] = {k: round(dec[k] * f, 2) if f and dec.get(k) else None for k in ("entrada", "stop", "objetivo")}
         self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
         res = {"ticker": inst.ticker, "tipo": inst.tipo, "fecha": fecha, "decision": dec,
                "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
@@ -275,7 +290,7 @@ class TradingAgentsAR:
 
 def _precio_y_atr(d: dict) -> tuple[float | None, float | None]:
     """Último precio y lo que se mueve en un día normal, de los mismos datos que leen los agentes."""
-    df = d.get("df")
+    df = (d.get("original") or {}).get("df", d.get("df"))
     if df is None or df.empty:
         p = D.numero((d.get("ficha") or {}).get("precio"))
         return p, None

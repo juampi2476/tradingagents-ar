@@ -114,7 +114,7 @@ OTRAS_EMPRESAS = {"Apple": ("hospitality", "apple tv", "applebee"), "Coca-Cola":
 _NEG = re.compile(r"\b(call|put)\b.*\d|\d{6}[cp]\d{6,}|tasa de cambio|precio de acciones, noticias|datos y precios historicos|"
                   r"grafico de (acciones|rentabilidades)|medidas de valoracion|en tiempo real|\bhoy \| |oferta de lujo|descuento|"
                   r"regalar|cyber|hot sale|amigo invisible|mas buscad|allanaron|estafa|horario y recorrido|trucos|como usar|"
-                  r"reloj|iphone usad|sorteo|receta|convertidor|cotizacion e historial", re.I)
+                  r"xstock|tokeni[sz]|comision del 0|que (ipad|iphone|celular)|ecografo|donad|crea tu cuenta|reloj|iphone usad|sorteo|receta|convertidor|cotizacion e historial", re.I)
 _POS = re.compile(r"accion|bolsa|wall street|nasdaq|resultado|balance|trimestre|ingreso|ganancia|beneficio|ventas|margen|"
                   r"precio objetivo|analista|recomend|rebaja|mejora|dividendo|recompra|inversor|inversion|demanda|juici|multa|"
                   r"regulador|antimonopolio|arancel|adquisi|fusion|compra|acuerdo|contrato|millones|produccion|chips|"

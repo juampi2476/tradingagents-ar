@@ -114,18 +114,30 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     sim = SIMBOLOS.get(mon, mon)
     asunto = f"{res['ticker']}: {d['decision']} — TradingAgents-AR {res['fecha']}"
 
+    sen = p.get("senales") or {}            # el activo original: Nueva York, bitcoin o el ADR
+    de_que = f" de {sen['nombre']}" if sen else ""
+    linea_precio = f"Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día"
+    if sen:
+        so = sen["resumen"]
+        linea_precio = (f"{html.escape(sen['nombre'])}: <b>US$ {_num(so.get('ultimo'))}</b> &nbsp; {_signo(so.get('var_1d'))} en el día"
+                        + (f"<br><span style='font-size:13px;opacity:.8'>En BYMA: $ {_num(r.get('ultimo'))}</span>" if r.get("ultimo") else ""))
+
     # ---- cabecera y decisión
     partes = [f'''
 <div style="background:linear-gradient(135deg,#111827,#312e81);color:#fff;padding:22px;border-radius:14px">
   <div style="font-size:12px;opacity:.75">TradingAgents-AR · {res['fecha']} · {inst.get('tipo','').upper()}</div>
   <div style="font-size:26px;font-weight:700;margin:4px 0">{html.escape(inst.get('ticker',''))}
     <span style="font-size:15px;font-weight:400;opacity:.8">{html.escape(str(inst.get('nombre','')))}</span></div>
-  <div style="font-size:15px;opacity:.9">Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día</div>
+  <div style="font-size:15px;opacity:.9">{linea_precio}</div>
   <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{d['decision']}</div>
 </div>''']
     st, ob = texto_niveles(d)
+    sd, ep = ("US$" if d.get("original") else sim), d.get("en_pesos") or {}
+
+    def nivel(k):
+        return f"{sd} {_num(d[k])}" + (f" · aprox. $ {_num(ep[k], 0)} en BYMA" if ep.get(k) else "")
     if d.get("niveles") and d.get("stop"):
-        st, ob = f"{sim} {_num(d['stop'])} ({st})", (f"{sim} {_num(d['objetivo'])} ({ob})" if d.get("objetivo") else "—")
+        st, ob = f"{nivel('stop')} ({st})", (f"{nivel('objetivo')} ({ob})" if d.get("objetivo") else "—")
     lp, cp = d.get("largo_plazo") or {}, d.get("corto_plazo") or {}
     filas = []
     if cp.get("razon"):
@@ -133,7 +145,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     if lp.get("decision"):
         filas.append(["Largo plazo (años)", f"<b>{lp['decision']}</b>. {html.escape(lp.get('razon') or '')}"])
     if d.get("entrada"):
-        filas.append(["Precio de entrada", f"{sim} {_num(d['entrada'])}"])
+        filas.append(["Precio de entrada", nivel("entrada")])
     partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
         ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
         ["Stop loss", st], ["Objetivo", ob],
@@ -155,16 +167,25 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     # ---- gráficos
     pr = p.get("precio")
     if pr:
-        g = _grafico_linea(pr["fechas"], [
+        g = ""
+        if sen:
+            ps = sen["precio"]
+            g = _grafico_linea(ps["fechas"], [
+                {"label": "Cierre", "data": ps["close"], "color": "#4f46e5", "ancho": 2},
+                {"label": "SMA 50", "data": ps["sma50"], "color": "#f59e0b", "ancho": 1.5},
+                {"label": "SMA 200", "data": ps["sma200"], "color": "#ef4444", "ancho": 1.5},
+            ], f"{sen['nombre']} (dólares)")
+        g += _grafico_linea(pr["fechas"], [
             {"label": "Cierre", "data": pr["close"], "color": "#4f46e5", "ancho": 2},
             {"label": "SMA 50", "data": pr["sma50"], "color": "#f59e0b", "ancho": 1.5},
             {"label": "SMA 200", "data": pr["sma200"], "color": "#ef4444", "ancho": 1.5},
         ], f"{inst.get('ticker')} en pesos (BYMA)" if mon == "ARS" else f"{inst.get('ticker')} en {NOMBRE_MONEDA.get(mon, mon)}")
-        g += _grafico_linea(pr["fechas"], [{"label": "RSI 14", "data": pr["rsi"], "color": "#8b5cf6"}],
-                            "RSI 14 (sobrecompra > 70, sobreventa < 30)", h=170, ymin=0, ymax=100)
-        g += _grafico_linea(pr["fechas"], [{"label": "MACD", "data": pr["macd"], "color": "#0ea5e9"},
-                                           {"label": "Señal", "data": pr["macd_senal"], "color": "#f97316"}],
-                            "MACD", h=170)
+        po = sen.get("precio") or pr
+        g += _grafico_linea(po["fechas"], [{"label": "RSI 14", "data": po["rsi"], "color": "#8b5cf6"}],
+                            f"RSI 14{de_que} (sobrecompra > 70, sobreventa < 30)", h=170, ymin=0, ymax=100)
+        g += _grafico_linea(po["fechas"], [{"label": "MACD", "data": po["macd"], "color": "#0ea5e9"},
+                                           {"label": "Señal", "data": po["macd_senal"], "color": "#f97316"}],
+                            f"MACD{de_que}", h=170)
         partes.append(_seccion("Gráficos", g))
     a = p.get("arbitraje")
     if a:
@@ -184,12 +205,14 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         ]) + aviso + g))
 
     # ---- indicadores
-    if r:
-        partes.append(_seccion("Indicadores técnicos", _tabla([
-            ["Retorno 20 días", _signo(r.get("ret_20d"))], ["Retorno 60 días", _signo(r.get("ret_60d"))],
-            ["RSI 14", _num(r.get("rsi"), 1)], ["MFI 14", _num(r.get("mfi"), 1)],
-            ["MACD histograma", _num(r.get("macd_hist"), 3)], ["SMA 50 / SMA 200", f"{_num(r.get('sma50'))} / {_num(r.get('sma200'))}"],
-            ["Volatilidad anual", _num(r.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(r.get('max_52s'))} / {_num(r.get('min_52s'))}"],
+    rs = sen.get("resumen") or r
+    if rs:
+        partes.append(_seccion("Indicadores técnicos" + html.escape(de_que) + (" (en dólares)" if sen else ""), _tabla([
+            ["Retorno 20 ruedas", _signo(rs.get("ret_20d"))], ["Retorno 60 ruedas", _signo(rs.get("ret_60d"))],
+            ["RSI 14", _num(rs.get("rsi"), 1)], ["MFI 14", _num(rs.get("mfi"), 1)],
+            ["Volumen contra su promedio de 20 ruedas", _num(rs.get("vol_rel"), 2, "x")],
+            ["MACD histograma", _num(rs.get("macd_hist"), 3)], ["SMA 50 / SMA 200", f"{_num(rs.get('sma50'))} / {_num(rs.get('sma200'))}"],
+            ["Volatilidad anual", _num(rs.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(rs.get('max_52s'))} / {_num(rs.get('min_52s'))}"],
         ])))
 
     # ---- decisión razonada

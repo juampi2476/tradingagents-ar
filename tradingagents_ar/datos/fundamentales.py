@@ -18,7 +18,8 @@ import pandas as pd
 
 from .cache import cacheado
 
-FILAS = ["Total Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
+VENTAS = ["Total Revenue", "Operating Revenue"]      # Yahoo a veces trae solo la segunda
+FILAS = ["Total Revenue", "Operating Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
 BALANCE_EN_USD = {"MELI", "VIST", "GLOB", "MRVL", "SHOP", "RIO", "VALE", "GOLD", "PAAS", "NU", "CRWV",
                   "ALAB", "MSTR", "RKLB", "APP", "ALNY", "ARCO", "SATL", "GPRK", "SNOW", "RIVN", "COIN"}
 
@@ -47,6 +48,8 @@ def _trimestrales(ticker):
 def _publicados(df, t: pd.Timestamp, dias: int = 45) -> list:
     if df is None or df.empty:
         return []
+    if abs((pd.Timestamp.today().normalize() - t).days) <= 7:
+        dias = 0                 # si se analiza hoy, lo que Yahoo ya muestra está publicado
     return sorted([c for c in df.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=dias)], reverse=True)
 
 
@@ -77,7 +80,7 @@ def multiplos(tk: str, hasta: str) -> dict:
     def ttm(f):
         v = [_val(q, f, c) for c in cols]
         return None if any(x is None for x in v) else sum(v)
-    ventas, neta, oper = ttm("Total Revenue"), ttm(["Net Income Common Stockholders", "Net Income"]), ttm("Operating Income")
+    ventas, neta, oper = ttm(VENTAS), ttm(["Net Income Common Stockholders", "Net Income"]), ttm("Operating Income")
     out = {}
     def pct(x):
         return f"{x * 100:.1f}%"
@@ -86,8 +89,8 @@ def multiplos(tk: str, hasta: str) -> dict:
     if ventas and oper is not None:
         out["Margen operativo"] = (oper / ventas, pct(oper / ventas))
     anteriores = _publicados(q, t)[4:5]
-    if anteriores and _val(q, "Total Revenue", cols[0]) and _val(q, "Total Revenue", anteriores[0]):
-        c = _val(q, "Total Revenue", cols[0]) / _val(q, "Total Revenue", anteriores[0]) - 1
+    if anteriores and _val(q, VENTAS, cols[0]) and _val(q, VENTAS, anteriores[0]):
+        c = _val(q, VENTAS, cols[0]) / _val(q, VENTAS, anteriores[0]) - 1
         out["Ventas vs. un año atrás"] = (c, f"{c * 100:+.1f}%")
     b = _yf(tk, "quarterly_balance_sheet")
     cb = _publicados(b, t)
@@ -99,7 +102,8 @@ def multiplos(tk: str, hasta: str) -> dict:
     if pn and pn > 0 and deuda is not None:
         out["Deuda / patrimonio"] = (deuda / pn, f"{deuda / pn:.2f}")
     if deuda is not None and caja is not None:
-        out["Deuda neta"] = (deuda - caja, f"{(deuda - caja) / 1e9:,.1f} mil millones" + (" (tiene más caja que deuda)" if caja > deuda else ""))
+        out["Deuda neta"] = (deuda - caja, ("tiene más caja que deuda" if caja > deuda else
+                             f"{(deuda - caja) / 1e9:,.1f} mil millones" + ("" if _en_usd(tk) else " (en su moneda)")))
     cf = _yf(tk, "quarterly_cashflow")
     ccf = _publicados(cf, t)[:4]
     fcl = [_val(cf, "Free Cash Flow", c) for c in ccf]
@@ -108,7 +112,8 @@ def multiplos(tk: str, hasta: str) -> dict:
         return out
     from . import mercado
     px = mercado.precios(tk, hasta, 30)
-    acc = _val(q, ["Diluted Average Shares", "Basic Average Shares"], cols[0])
+    acc = _val(q, ["Diluted Average Shares", "Basic Average Shares"], cols[0]) or (
+        _val(b, ["Ordinary Shares Number", "Share Issued"], cb[0]) if cb else None)
     if px.empty or not acc:
         return out
     precio = float(px["Close"].iloc[-1])
@@ -116,19 +121,23 @@ def multiplos(tk: str, hasta: str) -> dict:
     out["Capitalización"] = (cap, f"US$ {cap / 1e9:,.0f} mil millones")
     if neta is not None:
         out["P/E (12 meses)"] = (cap / neta, f"{cap / neta:.1f}") if neta > 0 else (None, "pierde plata")
+    if oper and oper > 0:
+        out["Precio / resultado operativo"] = (cap / oper, f"{cap / oper:.1f}")
+    if neta and oper and neta > oper > 0:
+        out["Aviso"] = (None, "la ganancia neta supera a la operativa: hay ingresos extraordinarios y el P/E parece más barato de lo que es")
     if ventas:
         out["Precio / ventas"] = (cap / ventas, f"{cap / ventas:.1f}")
     if pn and pn > 0:
         out["Precio / valor libro"] = (cap / pn, f"{cap / pn:.1f}")
     if fcl is not None:
         out["Caja libre / precio"] = (fcl / cap, pct(fcl / cap))
-    prom = _pe_historico(tk, t)
+    prom = _pe_historico(tk, t, acc)
     if prom and neta and neta > 0:
-        out["P/E promedio de sus últimos años"] = (prom, f"{prom:.1f}")
+        out["P/E típico de sus últimos años (aprox.)"] = (prom, f"{prom:.1f}")
     return out
 
 
-def _pe_historico(tk: str, t: pd.Timestamp) -> float | None:
+def _pe_historico(tk: str, t: pd.Timestamp, acciones: float) -> float | None:
     """Mediana del P/E al cierre de cada año fiscal (contra qué comparar el de hoy)."""
     from . import mercado
     a = _yf(tk, "financials")
@@ -138,7 +147,11 @@ def _pe_historico(tk: str, t: pd.Timestamp) -> float | None:
     px = mercado.precios(tk, t.strftime("%Y-%m-%d"), 365 * 6)
     pes = []
     for c in cols:
+        # sin ganancia por acción se aproxima con las acciones de hoy (el precio ya viene ajustado por splits)
         eps = _val(a, "Diluted EPS", c)
+        if eps is None:
+            g = _val(a, ["Net Income Common Stockholders", "Net Income"], c)
+            eps = g / acciones if g else None
         s = px["Close"][px.index <= pd.Timestamp(c)] if not px.empty else []
         if eps and eps > 0 and len(s) and (pd.Timestamp(c) - s.index[-1]).days < 10:
             pes.append(float(s.iloc[-1]) / eps)
@@ -185,6 +198,8 @@ def reporte_fundamental(inst, hasta: str) -> str:
             q = _trimestrales(tk)
             cols = _publicados(q, t)[:5]
             filas = [f for f in FILAS if q is not None and f in q.index]
+            if "Total Revenue" in filas and "Operating Revenue" in filas:
+                filas.remove("Operating Revenue")
             if cols and filas:
                 tabla = (q.loc[filas, cols] / 1e6).round(1)
                 tabla.columns = [pd.Timestamp(c).strftime("%Y-%m") for c in cols]

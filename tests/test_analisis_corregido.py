@@ -9,13 +9,31 @@ from tradingagents_ar import instrumentos as I
 from tradingagents_ar import seguimiento
 from tradingagents_ar.agentes import decision as D
 from tradingagents_ar.agentes import grafo, prompts
-from tradingagents_ar.datos import contexto, fundamentales, macro, mercado, noticias
+from tradingagents_ar.datos import contexto, fundamentales, macro, mercado, noticias, paquete
 
 
 def serie(n=420, fin="2026-12-21", base=100.0, paso=.05, freq="B"):
     idx = pd.date_range(end=fin, periods=n, freq=freq)
     c = base + np.arange(n) * paso + np.sin(np.arange(n) / 5)
     return pd.DataFrame({"Open": c, "High": c + 1, "Low": c - 1, "Close": c, "Volume": 1000.0}, index=idx)
+
+
+def correr(tk, bases):
+    """Análisis completo sin red ni IA. Devuelve (resultado, [(consigna, pedido)])."""
+    vistos, chat = [], grafo.LLM.chat
+
+    def espia(s, sis, usr, *a, **k):
+        vistos.append((sis, usr))
+        return chat(s, sis, usr, *a, **k)
+    with patch.object(mercado, "precios", side_effect=lambda t, h, d=400: serie(min(1500, d), base=bases.get(t, 100.0))), \
+         patch.object(mercado, "serie_ccl", return_value=pd.Series(1700.0, index=pd.date_range(end="2026-12-21", periods=900))), \
+         patch.object(macro, "reporte_macro", return_value="MACRO"), patch.object(contexto, "expectativas_rem", return_value="REM"), \
+         patch.object(noticias, "lista", return_value=[]), patch.object(noticias, "_resumenes_yahoo", return_value=[]), \
+         patch.object(noticias, "_buscar", return_value=[]), patch.object(grafo.LLM, "chat", espia), \
+         patch.object(grafo, "_mock_accion", return_value="COMPRAR"):
+        r = grafo.TradingAgentsAR("mock", verbose=False).decidir(tk, "2026-12-21")
+        r["_local"] = mercado.precios(f"{tk}.BA", "").Close.iloc[-1]
+    return r, vistos
 
 
 class Clasificar(unittest.TestCase):
@@ -53,6 +71,20 @@ class RendimientoEnDolares(unittest.TestCase):
         self.assertAlmostEqual(u.pct_change(20).iloc[-1], (loc.Close[a] / ccl[a]) / (loc.Close[b] / ccl[b]) - 1)
 
 
+class Descargas(unittest.TestCase):
+    def test_no_usa_la_descarga_que_mezcla_activos(self):
+        import yfinance as yf
+
+        class T:
+            def __init__(self, t): self.t = t
+            def history(self, **k):
+                d = serie(40, base=ord(self.t[0]))
+                return d.set_axis(d.index.tz_localize("America/New_York"))
+        with patch.object(yf, "download", side_effect=AssertionError), patch.object(yf, "Ticker", T), \
+             patch.object(mercado, "cacheado", side_effect=lambda c, f, *a, **k: f()):
+            self.assertNotEqual(mercado.precios("AAA", "2026-12-21").Close.iloc[-1], mercado.precios("ZZZ", "2026-12-21").Close.iloc[-1])
+
+
 class Valuacion(unittest.TestCase):
     def setUp(self):
         c = pd.to_datetime(["2026-09-30", "2026-06-30", "2026-03-31", "2025-12-31", "2025-09-30"])
@@ -76,6 +108,9 @@ class Valuacion(unittest.TestCase):
         self.assertAlmostEqual(m["ROE"][0], 2.0)
         self.assertAlmostEqual(m["Ventas vs. un año atrás"][0], .25)
         self.assertIn("más caja", m["Deuda neta"][1])
+        self.t["quarterly_financials"] = self.t["quarterly_financials"].rename(index={"Total Revenue": "Operating Revenue"}).drop("Diluted Average Shares")
+        self.t["quarterly_balance_sheet"].loc["Ordinary Shares Number"] = 10e9        # lo que Yahoo trae de verdad para MU
+        self.assertEqual(self._m("AAPL")["P/E (12 meses)"], m["P/E (12 meses)"])
 
     def test_otra_moneda_no_inventa_pe(self):
         m = self._m("BABA")
@@ -147,6 +182,62 @@ class Noticias(unittest.TestCase):
                                "De Nu a Mercado Libre: las acciones latinoamericanas favoritas de los 100 mayores gestores de Wall Street")), 1)
 
 
+class VolumenDelSubyacente(unittest.TestCase):
+    """Pedido de Juampi: IBIT se lee con bitcoin y Apple con Nueva York; el volumen de BYMA no decide nada."""
+
+    def _datos(self, tk):
+        vol = {f"{tk}.BA": 111.0, "BTC-USD": 7e9, "AAPL": 5e7, "IBIT": 6e7}
+        base = {f"{tk}.BA": 5000.0, "BTC-USD": 47000.0, "AAPL": 340.0, "IBIT": 26.0}
+
+        def p(t, h, d=400):
+            x = serie(300, base=base.get(t, 100.0))
+            x["Volume"] = vol.get(t, 1.0)
+            return x
+        with patch.object(mercado, "precios", side_effect=p), patch.object(noticias, "lista", return_value=[]), \
+             patch.object(mercado, "serie_ccl", return_value=pd.Series(1700.0, index=pd.date_range(end="2026-12-21", periods=900))), \
+             patch.object(macro, "reporte_macro", return_value=""), patch.object(contexto, "expectativas_rem", return_value=""), \
+             patch.object(noticias, "_resumenes_yahoo", return_value=[]), patch.object(noticias, "_buscar", return_value=[]), \
+             patch.object(paquete, "_macro", return_value={}):
+            i = I.resolver_analisis(tk, "cedear")
+            return grafo.TradingAgentsAR("mock", verbose=False)._datos(i, "2026-12-21")["tecnico"], paquete.armar(i, "2026-12-21")
+
+    def test_ibit_y_apple(self):
+        for tk, sim, v in (("IBIT", "BTC-USD", 7e9), ("AAPL", "AAPL", 5e7)):
+            tec, paq = self._datos(tk)
+            self.assertIn(f"SEÑALES", tec.split("\n")[0])
+            self.assertIn(sim, tec.split("\n")[0])
+            self.assertNotIn("111", tec)                              # el volumen de BYMA no aparece en ningún lado
+            self.assertNotIn(f"{tk} en BYMA (ARS)", tec)
+            self.assertEqual(paq["senales"]["simbolo"], sim)
+            self.assertEqual(paq["senales"]["precio"]["volumen"][-1], v)
+
+    def test_accion_argentina_sigue_con_su_mercado(self):
+        with patch.object(mercado, "precios", return_value=serie()):
+            self.assertEqual(mercado.senales_de(I.resolver_analisis("YPFD"), "2026-12-21")[1], "YPF")     # el ADR
+            self.assertTrue(mercado.senales_de(I.resolver_analisis("ALUA"), "2026-12-21")[0].empty)       # no tiene original afuera
+
+    def test_niveles_en_dolares_y_equivalente_en_pesos(self):
+        r, vistos = correr("IBIT", {"IBIT.BA": 5000.0, "BTC-USD": 47000.0, "IBIT": 26.0})
+        d = r["decision"]
+        self.assertEqual(d["original"]["simbolo"], "BTC-USD")
+        if d["niveles"]:
+            self.assertGreater(d["entrada"], 40000)
+            self.assertAlmostEqual(d["en_pesos"]["entrada"], r["_local"], delta=1)
+        todo = "\n".join(s + u for s, u in vistos)
+        self.assertNotIn("IBIT en BYMA (ARS)", todo)
+        self.assertNotIn("Operás en el mercado argentino", todo)
+        self.assertIn("El CEDEAR es solo el envase", todo)
+
+    def test_factor_usa_el_ultimo_dia_en_comun(self):
+        loc, btc = serie(60, fin="2026-12-18", base=5000.0, paso=0), serie(60, fin="2026-12-20", base=47000.0, paso=100, freq="D")
+        f = mercado.factor_pesos(loc, btc)
+        self.assertAlmostEqual(f, loc.Close.iloc[-1] / btc.Close[pd.Timestamp("2026-12-18")])
+
+    def test_rueda_en_curso_no_cuenta(self):
+        d = serie(40, fin=pd.Timestamp.today().normalize(), freq="D")
+        self.assertEqual(mercado.con_volumen_cerrado(d).name, d.index[-2])
+
+
 class SinCartera(unittest.TestCase):
     def test_no_mira_portafolio_ni_analisis_anterior(self):
         with patch.object(seguimiento.db, "seguimientos", return_value=[{"ticker": "IBIT", "estrategia": "largo"}]), \
@@ -169,13 +260,13 @@ class SinCartera(unittest.TestCase):
             r = grafo.TradingAgentsAR("mock", verbose=False).decidir("IBIT", "2026-12-21", "local")
         todo = "\n".join(u for _, u in vistos)
         self.assertEqual(r["tipo"], "cedear")
-        for x in ("BTC-USD", "Arbitraje CEDEAR", "Largo plazo", "REM", "Mercados del mundo", "Precio de referencia"):
+        for x in ("BTC-USD", "Papel en BYMA", "Largo plazo", "REM", "Mercados del mundo", "Precio de referencia"):
             self.assertIn(x, todo)
         self.assertNotIn("Posición actual", todo)
         self.assertTrue(r["decision"]["largo_plazo"]["decision"])
 
     def test_consignas(self):
-        for v in (False, True, "bono"):
+        for v in (False, True, "bono", "cedear"):
             p = prompts.version(v)
             self.assertIn("No sabés si quien lee ya tiene", p.GESTOR)
             self.assertEqual(p.GESTOR.count("REGLAS PARA TODOS"), 1)

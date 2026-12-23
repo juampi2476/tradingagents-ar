@@ -51,15 +51,15 @@ def _resumen(df: pd.DataFrame) -> dict:
     if df is None or len(df) < 30:
         return {}
     d = mercado.indicadores(df)
-    u = d.iloc[-1]
+    u, v = d.iloc[-1], mercado.con_volumen_cerrado(d)
     c = d["Close"]
     return {
         "ultimo": _lim(u.Close), "fecha": d.index[-1].strftime("%Y-%m-%d"),
         "var_1d": _lim(c.pct_change().iloc[-1] * 100),
         "ret_20d": _lim(u.ret_20d * 100), "ret_60d": _lim(c.pct_change(60).iloc[-1] * 100),
-        "volat": _lim(u.volat_20d_anual * 100), "rsi": _lim(u.rsi_14), "mfi": _lim(u.mfi_14),
+        "volat": _lim(u.volat_20d_anual * 100), "rsi": _lim(u.rsi_14), "mfi": _lim(v.mfi_14),
         "macd_hist": _lim(u.macd_hist), "sma50": _lim(u.sma_50), "sma200": _lim(u.sma_200),
-        "atr": _lim(u.atr_14), "vol_rel": _lim(u.vol_rel_20),
+        "atr": _lim(u.atr_14), "vol_rel": _lim(v.vol_rel_20),
         "max_52s": _lim(c.tail(252).max()), "min_52s": _lim(c.tail(252).min()),
     }
 
@@ -140,16 +140,16 @@ def _fundamentos(inst, hasta: str) -> dict | None:
         return out                       # un ETF o una cripto no tienen balances
     try:
         out["multiplos"] = [{"nombre": n, "valor": _lim(v), "texto": txt}
-                            for n, (v, txt) in fundamentales.multiplos(tk, hasta).items()]
+                            for n, (v, txt) in fundamentales.multiplos(tk, hasta).items() if n != "Aviso"]
     except Exception:  # noqa: BLE001
         pass
     try:
         q = fundamentales._trimestrales(tk)
         if q is not None and not q.empty:
             cols = [c for c in q.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=45)][:6][::-1]
-            filas = [f for f in ["Total Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
+            filas = [f for f in ["Total Revenue" if "Total Revenue" in q.index else "Operating Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
                      if f in q.index]
-            nombres = {"Total Revenue": "Ingresos", "Gross Profit": "Ganancia bruta",
+            nombres = {"Total Revenue": "Ingresos", "Operating Revenue": "Ingresos", "Gross Profit": "Ganancia bruta",
                        "Operating Income": "Resultado operativo", "Net Income": "Ganancia neta", "EBITDA": "EBITDA"}
             if cols and filas:
                 out["balances"] = {"periodos": [pd.Timestamp(c).strftime("%Y-%m") for c in cols],
@@ -224,6 +224,9 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
             "global": noticias.lista(noticias.CONSULTA_GLOBAL, hasta, 7, 8),
         },
     }
+    sen, sim, nombre = mercado.senales_de(inst, hasta)
+    if not sen.empty:        # indicadores y volumen de un CEDEAR: los de Nueva York (o bitcoin)
+        paq["senales"] = {"simbolo": sim, "nombre": nombre, "precio": _bloque_precio(sen), "resumen": _resumen(sen)}
     if ficha:
         from .. import renta_fija
         paq["fundamentos"] = renta_fija.fundamentos_pagina(ficha)

@@ -22,12 +22,19 @@ def _yahoo(ticker: str, desde: str, hasta: str) -> pd.DataFrame:
     import yfinance as yf
 
     def bajar():
-        df = yf.download(ticker, start=desde, end=hasta, progress=False, auto_adjust=False)
+        # yf.download() guarda los resultados en una variable compartida: con varias descargas a la vez mezcla los
+        # activos (a GOOGL le tocó el precio de Apple). Ticker().history() no comparte nada entre hilos.
+        try:
+            df = yf.Ticker(ticker).history(start=desde, end=hasta, auto_adjust=False, actions=False)
+        except Exception as e:  # noqa: BLE001
+            print(f"[mercado] sin precios de {ticker}: {type(e).__name__}")
+            return pd.DataFrame()
         if df is None or df.empty:
             return pd.DataFrame()
         if isinstance(df.columns, pd.MultiIndex):
             df.columns = df.columns.get_level_values(0)
-        df.index = pd.to_datetime(df.index).tz_localize(None)
+        df.index = pd.DatetimeIndex(df.index).tz_localize(None).normalize()
+        df = df[~df.index.duplicated(keep="last")]
         return df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
 
     return cacheado(f"yahoo|{ticker}|{desde}|{hasta}", bajar)
@@ -112,12 +119,43 @@ def _fmt(x, nd=2):
     return f"{x:,.{nd}f}"
 
 
+def con_volumen_cerrado(d: pd.DataFrame) -> pd.Series:
+    """Fila del último día para leer el volumen: si la rueda de hoy está en curso, la anterior (la de hoy está incompleta
+    y siempre parecería que "no hay volumen")."""
+    return d.iloc[-2] if len(d) > 1 and d.index[-1].date() >= dt.date.today() else d.iloc[-1]
+
+
+def senales_de(inst, hasta: str) -> tuple[pd.DataFrame, str, str]:
+    """El ACTIVO ORIGINAL, que es lo que se analiza siempre: el papel en Nueva York para un CEDEAR, bitcoin para IBIT, el
+    ADR para una acción argentina que cotiza afuera. Lo de BYMA es solo el envase en pesos.
+    Devuelve (serie en dólares, símbolo, nombre); vacía si el activo no tiene un original afuera (Aluar, por ejemplo)."""
+    if inst.tipo not in ("cedear", "local") or not inst.yahoo_externo:
+        return pd.DataFrame(), "", ""
+    from . import contexto
+    fondo, que = contexto.serie_de_fondo(inst)
+    for sim, nombre in dict.fromkeys([(fondo, que), (inst.yahoo_externo, inst.nombre_busqueda)]):
+        df = precios(sim, hasta, 400) if sim else pd.DataFrame()
+        if len(df) >= 30:
+            donde = "" if sim.endswith("-USD") else " en Nueva York"
+            return df, sim, f"{nombre}{donde}" if donde else nombre.split(" (")[0]       # "Bitcoin", no el nombre del ETF
+    return pd.DataFrame(), "", ""
+
+
+def factor_pesos(df_local: pd.DataFrame, original: pd.DataFrame) -> float | None:
+    """Pesos del papel en BYMA por cada dólar del activo original, en el último día en que operaron los dos (bitcoin
+    también opera los fines de semana). Sirve para mostrar en pesos un nivel decidido en dólares."""
+    if df_local is None or original is None or df_local.empty or original.empty:
+        return None
+    j = pd.concat([df_local["Close"], original["Close"]], axis=1, keys=["l", "o"]).dropna()
+    return float(j["l"].iloc[-1] / j["o"].iloc[-1]) if len(j) else None
+
+
 def reporte_tecnico(df: pd.DataFrame, titulo: str, n_filas: int = 10) -> str:
     """Texto compacto con el estado técnico (lo que lee el analista técnico)."""
     if df.empty or len(df) < 30:
         return f"{titulo}: sin datos suficientes."
     d = indicadores(df)
-    u = d.iloc[-1]
+    u, v = d.iloc[-1], con_volumen_cerrado(d)
     cols = ["Close", "Volume", "rsi_14", "macd_hist", "sma_50", "sma_200"]
     tabla = d[cols].tail(n_filas).round(2).to_string()
     return (
@@ -126,7 +164,9 @@ def reporte_tecnico(df: pd.DataFrame, titulo: str, n_filas: int = 10) -> str:
         f"Retorno 20 ruedas {_fmt(u.ret_20d * 100)}%, 60 ruedas {_fmt(d['Close'].pct_change(60).iloc[-1] * 100)}%. Volatilidad anual 20d {_fmt(u.volat_20d_anual * 100)}%.\n"
         f"SMA50 {_fmt(u.sma_50)} | SMA200 {_fmt(u.sma_200)} | EMA10 {_fmt(u.ema_10)}\n"
         f"MACD {_fmt(u.macd, 3)} / señal {_fmt(u.macd_senal, 3)} / hist {_fmt(u.macd_hist, 3)}\n"
-        f"RSI14 {_fmt(u.rsi_14)} | MFI14 {_fmt(u.mfi_14)} | Volumen relativo 20d {_fmt(u.vol_rel_20)}x\n"
+        f"RSI14 {_fmt(u.rsi_14)} | MFI14 {_fmt(v.mfi_14)} | Volumen contra su promedio de 20 ruedas {_fmt(v.vol_rel_20)}x (día {v.name.date()})\n"
+        + ("(La rueda de hoy está en curso: el volumen y el MFI son los del último día completo.)\n"
+           if d.index[-1].date() >= dt.date.today() else "") +
         f"Bollinger {_fmt(u.boll_inf)} / {_fmt(u.boll_med)} / {_fmt(u.boll_sup)} | ATR14 {_fmt(u.atr_14)} "
         f"({_fmt(u.atr_14 / u.Close * 100)}% del precio: lo que se mueve en un día normal)\n"
         f"Últimas ruedas:\n{tabla}\n"
@@ -137,7 +177,7 @@ def reporte_tecnico(df: pd.DataFrame, titulo: str, n_filas: int = 10) -> str:
 # Particularidades argentinas: CEDEAR vs subyacente, brecha, precio en USD
 # --------------------------------------------------------------------------
 
-def analisis_arbitraje(inst, hasta: str) -> str:
+def analisis_arbitraje(inst, hasta: str, solo_prima: bool = False) -> str:
     """Para CEDEARs y locales con ADR: CCL implícito, ratio inferido, prima/descuento."""
     if not inst.yahoo_externo:
         return "Sin subyacente en el exterior (acción solo BYMA)."
@@ -161,6 +201,11 @@ def analisis_arbitraje(inst, hasta: str) -> str:
         aviso = (f"\nATENCIÓN: el ratio cargado ({inst.ratio}) no coincide con el implícito "
                  f"({ratio_impl:.1f}). Puede haber habido un split: verificá en BYMA.")
     tipo = "CEDEAR" if inst.tipo == "cedear" else "acción local vs ADR"
+    if solo_prima:
+        return (f"### Papel en BYMA ({inst.ticker}): solo si está caro o barato contra el original\n"
+                f"Precio {u.pl:,.2f} pesos. CCL de mercado {u.ccl:,.2f}, CCL implícito {ccl_impl.iloc[-1]:,.2f}: "
+                f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% (promedio 60 ruedas {prima.tail(60).mean():+.2f}%).{aviso}\n"
+                "El volumen y los indicadores de BYMA no se informan a propósito: no dicen nada del activo.\n")
     return (
         f"### Arbitraje {tipo} ({inst.ticker} vs {inst.yahoo_externo}, ratio {ratio})\n"
         f"CCL de mercado {u.ccl:,.2f} | CCL implícito en {inst.ticker} {ccl_impl.iloc[-1]:,.2f} | "

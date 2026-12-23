@@ -88,9 +88,10 @@ def avance(previo: dict | None, res: dict) -> dict | None:
     if usd and previo.get("precio_usd"):
         out["var_usd"] = round((usd / previo["precio_usd"] - 1) * 100, 2)
     v = out.get("var_ars")
+    v_nivel = out.get("var_usd", v)      # stop y objetivo se deciden en dólares del activo original
     if v is not None and previo["decision"] in ("COMPRAR", "LARGO"):
-        out["stop_tocado"] = bool(previo.get("stop") and v <= -previo["stop"])
-        out["objetivo_tocado"] = bool(previo.get("objetivo") and v >= previo["objetivo"])
+        out["stop_tocado"] = bool(previo.get("stop") and v_nivel <= -previo["stop"])
+        out["objetivo_tocado"] = bool(previo.get("objetivo") and v_nivel >= previo["objetivo"])
     cambio = "mantiene" if out["decision_anterior"] == out["decision_nueva"] else "cambia"
     txt = f"Desde el {_fecha_corta(out['desde'])} ({out['decision_anterior']}"
     if previo.get("precio"):

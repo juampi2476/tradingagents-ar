@@ -35,7 +35,7 @@ def _cierre(tk: str, hasta: str, dias: int = 400) -> pd.Series:
 def mundo(hasta: str) -> str:
     lineas = []
     for tk, nombre, modo in MUNDO:
-        s = _cierre(tk, hasta, 200)
+        s = _cierre(tk, hasta)
         if len(s) < 25:
             continue
         if modo == "pct":

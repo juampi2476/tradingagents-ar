@@ -1425,8 +1425,8 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div class="nota oculto" id="tvNota">Gráfico de TradingView: elegí velas o línea, temporalidad e indicadores desde su barra. Los precios de BYMA llegan con demora.</div>
       </div>
       <div class="g2">
-        <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
-        <div class="card"><div class="ctit"><h4>MACD</h4><span class="sub">histograma, MACD y señal</span></div><div class="medio"><canvas id="cMacd"></canvas></div></div>
+        <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub" id="rsiSub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
+        <div class="card"><div class="ctit"><h4>MACD</h4><span class="sub" id="macdSub">histograma, MACD y señal</span></div><div class="medio"><canvas id="cMacd"></canvas></div></div>
       </div>
       <div class="g2" style="margin-top:16px" id="arbBox">
         <div class="card"><div class="ctit"><h4>Prima / descuento vs subyacente</h4><span class="sub" id="arbSub"></span></div><div class="medio"><canvas id="cPrima"></canvas></div><div id="arbAviso"></div></div>
@@ -2590,7 +2590,9 @@ function mostrar(res, mail){
   const CUR = I.moneda && I.moneda !== "ARS" ? MON_RES(I.moneda) : "$";
   $("#rPrecio").innerHTML = `${CUR} ${nf(R.ultimo)} <span class="${cls(R.var_1d)}" style="font-size:16px">${pc(R.var_1d)}</span>`;
   const A = P.arbitraje;
-  $("#rPrecioSub").textContent = A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
+  const O = P.senales, SR = O?.resumen;       // el activo original: es lo que se analiza
+  if(O) $("#rPrecio").innerHTML = `US$ ${nf(SR.ultimo)} <span class="${cls(SR.var_1d)}" style="font-size:16px">${pc(SR.var_1d)}</span>`;
+  $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
   $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision;
   $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
   $("#rResumen").textContent = d.resumen;
@@ -2602,31 +2604,37 @@ function mostrar(res, mail){
   $("#pExp").textContent = Math.round(d.exposicion*100) + "%"; $("#mExp").style.width = d.exposicion*100 + "%";
   $("#pConf").textContent = Math.round(d.confianza*100) + "%"; $("#mConf").style.width = d.confianza*100 + "%";
   // los informes nuevos traen los precios ya calculados y controlados; los viejos solo el porcentaje
-  const NV = nivelesDe(d), base = d.entrada || R.ultimo, sg = d.decision === "CORTO" ? -1 : 1;
+  const NV = nivelesDe(d), base = d.entrada || R.ultimo, CN = d.original ? "US$" : CUR, EP = d.en_pesos || {}, enP = k => EP[k] ? ` · aprox. $ ${nf(EP[k], 0)} en BYMA` : "", sg = d.decision === "CORTO" ? -1 : 1;
   $("#pStop").textContent = NV[0]; $("#pTp").textContent = NV[1];
-  $("#pStopP").textContent = NV[0] === "—" ? "sin operación propuesta" : base ? CUR + " " + nf(d.stop ?? base*(1-sg*d.stop_loss_pct/100)) : "";
-  $("#pTpP").textContent = NV[1] === "—" ? "" : base ? CUR + " " + nf(d.objetivo ?? base*(1+sg*d.take_profit_pct/100)) : "";
+  $("#pStopP").textContent = NV[0] === "—" ? "sin operación propuesta" : base ? CN + " " + nf(d.stop ?? base*(1-sg*d.stop_loss_pct/100)) + enP("stop") : "";
+  $("#pTpP").textContent = NV[1] === "—" ? "" : base ? CN + " " + nf(d.objetivo ?? base*(1+sg*d.take_profit_pct/100)) + enP("objetivo") : "";
   const lp = d.largo_plazo || {}, cp = d.corto_plazo || {};
   $("#rPlazos").innerHTML = lp.decision ? [["Corto plazo · semanas", d.decision, cp.razon], ["Largo plazo · años", lp.decision, lp.razon]].map(([t, x, r]) =>
     `<div class="param"><div class="k">${t}</div><div class="v" style="font-size:16px">${x === "MANTENER" ? "MANTENER / ESPERAR" : esc(x)}</div><div class="sub">${esc(r || "")}</div></div>`).join("") : "";
   $("#rControles").innerHTML = (d.controles || []).map(c => `<div class="sub" style="margin-top:8px">⚙️ Control automático: ${esc(c)}</div>`).join("")
-    + (d.entrada ? `<div class="sub" style="margin-top:8px">Entrada: ${CUR} ${nf(d.entrada)}${d.ratio ? ` · se gana ${nf(d.ratio, 1)} por cada 1 que se arriesga, después de costos` : ""}</div>` : "");
+    + (d.entrada ? `<div class="sub" style="margin-top:8px">Entrada: ${CN} ${nf(d.entrada)}${enP("entrada")}${d.ratio ? ` · se gana ${nf(d.ratio, 1)} por cada 1 que se arriesga, después de costos` : ""}</div>` : "");
   $("#pHor").textContent = d.horizonte_dias + " días";
 
+  // en un CEDEAR las señales y el volumen son los de Nueva York (o bitcoin), no los de BYMA
+  const S = P.senales?.resumen || R, SS = P.senales ? " · " + (P.senales.simbolo.endsWith("-USD") ? P.senales.simbolo.replace("-USD", "") : P.senales.simbolo + " en Nueva York") : "";
   const k = [
-    ["RSI 14", nf(R.rsi,1), R.rsi > 70 ? "sobrecompra" : R.rsi < 30 ? "sobreventa" : "neutral", R.rsi > 70 ? "neg" : R.rsi < 30 ? "pos" : ""],
-    ["MACD hist.", nf(R.macd_hist,2), R.macd_hist > 0 ? "momentum alcista" : "momentum bajista", cls(R.macd_hist)],
-    ["Retorno 20d", pc(R.ret_20d), MON_NOMBRE(I), cls(R.ret_20d)],
-    A ? ["Retorno 20d USD", pc(A.ret_usd_20d), "en dólares CCL", cls(A.ret_usd_20d)] : ["Retorno 60d", pc(R.ret_60d), MON_NOMBRE(I), cls(R.ret_60d)],
+    ["RSI 14" + SS, nf(S.rsi,1), S.rsi > 70 ? "sobrecompra" : S.rsi < 30 ? "sobreventa" : "neutral", S.rsi > 70 ? "neg" : S.rsi < 30 ? "pos" : ""],
+    ["MACD hist." + SS, nf(S.macd_hist,2), S.macd_hist > 0 ? "momentum alcista" : "momentum bajista", cls(S.macd_hist)],
+    ["Volumen" + SS, S.vol_rel != null ? nf(S.vol_rel,2) + "x" : "—", "contra su promedio de 20 ruedas", ""],
+    ["Retorno 20 ruedas" + SS, pc(S.ret_20d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_20d)],
+    ["Retorno 60 ruedas" + SS, pc(S.ret_60d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_60d)],
+    ...(O ? [["Volatilidad" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""]] : []),
     A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad", nf(R.volat,1)+"%", "anualizada 20d", ""],
-    ["Rango 52 sem.", nf(R.min_52s, R.max_52s < 100 ? 2 : 0) + " – " + nf(R.max_52s, R.max_52s < 100 ? 2 : 0), I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
+    ["Rango 52 sem." + SS, nf(S.min_52s, S.max_52s < 100 ? 2 : 0) + " – " + nf(S.max_52s, S.max_52s < 100 ? 2 : 0), O ? "mín – máx (USD)" : I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
   ];
   $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");
 
   // monedas
-  const ops = [["ars", I.tipo === "exterior" ? (I.moneda || "USD") : I.tipo === "bono" && I.moneda === "USD" ? "Dólares MEP" : "Pesos"]]; if(A) ops.push(["usd","USD CCL"]); if(P.externo) ops.push(["ext", I.externo + " (USD)"]);
-  moneda = "ars";
-  $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v==="ars"?"on":""}">${esc(t)}</button>`).join("");
+  const ops = [["ars", I.tipo === "exterior" ? (I.moneda || "USD") : I.tipo === "bono" && I.moneda === "USD" ? "Dólares MEP" : O ? "BYMA en pesos" : "Pesos"]]; if(A) ops.push(["usd","USD CCL"]);
+  if(P.externo && O?.simbolo !== I.externo) ops.unshift(["ext", I.externo + " (USD)"]);
+  if(O) ops.unshift(["sen", O.simbolo.replace("-USD", "") + " (USD)"]);
+  moneda = O ? "sen" : "ars";
+  $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v===moneda?"on":""}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); if(!$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv"); });
 
   pintarSeguir();
@@ -2638,7 +2646,8 @@ function mostrar(res, mail){
 // ---------- gráfico de TradingView (opcional; el propio queda por defecto)
 function simboloTV(){
   const P = RES?.paquete || {}, I = P.instrumento || {ticker: RES?.ticker, tipo: RES?.tipo};
-  if(moneda === "ext" && I.externo) return I.externo;
+  if(moneda === "sen" && P.senales) return tvExterior(P.senales.simbolo);
+  if(moneda === "ext" && I.externo) return tvExterior(I.externo);
   if(I.tipo === "futuro") return "MATBAROFEX:" + String(I.ticker || "").replace("/", "");
   if(I.tipo === "exterior") return tvExterior(I.ticker);
   if(I.tipo === "bono") return "BCBA:" + I.ticker + (I.moneda === "USD" ? "D" : "");
@@ -2685,6 +2694,7 @@ document.addEventListener("click", ev => { const b = ev.target.closest("#segFuen
 function graficoPrecio(){
   const P = RES.paquete || {}; let src = P.precio, tit = P.instrumento?.tipo === "exterior" ? `${P.instrumento.ticker} en ${P.instrumento.moneda || "USD"}` : P.instrumento?.tipo === "bono" ? `${P.instrumento.ticker}D en dólares MEP (cada 100 VN)` : `${P.instrumento?.ticker} en pesos (BYMA)`, fx = 2;
   if(moneda === "ext" && P.externo){ src = P.externo; tit = `${P.instrumento.externo} en EE.UU. (USD)`; }
+  if(moneda === "sen" && P.senales){ src = P.senales.precio; tit = `${P.senales.nombre} (dólares)`; }
   if(!src){ $("#gTit").textContent = P.instrumento?.tipo === "bono" ? "Este bono no tiene una serie de precios gratuita: el análisis se hace sobre su tasa (mirá la pestaña Fundamentos)" : "Sin datos de precio"; return; }
   const n = rango, f = ult(src.fechas, n);
   let close = ult(src.close, n);
@@ -2704,13 +2714,18 @@ function graficoPrecio(){
     mk("cPrecio", {type:"line", data:{labels:f, datasets:ds}, options:{maintainAspectRatio:false, scales: escalas({ticks:{callback: v => nf(v, v < 100 ? 2 : 0)}}), plugins:{legend:{position:"top", align:"end"}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.parsed.y, fx)}`}}}}});
   }
   $("#gTit").textContent = tit;
-  const vs = ult(src.volumen, n), cl = ult(src.close, n);
-  mk("cVol", {type:"bar", data:{labels:f, datasets:[{label:"Volumen", data: vs, backgroundColor: cl.map((c,i) => i && c < cl[i-1] ? "rgba(244,63,94,.45)" : "rgba(34,197,94,.45)"), borderWidth:0}]},
+  const SV = P.senales, vPor = {};
+  if(SV) SV.precio.fechas.forEach((x, i) => vPor[x] = SV.precio.volumen[i]);
+  const vs = SV ? f.map(x => vPor[x] ?? null) : ult(src.volumen, n), cl = ult(src.close, n);
+  mk("cVol", {type:"bar", data:{labels:f, datasets:[{label: SV ? "Volumen de " + SV.simbolo : "Volumen", data: vs, backgroundColor: cl.map((c,i) => i && c < cl[i-1] ? "rgba(244,63,94,.45)" : "rgba(34,197,94,.45)"), borderWidth:0}]},
     options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{grid:{color:C.grid}, ticks:{maxTicksLimit:3, callback: v => v >= 1e6 ? (v/1e6).toFixed(1)+"M" : v >= 1e3 ? (v/1e3).toFixed(0)+"k" : v}}}}});
 }
 
 function graficosOsc(){
-  const s = (RES.paquete || {}).precio; if(!s) return; const n = 126, f = ult(s.fechas, n);
+  const s = (RES.paquete || {}).senales?.precio || (RES.paquete || {}).precio; if(!s) return; const n = 126, f = ult(s.fechas, n);
+  const deQue = (RES.paquete || {}).senales?.nombre;
+  $("#rsiSub").textContent = (deQue ? deQue + " · " : "") + ">70 sobrecompra · <30 sobreventa";
+  $("#macdSub").textContent = deQue || "histograma, MACD y señal";
   mk("cRsi", {type:"line", data:{labels:f, datasets:[
     {label:"RSI", data: ult(s.rsi, n), borderColor:C.vio, borderWidth:2, pointRadius:0},
     {label:"70", data: f.map(() => 70), borderColor:"rgba(244,63,94,.5)", borderDash:[5,4], borderWidth:1, pointRadius:0},
@@ -2747,7 +2762,7 @@ function futuro(){
 
 function analisis(){
   $("#aPlan").innerHTML = md(RES.plan); $("#aTrader").innerHTML = md(RES.propuesta_trader);
-  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro:["🇦🇷","Analista macro argentino"]};
+  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro: ["cedear", "exterior"].includes(RES.tipo) ? ["🌎","Analista macro"] : ["🇦🇷","Analista macro argentino"]};
   $("#aInformes").innerHTML = Object.entries(RES.informes || {}).map(([k,v]) => `<div class="card analista"><h4>${N[k]?.[0]||""} ${N[k]?.[1]||k}</h4><div class="md">${md(v)}</div></div>`).join("");
 }
 
@@ -3651,7 +3666,8 @@ function compartirAnalisis(){
     const colorD = {COMPRAR:"#16a34a", LARGO:"#16a34a", VENDER:"#e11d48", CORTO:"#e11d48"}[d.decision] || "#b45309";
     g.fillStyle = colorD; g.beginPath(); g.roundRect(A.x, A.y, 360, 90, 20); g.fill();
     g.fillStyle = "#fff"; g.font = "800 46px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText(d.decision, A.x + 180, A.y + 47); g.textAlign = "left";
-    if(R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText((I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
+    const RO = P.senales?.resumen;
+    if(RO || R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText(RO ? "US$ " + nf(RO.ultimo, 2) : (I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
     const kp = [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", nivelesDe(d)[0]], ["Objetivo", nivelesDe(d)[1]], ["Horizonte", d.horizonte_dias + " días"]];
     kp.forEach(([k, v], i) => { const x = A.x + i * (A.w / 4);
       g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, A.y + 130, A.w / 4 - 16, 120, 16); g.fill();

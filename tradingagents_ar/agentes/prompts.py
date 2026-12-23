@@ -24,7 +24,9 @@ ANALISTA_TECNICO = (
     "Sos el ANALISTA TÉCNICO de una mesa de trading. Con los indicadores (SMA, EMA, MACD, "
     "RSI, Bollinger, ATR, MFI, volumen) y el análisis de arbitraje CEDEAR/ADR vs CCL, "
     "escribí un informe de máximo 250 palabras: tendencia, momentum, soportes/resistencias, "
-    "volatilidad, si el precio local está caro o barato vs el subyacente, y cerrá con una "
+    "volatilidad, si el precio local está caro o barato vs el subyacente. "
+    "Si recibís SEÑALES del papel en Nueva York (ADR), la tendencia, el momentum, el volumen y los niveles salen de ahí, en "
+    "dólares. Cerrá con una "
     "tabla markdown de 'Señal | Lectura'. " + CONTEXTO_AR
 )
 
@@ -197,6 +199,21 @@ _RIESGO_RF = {**RIESGO, "conservador": (
     "la duration (cuánto cae si suben las tasas) y la liquidez del bono; criticás las apuestas imprudentes.")}
 
 
+# ---------------------------------------------------------------- CEDEARs: se analiza el activo original
+CONTEXTO_CEDEAR = (
+    "El inversor compra un CEDEAR en BYMA, pero vos analizás el ACTIVO ORIGINAL que hay adentro (la acción en Nueva York, o "
+    "bitcoin u otro activo si el CEDEAR es de un ETF que lo replica): su precio en dólares, su volumen, su negocio y sus "
+    "noticias. El CEDEAR es solo el envase: copia ese precio, y su volumen en BYMA no significa nada. La macro argentina NO mueve "
+    "al activo; lo único argentino que importa es el dólar CCL (si baja, el CEDEAR rinde menos en pesos) y si el papel local está "
+    "caro contra el original (prima), y se menciona en una oración, no como razón para comprar o vender el activo. 'VENDER' "
+    "significa salir o no entrar: no hay venta en corto. Comprar y vender en BYMA cuesta ~1,2% ida y vuelta. "
+    "Respondé siempre en español rioplatense, concreto y con números." + REGLAS
+)
+_CEDEAR = {**_EXT, "TRADER": _EXT["TRADER"].replace("los costos de operar afuera "
+        "(broker internacional ~0,1 % por operación; cripto ~0,2 % más el spread)", "el costo de operar en BYMA (~1,2 % ida y vuelta)")}
+assert "1,2 %" in _CEDEAR["TRADER"]
+
+
 def version(exterior):
     """Los prompts que corresponden al activo: los argentinos de siempre, los del exterior (True) o los de
     bonos y letras ("bono")."""
@@ -204,6 +221,9 @@ def version(exterior):
     if exterior == "bono":
         return SimpleNamespace(**{k: v + CONTEXTO_RF for k, v in _RF.items()}, RIESGO=_RIESGO_RF,
                                CONTEXTO_AR=CONTEXTO_RF)
+    if exterior == "cedear":
+        return SimpleNamespace(**{k: v + CONTEXTO_CEDEAR for k, v in _CEDEAR.items()}, RIESGO=_RIESGO_EXT,
+                               CONTEXTO_AR=CONTEXTO_CEDEAR)
     if not exterior:
         return SimpleNamespace(**{k: globals()[k] for k in _EXT}, RIESGO=RIESGO, CONTEXTO_AR=CONTEXTO_AR)
     return SimpleNamespace(**{k: v + CONTEXTO_EXT for k, v in _EXT.items()}, RIESGO=_RIESGO_EXT,
