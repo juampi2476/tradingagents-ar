@@ -1374,6 +1374,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div class="sub" id="rPrecioSub"></div>
         <div class="dec"><div class="badge" id="rBadge"></div><div class="sub" id="rFecha"></div></div>
         <div class="resumen" id="rResumen"></div>
+        <div class="params" id="rPlazos" style="margin-top:12px"></div>
         <div id="rAvance"></div>
         <div class="sub" id="rIA" style="margin-top:10px;font-size:12px"></div>
         <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button><button class="btn2" onclick="compartirAnalisis()">📤 Compartir como imagen</button></div>
@@ -1387,6 +1388,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
           <div class="param"><div class="k">Objetivo</div><div class="v pos" id="pTp"></div><div class="sub" id="pTpP"></div></div>
           <div class="param" style="grid-column:span 2"><div class="k">Horizonte</div><div class="v" id="pHor"></div></div>
         </div>
+        <div id="rControles"></div>
       </div>
     </div>
 
@@ -2599,8 +2601,16 @@ function mostrar(res, mail){
   $("#linkBtn").style.display = ID ? "" : "none";
   $("#pExp").textContent = Math.round(d.exposicion*100) + "%"; $("#mExp").style.width = d.exposicion*100 + "%";
   $("#pConf").textContent = Math.round(d.confianza*100) + "%"; $("#mConf").style.width = d.confianza*100 + "%";
-  $("#pStop").textContent = "-" + nf(d.stop_loss_pct, 1) + "%"; $("#pTp").textContent = "+" + nf(d.take_profit_pct, 1) + "%";
-  if(R.ultimo){ $("#pStopP").textContent = CUR + " " + nf(R.ultimo*(1-d.stop_loss_pct/100)); $("#pTpP").textContent = CUR + " " + nf(R.ultimo*(1+d.take_profit_pct/100)); }
+  // los informes nuevos traen los precios ya calculados y controlados; los viejos solo el porcentaje
+  const NV = nivelesDe(d), base = d.entrada || R.ultimo, sg = d.decision === "CORTO" ? -1 : 1;
+  $("#pStop").textContent = NV[0]; $("#pTp").textContent = NV[1];
+  $("#pStopP").textContent = NV[0] === "—" ? "sin operación propuesta" : base ? CUR + " " + nf(d.stop ?? base*(1-sg*d.stop_loss_pct/100)) : "";
+  $("#pTpP").textContent = NV[1] === "—" ? "" : base ? CUR + " " + nf(d.objetivo ?? base*(1+sg*d.take_profit_pct/100)) : "";
+  const lp = d.largo_plazo || {}, cp = d.corto_plazo || {};
+  $("#rPlazos").innerHTML = lp.decision ? [["Corto plazo · semanas", d.decision, cp.razon], ["Largo plazo · años", lp.decision, lp.razon]].map(([t, x, r]) =>
+    `<div class="param"><div class="k">${t}</div><div class="v" style="font-size:16px">${x === "MANTENER" ? "MANTENER / ESPERAR" : esc(x)}</div><div class="sub">${esc(r || "")}</div></div>`).join("") : "";
+  $("#rControles").innerHTML = (d.controles || []).map(c => `<div class="sub" style="margin-top:8px">⚙️ Control automático: ${esc(c)}</div>`).join("")
+    + (d.entrada ? `<div class="sub" style="margin-top:8px">Entrada: ${CUR} ${nf(d.entrada)}${d.ratio ? ` · se gana ${nf(d.ratio, 1)} por cada 1 que se arriesga, después de costos` : ""}</div>` : "");
   $("#pHor").textContent = d.horizonte_dias + " días";
 
   const k = [
@@ -2641,6 +2651,11 @@ function tvExterior(t){
   const suf = {".SA":"BMFBOVESPA:", ".T":"TSE:", ".DE":"XETR:", ".PA":"EURONEXT:", ".AS":"EURONEXT:", ".MI":"MIL:", ".MC":"BME:", ".BR":"EURONEXT:", ".HE":"OMXHEX:", ".IR":"EURONEXT:"};
   for(const [k, v] of Object.entries(suf)) if(t.endsWith(k)) return v + t.slice(0, -k.length);
   return t.replace("-", ".");
+}
+// [stop, objetivo] en texto. Sin operación propuesta no se muestra 0%, que confunde
+function nivelesDe(d){
+  const c = d.decision === "CORTO", f = (p, s) => p && d.niveles !== false ? s + nf(p, 1) + "%" : "—";
+  return [f(d.stop_loss_pct, c ? "+" : "-"), f(d.take_profit_pct, c ? "-" : "+")];
 }
 function MON_NOMBRE(I){ return I && I.moneda && I.moneda !== "ARS" ? "en " + ({USD:"dólares", BRL:"reales", EUR:"euros", JPY:"yenes", GBP:"libras"}[I.moneda] || I.moneda || "dólares") : "en pesos"; }
 function MON_RES(m){ return ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥", GBP:"£", CHF:"CHF", CAD:"C$", MXN:"MX$"}[m] || "US$"); }
@@ -3637,7 +3652,7 @@ function compartirAnalisis(){
     g.fillStyle = colorD; g.beginPath(); g.roundRect(A.x, A.y, 360, 90, 20); g.fill();
     g.fillStyle = "#fff"; g.font = "800 46px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText(d.decision, A.x + 180, A.y + 47); g.textAlign = "left";
     if(R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText((I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
-    const kp = [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", "-" + nf(d.stop_loss_pct, 1) + "%"], ["Objetivo", "+" + nf(d.take_profit_pct, 1) + "%"], ["Horizonte", d.horizonte_dias + " días"]];
+    const kp = [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", nivelesDe(d)[0]], ["Objetivo", nivelesDe(d)[1]], ["Horizonte", d.horizonte_dias + " días"]];
     kp.forEach(([k, v], i) => { const x = A.x + i * (A.w / 4);
       g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, A.y + 130, A.w / 4 - 16, 120, 16); g.fill();
       g.fillStyle = "#aab1cf"; g.font = "400 22px Inter, system-ui, sans-serif"; g.fillText(k, x + 20, A.y + 168);
@@ -3665,7 +3680,7 @@ async function cargarEstrategias(){
     if(h.length >= 2 && h[0].precio && u.precio){ const v = (u.precio / h[0].precio - 1) * 100; av = `<div class="avance">Desde que lo seguís (${fc(h[0].fecha)}) el precio ${v >= 0 ? "subió" : "bajó"} <b class="${cls(v)}">${nf(Math.abs(v),1)}%</b> en pesos. ${h.length} análisis guardados.</div>`; }
     return `<div class="est-card"><div class="est-cab">
         <div><h3>${esc(s.ticker)} ${u ? `<span class="bd ${esc(u.decision)}">${esc(u.decision)}</span>` : ""}</h3>
-          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · ${s.tipo === "exterior" ? MON_RES(s.ticker.endsWith(".SA") ? "BRL" : s.ticker.endsWith(".T") ? "JPY" : /\.(DE|PA|AS|MI|MC|BR|HE|IR)$/.test(s.ticker) ? "EUR" : "USD") : "$"} ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
+          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · ${s.tipo === "exterior" ? MON_RES(s.ticker.endsWith(".SA") ? "BRL" : s.ticker.endsWith(".T") ? "JPY" : /\.(DE|PA|AS|MI|MC|BR|HE|IR)$/.test(s.ticker) ? "EUR" : "USD") : "$"} ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% ${u.stop ? ` · stop -${nf(u.stop,1)}%` : ""}${u.stop && u.objetivo ? ` · objetivo +${nf(u.objetivo,1)}%` : ""}` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}', '${s.tipo === "exterior" ? "exterior" : ""}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
       ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
       ${av}

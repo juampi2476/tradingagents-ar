@@ -10,6 +10,8 @@ import html
 import json
 import urllib.parse
 
+from .agentes.decision import texto_niveles
+
 try:
     import markdown as _md
 except ImportError:  # pragma: no cover
@@ -121,12 +123,25 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
   <div style="font-size:15px;opacity:.9">Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día</div>
   <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{d['decision']}</div>
 </div>''']
-    partes.append('<div style="margin-top:14px"></div>' + _tabla([
+    st, ob = texto_niveles(d)
+    if d.get("niveles") and d.get("stop"):
+        st, ob = f"{sim} {_num(d['stop'])} ({st})", (f"{sim} {_num(d['objetivo'])} ({ob})" if d.get("objetivo") else "—")
+    lp, cp = d.get("largo_plazo") or {}, d.get("corto_plazo") or {}
+    filas = []
+    if cp.get("razon"):
+        filas.append(["Corto plazo (semanas)", f"<b>{d['decision']}</b>. {html.escape(cp['razon'])}"])
+    if lp.get("decision"):
+        filas.append(["Largo plazo (años)", f"<b>{lp['decision']}</b>. {html.escape(lp.get('razon') or '')}"])
+    if d.get("entrada"):
+        filas.append(["Precio de entrada", f"{sim} {_num(d['entrada'])}"])
+    partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
         ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
-        ["Stop loss", f"-{_num(d['stop_loss_pct'], 1)}%"], ["Objetivo", f"+{_num(d['take_profit_pct'], 1)}%"],
+        ["Stop loss", st], ["Objetivo", ob],
         ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
     ]))
     partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
+    for c in d.get("controles") or []:
+        partes.append(f'<p style="font-size:12px;color:#92400e">⚙️ Control automático: {html.escape(c)}</p>')
     if res.get("modelos"):
         grupos = {}
         for m in res["modelos"]:
@@ -217,7 +232,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         if f.get("descripcion"):
             cont += f"<p style='font-size:12px;color:#4b5563'>{html.escape(f['descripcion'])}…</p>"
         if f.get("multiplos"):
-            cont += _tabla([[x["nombre"], _num(x["valor"])] for x in f["multiplos"]])
+            cont += _tabla([[x["nombre"], html.escape(x["texto"]) if x.get("texto") else _num(x["valor"])] for x in f["multiplos"]])
         if f.get("balances"):
             b = f["balances"]
             cont += "<p style='font-size:12px;color:#6b7280;margin-top:10px'>Balances trimestrales (millones, moneda del emisor)</p>"

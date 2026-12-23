@@ -19,9 +19,10 @@ import numpy as np
 import pandas as pd
 
 from ..config import CONFIG
-from ..instrumentos import Instrumento, resolver
+from ..instrumentos import Instrumento, resolver, resolver_analisis
 from ..llm import LLM, extraer_json
-from ..datos import fundamentales, macro, mercado, noticias, rofex
+from ..datos import contexto, fundamentales, macro, mercado, noticias, rofex
+from . import decision as D
 from . import prompts as P_BASE
 
 
@@ -91,11 +92,14 @@ class TradingAgentsAR:
             if CONFIG["medir_en_ccl"] and not df.empty:
                 usd = mercado.serie_en_usd(df, fecha)
                 if len(usd) > 30:
-                    tec += (f"En USD CCL: último {usd.iloc[-1]:.4f}, retorno 20d "
-                            f"{usd.pct_change(20).iloc[-1] * 100:+.2f}%, 60d {usd.pct_change(60).iloc[-1] * 100:+.2f}%.\n")
+                    tec += (f"En USD CCL: último {usd.iloc[-1]:.4f}, retorno 20 ruedas "
+                            f"{usd.pct_change(20).iloc[-1] * 100:+.2f}%, 60 ruedas {usd.pct_change(60).iloc[-1] * 100:+.2f}%.\n")
             if inst.yahoo_externo:
                 ext = mercado.precios(inst.yahoo_externo, fecha, 400)
                 tec += "\n" + mercado.reporte_tecnico(ext, f"Subyacente {inst.yahoo_externo} en EE.UU. (USD)", 5)
+            fondo, que = contexto.serie_de_fondo(inst)
+            if fondo and fondo != inst.yahoo_externo:        # IBIT: lo que manda es bitcoin
+                tec += "\n" + mercado.reporte_tecnico(mercado.precios(fondo, fecha, 400), f"Lo que replica: {que}, {fondo} (USD)", 5)
             tec += "\n" + mercado.analisis_arbitraje(inst, fecha)
             return df, tec
 
@@ -107,10 +111,12 @@ class TradingAgentsAR:
                 ref = resolver(sub) if sub not in ("DLR",) and "." not in sub else None
                 return fundamentales.reporte_fundamental(ref, fecha) if ref else \
                     "Derivado de tipo de cambio/commodity: ver macro."
-            return fundamentales.reporte_fundamental(inst, fecha)
+            fondo, que = contexto.serie_de_fondo(inst)
+            return "\n".join([fundamentales.reporte_fundamental(inst, fecha), contexto.largo_plazo(fondo, fecha, que),
+                              "" if fondo != (inst.yahoo_externo or inst.ticker) else contexto.contra_sector(fondo, fecha)])
 
         def macro_del_activo():
-            base = macro.reporte_macro(fecha)
+            base = "\n".join([macro.reporte_macro(fecha), contexto.expectativas_rem(fecha), contexto.mundo(fecha)])
             if not inst.es_exterior:
                 return base
             return ("ACTIVO DEL EXTERIOR: su precio depende sobre todo de la economía y las tasas del país donde "
@@ -120,8 +126,8 @@ class TradingAgentsAR:
         with ThreadPoolExecutor(max_workers=6) as ex:
             f_tec = ex.submit(tecnico_y_precios)
             f_fun = ex.submit(fundamentos)
-            f_n1 = ex.submit(noticias.noticias_activo, renta_fija.NOTICIAS[ficha["tipo"]] if inst.es_bono else
-                             inst.nombre_busqueda, fecha, 14, n)
+            f_n1 = (ex.submit(noticias.noticias_activo, renta_fija.NOTICIAS[ficha["tipo"]], fecha, 14, n) if inst.es_bono
+                    else ex.submit(noticias.texto_activo, inst, fecha))
             f_n2 = ex.submit(noticias.noticias_global, fecha, 7, 8)
             f_mac = ex.submit(macro_del_activo)
             f_n3 = ex.submit(noticias.noticias_mercado_local, fecha, 7, n)
@@ -134,7 +140,7 @@ class TradingAgentsAR:
 
     # ------------------------------------------------------------------ flujo
     def decidir(self, ticker: str, fecha: str | None = None, tipo: str | None = None,
-                posicion_actual: float = 0.0, progreso=None, incluir_paquete: bool = False,
+                posicion_actual: float | None = None, progreso=None, incluir_paquete: bool = False,
                 contexto_usuario: str = "", modo: str = "rapido") -> dict:
         """progreso: función opcional progreso(etapa, texto) para mostrar avance (página web).
         modo "completo": como el paper (2 rondas de debate, el equipo de riesgo habla por turnos).
@@ -144,7 +150,7 @@ class TradingAgentsAR:
         rapido = modo != "completo"
         pool = ThreadPoolExecutor(max_workers=4)
         fecha = fecha or dt.date.today().isoformat()
-        inst = resolver(ticker, tipo)
+        inst = resolver_analisis(ticker, tipo)
         avisar = progreso or (lambda etapa, texto: None)
         acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
         P = P_BASE.version("bono" if inst.es_bono else inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
@@ -158,16 +164,19 @@ class TradingAgentsAR:
         if incluir_paquete:   # los gráficos se arman mientras la IA trabaja
             from ..datos import paquete
             f_paquete = pool.submit(paquete.armar, inst, fecha, d["df"])
-        cab = f"Activo: {inst.ticker} ({inst.tipo}). Fecha de decisión: {fecha}. " \
-              f"Posición actual: {posicion_actual:.0%} del capital.\n\n"
+        ultimo, atr = _precio_y_atr(d)
+        # la posición solo se informa en un backtest; a un usuario se le analiza el activo, no su cartera
+        pos = "" if posicion_actual is None else f"Posición actual: {posicion_actual:.0%} del capital. "
+        num = (f"Precio de referencia: {ultimo:,.2f} {inst.moneda}" + (f"; en un día normal se mueve {atr:,.2f} ({atr / ultimo * 100:.1f}%)"
+               if atr else "") + ". ") if ultimo else ""
+        cab = f"Activo: {inst.ticker} ({inst.nombre_busqueda}; {inst.tipo}). Fecha de decisión: {fecha}. {pos}{num}\n\n"
         if inst.es_exterior:
             cab = (f"Activo: {inst.ticker} ({inst.nombre_busqueda}), del exterior, cotiza en {inst.moneda}. "
-                   f"Fecha de decisión: {fecha}. Posición actual: {posicion_actual:.0%} del capital. "
+                   f"Fecha de decisión: {fecha}. {pos}{num}"
                    "Lo analiza un inversor argentino: los precios y objetivos van en la moneda del activo.\n\n")
         if contexto_usuario:
-            cab += ("## Contexto del inversor (su estrategia, su posición y lo que se le recomendó antes)\n"
-                    f"{contexto_usuario}\nTené en cuenta este contexto: si ya tiene el activo, decí si conviene "
-                    "mantener, aumentar o reducir; si hubo un análisis anterior, decí qué cambió desde entonces.\n\n")
+            cab += ("## Lo que el inversor anotó sobre este activo\n"
+                    f"{contexto_usuario}\nContrastalo con los datos: decí si se sostiene o no. No le des la razón por cortesía.\n\n")
 
         # 1) Analistas
         inf = {}
@@ -232,11 +241,19 @@ class TradingAgentsAR:
 
         # 5) Gestor
         avisar("gestor", "El gestor del fondo toma la decisión final")
-        resp = self.llm.chat(P.GESTOR.replace("{acciones}", acciones),
-                             f"{cab}## Plan\n{plan}\n\n## Propuesta del trader\n{propuesta}\n\n"
-                             f"## Debate de riesgo\n{hist_r}", profundo=True,
-                             mock=lambda _: _mock_json(sc, inst))
-        dec = _normalizar(extraer_json(resp), inst)
+        pedido = (f"{cab}## Informes\n{informes}\n\n## Plan\n{plan}\n\n## Propuesta del trader\n{propuesta}\n\n"
+                  f"## Debate de riesgo\n{hist_r}")
+        dec = None
+        for intento in range(2):
+            aviso = "" if not intento else ("\n\nTu respuesta anterior no se pudo leer. Devolvé solo el bloque json y usá "
+                                            f"exactamente una de estas palabras en cada decisión: {acciones}.")
+            resp = self.llm.chat(P.GESTOR.replace("{acciones}", acciones), pedido + aviso, profundo=True,
+                                 mock=lambda _: _mock_json(sc, inst, ultimo))
+            dec = D.armar(extraer_json(resp), inst, ultimo, atr)
+            if dec:
+                break
+        if not dec:       # mejor avisar que inventar un "mantener"
+            raise ValueError("La IA no devolvió una decisión que se pueda leer. Probá de nuevo en unos minutos.")
         self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
         res = {"ticker": inst.ticker, "tipo": inst.tipo, "fecha": fecha, "decision": dec,
                "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
@@ -256,21 +273,14 @@ class TradingAgentsAR:
 
 # ---------------------------------------------------------------- utilidades
 
-def _normalizar(j: dict, inst: Instrumento) -> dict:
-    validas = ["LARGO", "NEUTRAL", "CORTO"] if inst.es_futuro else ["COMPRAR", "MANTENER", "VENDER"]
-    dec = str(j.get("decision", "")).upper().strip()
-    if dec not in validas:
-        dec = "NEUTRAL" if inst.es_futuro else "MANTENER"
-
-    def num(k, defecto, lo, hi):
-        try:
-            return float(min(max(float(j.get(k, defecto)), lo), hi))
-        except (TypeError, ValueError):
-            return defecto
-    return {"decision": dec, "exposicion": num("exposicion", 0.0, 0, 1),
-            "stop_loss_pct": num("stop_loss_pct", 8, 0, 100), "take_profit_pct": num("take_profit_pct", 15, 0, 500),
-            "horizonte_dias": int(num("horizonte_dias", 20, 1, 365)), "confianza": num("confianza", 0.5, 0, 1),
-            "resumen": str(j.get("resumen", "Sin resumen."))}
+def _precio_y_atr(d: dict) -> tuple[float | None, float | None]:
+    """Último precio y lo que se mueve en un día normal, de los mismos datos que leen los agentes."""
+    df = d.get("df")
+    if df is None or df.empty:
+        p = D.numero((d.get("ficha") or {}).get("precio"))
+        return p, None
+    atr = float(mercado.indicadores(df)["atr_14"].iloc[-1]) if len(df) >= 30 else None
+    return float(df["Close"].iloc[-1]), atr if atr and atr == atr else None
 
 
 def _puntaje_tecnico(df: pd.DataFrame) -> float:
@@ -294,8 +304,11 @@ def _mock_accion(sc, inst):
     return "COMPRAR" if sc > 0.2 else "VENDER" if sc < -0.2 else "MANTENER"
 
 
-def _mock_json(sc, inst):
+def _mock_json(sc, inst, ultimo=None):
+    a, u = _mock_accion(sc, inst), ultimo or 100.0
+    s = -1 if a == "CORTO" else 1
     return "```json\n" + json.dumps({
-        "decision": _mock_accion(sc, inst), "exposicion": round(min(abs(sc), 1), 2),
-        "stop_loss_pct": 8, "take_profit_pct": 15, "horizonte_dias": 20, "confianza": 0.5,
+        "corto_plazo": {"decision": a, "razon": "prueba"}, "largo_plazo": {"decision": a, "razon": "prueba"},
+        "entrada": u, "stop": u * (1 - s * .10), "objetivo": u * (1 + s * .30), "exposicion": round(min(abs(sc), 1), 2),
+        "horizonte_dias": 20, "confianza": 0.5,
         "resumen": f"Decisión de prueba (mock) con puntaje técnico {sc:+.2f}."}) + "\n```"

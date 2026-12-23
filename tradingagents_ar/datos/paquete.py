@@ -133,19 +133,14 @@ def _fundamentos(inst, hasta: str) -> dict | None:
     if not tk:
         return None
     t = pd.Timestamp(hasta)
-    out = {"ticker": tk}
+    p = fundamentales.perfil(inst)
+    out = {"ticker": tk, "empresa": p["empresa"], "sector": p.get("sector"), "industria": None, "pais": p.get("pais"),
+           "web": None, "descripcion": "", "multiplos": []}
+    if p.get("etf"):
+        return out                       # un ETF o una cripto no tienen balances
     try:
-        info = fundamentales._info(tk) or {}
-        out.update({"empresa": info.get("longName", tk), "sector": info.get("sector"),
-                    "industria": info.get("industry"), "pais": info.get("country"),
-                    "web": info.get("website"),
-                    "descripcion": (info.get("longBusinessSummary") or "")[:700]})
-        claves = [("trailingPE", "P/E"), ("forwardPE", "P/E futuro"), ("priceToBook", "Precio/Valor libro"),
-                  ("profitMargins", "Margen neto"), ("returnOnEquity", "ROE"), ("debtToEquity", "Deuda/PN"),
-                  ("dividendYield", "Dividend yield"), ("marketCap", "Capitalización"), ("beta", "Beta")]
-        if abs((pd.Timestamp.today().normalize() - t).days) <= 7:
-            out["multiplos"] = [{"nombre": n, "valor": _lim(info[k])} for k, n in claves
-                                if isinstance(info.get(k), (int, float))]
+        out["multiplos"] = [{"nombre": n, "valor": _lim(v), "texto": txt}
+                            for n, (v, txt) in fundamentales.multiplos(tk, hasta).items()]
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -190,7 +185,7 @@ def _consulta_noticias(inst, ficha: dict | None) -> str:
     if ficha:
         from ..renta_fija import NOTICIAS
         return NOTICIAS[ficha["tipo"]]
-    return f'"{inst.nombre_busqueda}"'
+    return None
 
 
 def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
@@ -223,7 +218,8 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
         "fundamentos": _fundamentos(inst, hasta),
         "futuro": _futuro(inst, hasta),
         "noticias": {
-            "activo": noticias.lista(_consulta_noticias(inst, ficha), hasta, 14, 12),
+            "activo": (noticias.lista(_consulta_noticias(inst, ficha), hasta, 14, 12) if ficha else
+                       noticias.lista_activo(inst, hasta)),
             "local": noticias.lista(noticias.CONSULTA_LOCAL, hasta, 7, 10),
             "global": noticias.lista(noticias.CONSULTA_GLOBAL, hasta, 7, 8),
         },

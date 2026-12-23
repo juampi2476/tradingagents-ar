@@ -123,11 +123,12 @@ def reporte_tecnico(df: pd.DataFrame, titulo: str, n_filas: int = 10) -> str:
     return (
         f"### {titulo}\n"
         f"Último cierre {_fmt(u.Close)} ({d.index[-1].date()}). "
-        f"Retorno 20d {_fmt(u.ret_20d * 100)}%. Volatilidad anual 20d {_fmt(u.volat_20d_anual * 100)}%.\n"
+        f"Retorno 20 ruedas {_fmt(u.ret_20d * 100)}%, 60 ruedas {_fmt(d['Close'].pct_change(60).iloc[-1] * 100)}%. Volatilidad anual 20d {_fmt(u.volat_20d_anual * 100)}%.\n"
         f"SMA50 {_fmt(u.sma_50)} | SMA200 {_fmt(u.sma_200)} | EMA10 {_fmt(u.ema_10)}\n"
         f"MACD {_fmt(u.macd, 3)} / señal {_fmt(u.macd_senal, 3)} / hist {_fmt(u.macd_hist, 3)}\n"
         f"RSI14 {_fmt(u.rsi_14)} | MFI14 {_fmt(u.mfi_14)} | Volumen relativo 20d {_fmt(u.vol_rel_20)}x\n"
-        f"Bollinger {_fmt(u.boll_inf)} / {_fmt(u.boll_med)} / {_fmt(u.boll_sup)} | ATR14 {_fmt(u.atr_14)}\n"
+        f"Bollinger {_fmt(u.boll_inf)} / {_fmt(u.boll_med)} / {_fmt(u.boll_sup)} | ATR14 {_fmt(u.atr_14)} "
+        f"({_fmt(u.atr_14 / u.Close * 100)}% del precio: lo que se mueve en un día normal)\n"
         f"Últimas ruedas:\n{tabla}\n"
     )
 
@@ -146,6 +147,7 @@ def analisis_arbitraje(inst, hasta: str) -> str:
     if loc.empty or ext.empty or ccl.empty:
         return "No se pudo calcular el arbitraje (faltan datos)."
     j = pd.concat([loc["Close"], ext["Close"], ccl], axis=1, keys=["pl", "ext", "ccl"]).ffill().dropna()
+    j = j[j.index.isin(loc.index)]           # solo ruedas de BYMA (el CCL trae fines de semana)
     if j.empty:
         return "No se pudo alinear precios local/exterior."
     u = j.iloc[-1]
@@ -162,8 +164,8 @@ def analisis_arbitraje(inst, hasta: str) -> str:
     return (
         f"### Arbitraje {tipo} ({inst.ticker} vs {inst.yahoo_externo}, ratio {ratio})\n"
         f"CCL de mercado {u.ccl:,.2f} | CCL implícito en {inst.ticker} {ccl_impl.iloc[-1]:,.2f} | "
-        f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% (promedio 60d {prima.tail(60).mean():+.2f}%).\n"
-        f"Precio local en USD CCL: {u.pl / u.ccl:,.4f} | Retorno 20d en USD CCL: "
+        f"prima(+)/descuento(-) {prima.iloc[-1]:+.2f}% (promedio 60 ruedas {prima.tail(60).mean():+.2f}%).\n"
+        f"Precio local en USD CCL: {u.pl / u.ccl:,.4f} | Retorno 20 ruedas en USD CCL: "
         f"{((j['pl'] / j['ccl']).pct_change(20).iloc[-1]) * 100:+.2f}% vs subyacente "
         f"{j['ext'].pct_change(20).iloc[-1] * 100:+.2f}%.{aviso}\n"
         "Interpretación: prima alta = el CEDEAR está caro contra el subyacente (riesgo de que "
@@ -176,4 +178,5 @@ def serie_en_usd(df_local: pd.DataFrame, hasta: str) -> pd.Series:
     """Cierre local dividido por CCL (precio en dólares CCL)."""
     ccl = serie_ccl(hasta, 800)
     j = pd.concat([df_local["Close"], ccl], axis=1, keys=["p", "c"]).ffill().dropna()
+    j = j[j.index.isin(df_local.index)]      # el CCL trae fines de semana: contar solo ruedas de BYMA
     return j["p"] / j["c"]

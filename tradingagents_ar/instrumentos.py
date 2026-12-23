@@ -188,3 +188,60 @@ def resolver(ticker: str, tipo: Optional[str] = None) -> Instrumento:
         # CEDEAR no listado arriba: asumimos mismo ticker en EE.UU. y ratio a inferir
         return Instrumento(t, "cedear", f"{t}.BA", t, None, NOMBRES.get(t, t))
     return Instrumento(t, "local", f"{t}.BA", None, None, NOMBRES.get(t, t))
+
+
+# ------------------------------------------------------------------ para el análisis con agentes
+# resolver() queda como estaba porque lo usan la cartera y el motor cuantitativo. El análisis necesita algo más: que
+# todos los CEDEARs (no solo los 20 de la lista) se comparen con su papel de Nueva York.
+
+NOMBRES_CEDEAR = {"BABA": "Alibaba", "JD": "JD.com", "NIO": "NIO", "XPEV": "XPeng", "LI": "Li Auto", "BIDU": "Baidu",
+                  "GLOB": "Globant", "PBR": "Petrobras", "VALE": "Vale", "GOLD": "Barrick Gold", "B": "Barrick", "NU": "Nubank",
+                  "TSM": "TSMC", "SHEL": "Shell", "BP": "BP", "TM": "Toyota", "STLA": "Stellantis", "SNOW": "Snowflake",
+                  "RIVN": "Rivian", "RIO": "Rio Tinto", "BHP": "BHP", "ITUB": "Itaú", "BBD": "Bradesco", "SAN": "Banco Santander",
+                  "BCS": "Barclays", "HSBC": "HSBC", "NVO": "Novo Nordisk", "AZN": "AstraZeneca", "SAP": "SAP", "INFY": "Infosys",
+                  "SPOT": "Spotify", "SNAP": "Snap", "RBLX": "Roblox", "ASTS": "AST SpaceMobile", "HUT": "Hut 8", "RIOT": "Riot Platforms",
+                  "IREN": "IREN", "MARA": "MARA Holdings", "RGTI": "Rigetti", "JMIA": "Jumia", "ARCO": "Arcos Dorados",
+                  "DESP": "Despegar", "SATL": "Satellogic", "GPRK": "GeoPark", "LAC": "Lithium Americas", "NG": "NovaGold",
+                  "PAAS": "Pan American Silver", "HMY": "Harmony Gold", "RACE": "Ferrari", "XP": "XP Inc", "ADGO": "Adecoagro",
+                  "E": "Eni", "TX": "Ternium", "ENPH": "Enphase", "MP": "MP Materials"}
+EXTERNO_DISTINTO = {"BRKB": "BRK-B", "DISN": "DIS", "BA.C": "BA", "TXR": "TX"}
+
+
+def _es_cedear(t: str) -> bool:
+    if t in LOCALES_ADR or t in LOCALES_SIN_ADR:
+        return False
+    if t in CEDEARS or t in EXTERNO_DISTINTO:
+        return True
+    try:
+        from . import mercado_ar
+        if t in (mercado_ar._live("arg_cedears") or {}):
+            return True
+        if t in (mercado_ar._live("arg_stocks") or {}):
+            return False
+    except Exception:  # noqa: BLE001
+        pass
+    # si el panel de BYMA no responde: las listas propias de la página (mapa de calor y ETFs)
+    try:
+        from .expectativas import META
+        from .mapa_calor import SECTOR_EEUU
+        return t in META or t in SECTOR_EEUU
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def nombre_empresa(simbolo: str) -> str:
+    """Nombre propio de la empresa o de lo que replica el ETF (si no se conoce, el símbolo)."""
+    from .expectativas import META
+    if simbolo in META:
+        return META[simbolo][0]
+    return NOMBRES.get(simbolo) or NOMBRES_CEDEAR.get(simbolo) or nombre_exterior(simbolo)
+
+
+def resolver_analisis(ticker: str, tipo: Optional[str] = None) -> Instrumento:
+    t = ticker.upper().strip().replace(".BA", "")
+    if tipo in (None, "", "local", "cedear") and "/" not in t and (tipo == "cedear" or _es_cedear(t)):
+        if t in LOCALES_ADR or t in LOCALES_SIN_ADR:
+            return resolver(t, None)
+        ext, ratio = CEDEARS.get(t, (EXTERNO_DISTINTO.get(t, t), None))
+        return Instrumento(t, "cedear", f"{t}.BA", ext, ratio, nombre_empresa(ext) if t not in NOMBRES else NOMBRES[t])
+    return resolver(ticker, tipo or None)

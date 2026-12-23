@@ -1,0 +1,133 @@
+"""Contexto que los agentes usan además del precio y los balances: el mundo (tasas, dólar, bolsas), el sector, las
+expectativas del REM y la película larga (años) del activo. Todo con fuentes que la página ya usa.
+
+Cada función devuelve texto y nunca rompe el análisis: si una fuente falla, dice qué dato falta."""
+from __future__ import annotations
+
+import pandas as pd
+
+from . import mercado
+
+MUNDO = [("^GSPC", "S&P 500", "pct"), ("^IXIC", "Nasdaq", "pct"), ("^VIX", "VIX (miedo en Wall Street)", "nivel"),
+         ("^TNX", "Tasa de EE.UU. a 10 años (%)", "nivel"), ("DX-Y.NYB", "Dólar contra monedas fuertes (DXY)", "pct")]
+
+ETF_SECTOR = {"Tecnología": "XLK", "Comunicaciones": "XLC", "Consumo discrecional": "XLY", "Consumo básico": "XLP",
+              "Financiero": "XLF", "Salud": "XLV", "Energía": "XLE", "Industria": "XLI", "Materiales": "XLB",
+              "Materiales y minería": "XLB", "Inmobiliario": "XLRE", "Servicios públicos": "XLU"}
+
+
+def _ret(s: pd.Series, n: int):
+    return (s.iloc[-1] / s.iloc[-1 - n] - 1) * 100 if len(s) > n else None
+
+
+def _t(x, nd=1):
+    return "s/d" if x is None or pd.isna(x) else f"{x:+.{nd}f}%"
+
+
+def _cierre(tk: str, hasta: str, dias: int = 400) -> pd.Series:
+    try:
+        df = mercado.precios(tk, hasta, dias)
+        return df["Close"].dropna() if not df.empty else pd.Series(dtype=float)
+    except Exception:  # noqa: BLE001
+        return pd.Series(dtype=float)
+
+
+def mundo(hasta: str) -> str:
+    lineas = []
+    for tk, nombre, modo in MUNDO:
+        s = _cierre(tk, hasta, 200)
+        if len(s) < 25:
+            continue
+        if modo == "pct":
+            lineas.append(f"- {nombre}: {s.iloc[-1]:,.2f} (20 ruedas {_t(_ret(s, 20))}, 60 ruedas {_t(_ret(s, 60))})")
+        else:
+            lineas.append(f"- {nombre}: {s.iloc[-1]:.2f} (hace 20 ruedas: {s.iloc[-21]:.2f})")
+    return "### Mercados del mundo\n" + ("\n".join(lineas) or "- No se pudieron bajar.") + "\n"
+
+
+def expectativas_rem(hasta: str) -> str:
+    """REM del BCRA. Solo si se analiza hoy: en un backtest sería mirar el futuro."""
+    if abs((pd.Timestamp.today().normalize() - pd.Timestamp(hasta)).days) > 7:
+        return ""
+    try:
+        from .. import renta_fija
+        r = renta_fija.rem_actual() or {}
+    except Exception:  # noqa: BLE001
+        r = {}
+    partes = []
+    if r.get("inflacion"):
+        partes.append(f"inflación a 12 meses {r['inflacion'] * 100:.1f}%")
+    if r.get("tc"):
+        partes.append(f"dólar mayorista a 12 meses ${r['tc']:,.0f}")
+    if not partes:
+        return "### Expectativas (REM del BCRA)\n- No disponible hoy.\n"
+    viejo = " (OJO: relevamiento viejo)" if r.get("desactualizado") else ""
+    return f"### Expectativas (REM del BCRA, relevamiento {r.get('informe', 's/d')}){viejo}\n- Mediana: {'; '.join(partes)}.\n"
+
+
+_SP: dict = {}
+
+
+def _sp500() -> dict:
+    """{símbolo de Yahoo: sector} del S&P 500."""
+    if not _SP:
+        import json
+        import os
+        with open(os.path.join(os.path.dirname(__file__), "sp500.json"), encoding="utf-8") as f:
+            _SP.update({s.replace(".", "-"): sec for s, _, sec in json.load(f)})
+    return _SP
+
+
+def sector_de(simbolo: str) -> str | None:
+    from ..mapa_calor import SECTOR_EEUU
+    return _sp500().get(simbolo) or SECTOR_EEUU.get(simbolo.replace("-", ""))
+
+
+def contra_sector(simbolo: str | None, hasta: str) -> str:
+    """Rendimiento del papel contra el ETF de su sector y el S&P 500, en dólares y en las mismas ruedas."""
+    if not simbolo:
+        return ""
+    sec = sector_de(simbolo)
+    etf = ETF_SECTOR.get(sec or "")
+    s = _cierre(simbolo, hasta)
+    if len(s) < 70:
+        return ""
+    filas = [(simbolo, s)] + [(n, _cierre(t, hasta)) for n, t in
+                              ([(f"Sector {sec} ({etf})", etf)] if etf else []) + [("S&P 500 (SPY)", "SPY")]]
+    txt = [f"### Contra su sector (en dólares){'' if etf else ': no hay un ETF de sector para comparar'}"]
+    for n, x in filas:
+        if len(x) > 60:
+            txt.append(f"- {n}: 20 ruedas {_t(_ret(x, 20))}, 60 ruedas {_t(_ret(x, 60))}, 1 año {_t(_ret(x, 250))}")
+    return "\n".join(txt) + "\n"
+
+
+def largo_plazo(simbolo: str | None, hasta: str, nombre: str = "") -> str:
+    """La película larga: rendimiento de años, distancia al máximo y a la media de 200 semanas."""
+    if not simbolo:
+        return ""
+    s = _cierre(simbolo, hasta, 365 * 6)
+    if len(s) < 300:
+        return f"### Largo plazo ({simbolo})\n- Menos de un año y medio de historia: no alcanza para una lectura de largo plazo.\n"
+    sem = s.resample("W-FRI").last().dropna()
+    por_anio = 365.25 / max((s.index[-1] - s.index[0]).days / len(s), .5)      # cripto cotiza todos los días
+    ret = [f"{a} año{'s' if a > 1 else ''} {_t(_ret(s, int(por_anio * a)))}" for a in (1, 3, 5) if len(s) > por_anio * a]
+    txt = [f"### Largo plazo ({nombre or simbolo}, en dólares)", f"- Rendimiento: {', '.join(ret)}",
+           f"- Máximo del período {s.max():,.2f} ({s.idxmax().date()}): hoy está {(s.iloc[-1] / s.max() - 1) * 100:+.1f}%"]
+    if len(sem) >= 200:
+        m = sem.tail(200).mean()
+        txt.append(f"- Media de 200 semanas {m:,.2f}: hoy {(s.iloc[-1] / m - 1) * 100:+.1f}% contra esa media")
+    caida = (s / s.cummax() - 1).min() * 100
+    txt.append(f"- Peor caída del período desde un máximo: {caida:.1f}%")
+    return "\n".join(txt) + "\n"
+
+
+def serie_de_fondo(inst) -> tuple[str | None, str]:
+    """Qué serie larga representa al activo: bitcoin para IBIT, el papel de Nueva York para un CEDEAR, etc."""
+    from ..expectativas import META
+    sim = inst.yahoo_externo or (inst.ticker if inst.es_exterior else None)
+    base = (sim or "").replace("-USD", "")
+    if base in META:
+        return META[base][1], META[base][0]
+    if sim:
+        return sim, inst.nombre_busqueda
+    return None, ""

@@ -1,6 +1,6 @@
 """Memoria de estrategias y seguimiento semanal.
 
-- contexto_usuario(): lo que los agentes saben del inversor para ese activo (su estrategia,
+- contexto_usuario(): lo que el inversor anotó sobre ese activo (su estrategia,
   su posición en el portafolio y lo que se le recomendó la última vez).
 - avance(): cómo le fue a la recomendación anterior (precio en pesos y en USD CCL, stop/objetivo).
 - correr_semanal(): para cada usuario con activos seguidos, vuelve a analizar cada uno con su
@@ -16,6 +16,7 @@ import traceback
 import uuid
 
 from . import db, notificar, reporte_mail
+from .agentes.decision import texto_niveles
 from .agentes.grafo import TradingAgentsAR
 
 ESTADO = {"corriendo": False, "inicio": None, "fin": None, "log": [], "enviados": 0, "errores": 0}
@@ -68,21 +69,6 @@ def contexto_usuario(email: str | None, ticker: str) -> str:
     seg = [s for s in db.seguimientos(email) if s["ticker"] == ticker]
     if seg and seg[0].get("estrategia"):
         partes.append(f"- Estrategia que el inversor anotó para {ticker}: «{seg[0]['estrategia']}»")
-    pf = db.leer_portafolio(email)
-    if pf:
-        p = [x for x in pf["posiciones"] if x["ticker"] == ticker]
-        if p:
-            partes.append(f"- Tiene {p[0]['cantidad']:g} unidades de {ticker} en su portafolio "
-                          f"(cargado el {_fecha_corta(pf['actualizado'])}).")
-        else:
-            partes.append(f"- No tiene {ticker} en su portafolio cargado.")
-    ult = db.ultimo_analisis(email, ticker)
-    from .instrumentos import SIMBOLOS, moneda_de
-    sim = SIMBOLOS[moneda_de(ticker, seg[0].get("tipo") if seg else None)] if seg else "$"
-    if ult:
-        partes.append(f"- Último análisis ({_fecha_corta(ult['fecha'])}): {ult['decision']} con exposición "
-                      f"{(ult['exposicion'] or 0):.0%}, stop -{ult['stop'] or 0:.1f}%, objetivo +{ult['objetivo'] or 0:.1f}%, "
-                      f"precio {sim} {ult['precio'] or 0:,.2f}. Resumen: {ult['resumen'] or ''}")
     return "\n".join(partes)
 
 
@@ -164,7 +150,7 @@ def _mail_semanal(email: str, resultados: list, url_base: str) -> tuple[str, str
   {f'<p style="font-size:12px;color:#6b7280;margin:6px 0">Tu estrategia: «{est}»</p>' if est else ''}
   <p style="font-size:14px;background:#f9fafb;padding:10px;border-radius:8px">{html.escape(av)}</p>
   <p style="font-size:13px">{html.escape(d["resumen"])}</p>
-  <p style="font-size:12px;color:#374151">Exposición {d["exposicion"]:.0%} · stop -{d["stop_loss_pct"]:.1f}% · objetivo +{d["take_profit_pct"]:.1f}% · horizonte {d["horizonte_dias"]} días</p>
+  <p style="font-size:12px;color:#374151">Exposición {d["exposicion"]:.0%} · stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · horizonte {d["horizonte_dias"]} días</p>
   {graf}
   <p><a href="{url_base}?r={r["id"]}" style="color:#4f46e5">Ver el análisis completo →</a></p>
 </div>''')

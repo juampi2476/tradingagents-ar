@@ -1,13 +1,16 @@
-"""Fundamentos vía Yahoo Finance.
+"""Fundamentos calculados con los balances que publica Yahoo Finance.
 
 - CEDEAR: se analiza la empresa de EE.UU. (el CEDEAR replica el subyacente).
 - Local con ADR: se usa el ADR (los balances en USD son más comparables).
 - Local sin ADR: se usa el ticker .BA (cobertura de Yahoo más pobre).
+- ETF o cripto: no tiene balances; se dice qué replica.
 
-Para no mirar el futuro en un backtest, de los balances trimestrales solo se usan
-los períodos cerrados al menos 45 días antes de la fecha de decisión (plazo típico
-de publicación). Los múltiplos "actuales" (P/E, etc.) solo se muestran si la
-fecha de decisión es de esta semana.
+El perfil de Yahoo (P/E, ROE, sector) está bloqueado para servidores, así que los múltiplos se CALCULAN acá con los
+balances y el precio. Los que mezclan precio y balance (P/E, P/VL, P/Ventas) solo se calculan si los dos están en
+dólares: una empresa que publica en yuanes, pesos o euros daría un número falso.
+
+Para no mirar el futuro en un backtest, de los balances trimestrales solo se usan los períodos cerrados al menos 45
+días antes de la fecha de decisión (plazo típico de publicación).
 """
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ import pandas as pd
 from .cache import cacheado
 
 FILAS = ["Total Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
+BALANCE_EN_USD = {"MELI", "VIST", "GLOB", "MRVL", "SHOP", "RIO", "VALE", "GOLD", "PAAS", "NU", "CRWV",
+                  "ALAB", "MSTR", "RKLB", "APP", "ALNY", "ARCO", "SATL", "GPRK", "SNOW", "RIVN", "COIN"}
 
 
 def _info(ticker):
@@ -23,9 +28,137 @@ def _info(ticker):
     return cacheado(f"info|{ticker}", lambda: yf.Ticker(ticker).info, ttl_horas=24) or {}
 
 
+def _yf(ticker: str, que: str):
+    """Tabla de Yahoo (balances). Si falla o viene vacía devuelve None y NO guarda el fallo."""
+    def bajar():
+        import yfinance as yf
+        try:
+            df = getattr(yf.Ticker(ticker), que)
+        except Exception:  # noqa: BLE001
+            return None
+        return df if df is not None and not df.empty else None
+    return cacheado(f"qfin|{ticker}" if que == "quarterly_financials" else f"yf|{que}|{ticker}", bajar, ttl_horas=24)
+
+
 def _trimestrales(ticker):
-    import yfinance as yf
-    return cacheado(f"qfin|{ticker}", lambda: yf.Ticker(ticker).quarterly_financials, ttl_horas=24)
+    return _yf(ticker, "quarterly_financials")
+
+
+def _publicados(df, t: pd.Timestamp, dias: int = 45) -> list:
+    if df is None or df.empty:
+        return []
+    return sorted([c for c in df.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=dias)], reverse=True)
+
+
+def _val(df, filas, col):
+    for f in ([filas] if isinstance(filas, str) else filas):
+        if df is not None and f in df.index and col in df.columns and pd.notna(df.loc[f, col]):
+            return float(df.loc[f, col])
+    return None
+
+
+def _en_usd(tk: str) -> bool:
+    if tk in BALANCE_EN_USD:
+        return True
+    if tk == "BRK-B":            # Yahoo cuenta las acciones equivalentes a la clase A: el múltiplo saldría mal
+        return False
+    from .contexto import _sp500
+    return tk in _sp500()
+
+
+def multiplos(tk: str, hasta: str) -> dict:
+    """Múltiplos y salud financiera calculados con los últimos 4 trimestres publicados.
+    Devuelve {nombre: (valor, texto)}; lo que no se puede calcular no aparece."""
+    t = pd.Timestamp(hasta)
+    q = _trimestrales(tk)
+    cols = _publicados(q, t)[:4]
+    if len(cols) < 4 or (pd.Timestamp(cols[0]) - pd.Timestamp(cols[3])).days > 300:
+        return {}                # sin 4 trimestres seguidos no hay "últimos 12 meses"
+    def ttm(f):
+        v = [_val(q, f, c) for c in cols]
+        return None if any(x is None for x in v) else sum(v)
+    ventas, neta, oper = ttm("Total Revenue"), ttm(["Net Income Common Stockholders", "Net Income"]), ttm("Operating Income")
+    out = {}
+    def pct(x):
+        return f"{x * 100:.1f}%"
+    if ventas and neta is not None:
+        out["Margen neto"] = (neta / ventas, pct(neta / ventas))
+    if ventas and oper is not None:
+        out["Margen operativo"] = (oper / ventas, pct(oper / ventas))
+    anteriores = _publicados(q, t)[4:5]
+    if anteriores and _val(q, "Total Revenue", cols[0]) and _val(q, "Total Revenue", anteriores[0]):
+        c = _val(q, "Total Revenue", cols[0]) / _val(q, "Total Revenue", anteriores[0]) - 1
+        out["Ventas vs. un año atrás"] = (c, f"{c * 100:+.1f}%")
+    b = _yf(tk, "quarterly_balance_sheet")
+    cb = _publicados(b, t)
+    pn = _val(b, ["Common Stock Equity", "Stockholders Equity"], cb[0]) if cb else None
+    deuda = _val(b, "Total Debt", cb[0]) if cb else None
+    caja = _val(b, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"], cb[0]) if cb else None
+    if pn and pn > 0 and neta is not None:
+        out["ROE"] = (neta / pn, pct(neta / pn))
+    if pn and pn > 0 and deuda is not None:
+        out["Deuda / patrimonio"] = (deuda / pn, f"{deuda / pn:.2f}")
+    if deuda is not None and caja is not None:
+        out["Deuda neta"] = (deuda - caja, f"{(deuda - caja) / 1e9:,.1f} mil millones" + (" (tiene más caja que deuda)" if caja > deuda else ""))
+    cf = _yf(tk, "quarterly_cashflow")
+    ccf = _publicados(cf, t)[:4]
+    fcl = [_val(cf, "Free Cash Flow", c) for c in ccf]
+    fcl = sum(fcl) if len(fcl) == 4 and all(x is not None for x in fcl) else None
+    if not _en_usd(tk):
+        return out
+    from . import mercado
+    px = mercado.precios(tk, hasta, 30)
+    acc = _val(q, ["Diluted Average Shares", "Basic Average Shares"], cols[0])
+    if px.empty or not acc:
+        return out
+    precio = float(px["Close"].iloc[-1])
+    cap = precio * acc
+    out["Capitalización"] = (cap, f"US$ {cap / 1e9:,.0f} mil millones")
+    if neta is not None:
+        out["P/E (12 meses)"] = (cap / neta, f"{cap / neta:.1f}") if neta > 0 else (None, "pierde plata")
+    if ventas:
+        out["Precio / ventas"] = (cap / ventas, f"{cap / ventas:.1f}")
+    if pn and pn > 0:
+        out["Precio / valor libro"] = (cap / pn, f"{cap / pn:.1f}")
+    if fcl is not None:
+        out["Caja libre / precio"] = (fcl / cap, pct(fcl / cap))
+    prom = _pe_historico(tk, t)
+    if prom and neta and neta > 0:
+        out["P/E promedio de sus últimos años"] = (prom, f"{prom:.1f}")
+    return out
+
+
+def _pe_historico(tk: str, t: pd.Timestamp) -> float | None:
+    """Mediana del P/E al cierre de cada año fiscal (contra qué comparar el de hoy)."""
+    from . import mercado
+    a = _yf(tk, "financials")
+    cols = _publicados(a, t, 90)
+    if len(cols) < 3:
+        return None
+    px = mercado.precios(tk, t.strftime("%Y-%m-%d"), 365 * 6)
+    pes = []
+    for c in cols:
+        eps = _val(a, "Diluted EPS", c)
+        s = px["Close"][px.index <= pd.Timestamp(c)] if not px.empty else []
+        if eps and eps > 0 and len(s) and (pd.Timestamp(c) - s.index[-1]).days < 10:
+            pes.append(float(s.iloc[-1]) / eps)
+    return float(pd.Series(pes).median()) if len(pes) >= 3 else None
+
+
+def perfil(inst) -> dict:
+    """Quién es, sin depender del perfil de Yahoo."""
+    from ..expectativas import META
+    from ..instrumentos import nombre_empresa
+    from .contexto import sector_de
+    tk = inst.yahoo_externo or inst.yahoo_local
+    base = (tk or "").replace(".BA", "")
+    if base in META and META[base][2] != "acción":
+        return {"ticker": tk, "empresa": META[base][0], "sector": f"ETF ({META[base][2]})", "etf": True}
+    if inst.tipo == "local":
+        from ..mapa_calor import SECTOR_AR
+        return {"ticker": tk, "empresa": inst.nombre_busqueda, "sector": SECTOR_AR.get(inst.ticker), "pais": "Argentina"}
+    return {"ticker": tk, "empresa": nombre_empresa(base), "sector": sector_de(base),
+            "etf": base.endswith("-USD")}
 
 
 def reporte_fundamental(inst, hasta: str) -> str:
@@ -33,36 +166,33 @@ def reporte_fundamental(inst, hasta: str) -> str:
     tk = inst.yahoo_externo or inst.yahoo_local
     if not tk:
         return "Sin fundamentos (instrumento derivado)."
-    out = [f"### Fundamentos ({tk})"]
-    try:
-        info = _info(tk)
-        out.append(f"Empresa: {info.get('longName', tk)} | Sector: {info.get('sector', 's/d')} | "
-                   f"Industria: {info.get('industry', 's/d')} | País: {info.get('country', 's/d')}")
-        desc = (info.get("longBusinessSummary") or "")[:500]
-        if desc:
-            out.append(f"Descripción: {desc}...")
-        if abs((pd.Timestamp.today().normalize() - t).days) <= 7:
-            claves = {"trailingPE": "P/E", "forwardPE": "P/E fwd", "priceToBook": "P/VL",
-                      "profitMargins": "Margen neto", "returnOnEquity": "ROE",
-                      "debtToEquity": "Deuda/PN", "dividendYield": "Div. yield",
-                      "marketCap": "Market cap"}
-            mult = [f"{v}: {info[k]:,.2f}" for k, v in claves.items() if isinstance(info.get(k), (int, float))]
-            if mult:
-                out.append("Múltiplos actuales: " + " | ".join(mult))
-    except Exception as e:  # noqa: BLE001
-        out.append(f"(no se pudo leer el perfil: {e})")
-    try:
-        q = _trimestrales(tk)
-        if q is not None and not q.empty:
-            cols = [c for c in q.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=45)]
-            filas = [f for f in FILAS if f in q.index]
+    p = perfil(inst)
+    out = [f"### Fundamentos ({tk})", f"Qué es: {p['empresa']} | Sector: {p.get('sector') or 's/d'}"]
+    if p.get("etf"):
+        out.append("NO es una empresa: no tiene balances, ventas ni P/E. Su valor es el de lo que replica. Evaluá eso (tendencia "
+                   "larga, qué lo mueve, sus riesgos) y no inventes datos que no estén acá.")
+    else:
+        try:
+            m = multiplos(tk, hasta)
+            if m:
+                out.append("Valuación y salud (calculado con los últimos 4 trimestres publicados y el precio de hoy): "
+                           + " | ".join(f"{k}: {v[1]}" for k, v in m.items()))
+            if not m.get("P/E (12 meses)"):
+                out.append("No se pudo calcular el P/E (faltan trimestres o el balance está en otra moneda): decilo, no lo inventes.")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"(no se pudo calcular la valuación: {type(e).__name__})")
+        try:
+            q = _trimestrales(tk)
+            cols = _publicados(q, t)[:5]
+            filas = [f for f in FILAS if q is not None and f in q.index]
             if cols and filas:
-                tabla = (q.loc[filas, cols[:4]] / 1e6).round(1)
-                tabla.columns = [pd.Timestamp(c).strftime("%Y-%m") for c in tabla.columns]
-                out.append("Balances trimestrales publicados (millones, moneda del emisor):\n" + tabla.to_string())
-    except Exception as e:  # noqa: BLE001
-        out.append(f"(no se pudieron leer balances: {e})")
+                tabla = (q.loc[filas, cols] / 1e6).round(1)
+                tabla.columns = [pd.Timestamp(c).strftime("%Y-%m") for c in cols]
+                out.append("Balances trimestrales publicados (millones, moneda del emisor; el primero es el más nuevo y el último "
+                           "es de un año antes, sirve para comparar sin estacionalidad):\n" + tabla.to_string())
+        except Exception as e:  # noqa: BLE001
+            out.append(f"(no se pudieron leer balances: {type(e).__name__})")
     if inst.tipo == "cedear":
-        out.append("Nota impositiva: los dividendos de CEDEARs tienen retención en el exterior; "
-                   "el CEDEAR suma riesgo cambiario (CCL) además del de la empresa.")
+        out.append("Nota: el CEDEAR suma el riesgo del dólar CCL al de la empresa" +
+                   ("." if p.get("etf") else "; los dividendos tienen retención en el exterior."))
     return "\n".join(out) + "\n"

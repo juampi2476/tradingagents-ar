@@ -44,7 +44,7 @@ class PedidoBase(BaseModel):
 
 from tradingagents_ar import CONFIG
 from tradingagents_ar.agentes.grafo import TradingAgentsAR
-from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver
+from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver, resolver_analisis
 from tradingagents_ar import quant as quant_mod, quant_envio, mercado_ar
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
@@ -349,7 +349,7 @@ def _encolar(ped: Pedido, email_usuario: Optional[str], url_base: str) -> dict:
             en_curso = sum(1 for t in TRABAJOS.values() if t["estado"] in ("en_cola", "corriendo"))
             if en_curso >= 6:
                 raise HTTPException(429, "Hay muchos análisis en curso. Probá en unos minutos.")
-        inst = resolver(ped.ticker, ped.tipo or None)
+        inst = resolver_analisis(ped.ticker, ped.tipo or None)
     except Exception:
         planes.devolver_analisis(email_usuario)
         raise

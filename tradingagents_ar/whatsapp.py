@@ -39,6 +39,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from . import db
+from .agentes.decision import texto_niveles
 
 LOG = logging.getLogger(__name__)
 GRAPH = "https://graph.facebook.com"
@@ -418,9 +419,14 @@ def aviso_semanal(email: str, resultados: list, url: str) -> tuple[bool, str] | 
         if "decision" in r:
             d = r["decision"]
             largo.append(f"• *{r['ticker']}*: {d['decision']} · exposición {d['exposicion']:.0%} · "
-                         f"stop -{d['stop_loss_pct']:.1f}% · objetivo +{d['take_profit_pct']:.1f}%")
+                         f"stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]}")
     largo += ["", f"Informe completo: {url}", "No es asesoramiento financiero."]
     return avisar(email, "semanal", "ta_semanal", [hoy, " · ".join(partes), url], "\n".join(largo))
+
+
+def _largo_plazo(d: dict) -> str:
+    lp = (d.get("largo_plazo") or {}).get("decision")
+    return f"A largo plazo: {lp}\n" if lp else ""
 
 
 def aviso_analisis(email: str | None, res: dict, url: str) -> tuple[bool, str] | None:
@@ -429,7 +435,7 @@ def aviso_analisis(email: str | None, res: dict, url: str) -> tuple[bool, str] |
     d = res["decision"]
     corto = f"{d['decision']}, exposición {d['exposicion']:.0%}, confianza {d['confianza']:.0%}."
     largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n{d['decision']} · exposición {d['exposicion']:.0%} · "
-             f"confianza {d['confianza']:.0%}\nStop -{d['stop_loss_pct']:.1f}% · objetivo +{d['take_profit_pct']:.1f}% · "
+             f"confianza {d['confianza']:.0%}\n{_largo_plazo(d)}Stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · "
              f"horizonte {d['horizonte_dias']} días\n\n{str(d.get('resumen', ''))[:700]}\n\nInforme completo: {url}\n"
              "No es asesoramiento financiero.")
     return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)
