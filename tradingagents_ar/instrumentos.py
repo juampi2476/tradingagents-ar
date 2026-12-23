@@ -203,7 +203,10 @@ NOMBRES_CEDEAR = {"BABA": "Alibaba", "JD": "JD.com", "NIO": "NIO", "XPEV": "XPen
                   "IREN": "IREN", "MARA": "MARA Holdings", "RGTI": "Rigetti", "JMIA": "Jumia", "ARCO": "Arcos Dorados",
                   "DESP": "Despegar", "SATL": "Satellogic", "GPRK": "GeoPark", "LAC": "Lithium Americas", "NG": "NovaGold",
                   "PAAS": "Pan American Silver", "HMY": "Harmony Gold", "RACE": "Ferrari", "XP": "XP Inc", "ADGO": "Adecoagro",
-                  "E": "Eni", "TX": "Ternium", "ENPH": "Enphase", "MP": "MP Materials"}
+                  "E": "Eni", "TX": "Ternium", "ENPH": "Enphase", "MP": "MP Materials",
+                  "ANT": "Anthropic", "SPCX": "SpaceX", "XRX": "Xerox", "TS": "Tenaris", "AGRO": "Adecoagro",
+                  "CAAP": "Corporación América Airports", "BAYN.DE": "Bayer", "KOF": "Coca-Cola FEMSA", "PKX": "POSCO",
+                  "WB": "Weibo", "NOK": "Nokia", "BBVA": "BBVA", "BG": "Bunge", "AKO-B": "Embotelladora Andina"}
 # Ticker en BYMA -> ticker del original, cuando no se llaman igual. Verificado el 23/12/2026 contra los precios: para los 428
 # papeles del panel de CEDEARs, precio afuera × CCL / precio en BYMA da un ratio exacto.
 EXTERNO_DISTINTO = {"BRKB": "BRK-B", "DISN": "DIS", "BA.C": "BAC", "TXR": "TX", "ADGO": "AGRO", "XROX": "XRX", "WBO": "WB",

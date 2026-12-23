@@ -139,7 +139,7 @@ class TradingAgentsAR:
             df, tec = f_tec.result()
             d = {"df": df, "tecnico": tec, "fundamentos": f_fun.result(),
                  "noticias": f_n1.result() + "\n" + f_n2.result(),
-                 "macro": f_mac.result() + "\n" + f_n3.result(), "ficha": ficha}
+                 "macro": f_mac.result() + "\n" + f_n3.result(), "contexto": f_mac.result(), "ficha": ficha}
         d["original"] = original
         d["puntaje"] = _puntaje_tecnico(original.get("df", d["df"]))
         return d
@@ -195,7 +195,10 @@ class TradingAgentsAR:
         nombres_an = {"tecnico": "técnico", "fundamentos": "de fundamentos", "noticias": "de noticias",
                       "macro": "macro y de sentimiento" if inst.es_exterior else "macro argentino"}
         avisar("analistas", "Los 4 analistas (técnico, fundamentos, noticias y macro) trabajando a la vez")
-        tareas = {clave: pool.submit(self.llm.chat, sist, cab + datos, False, f"[mock {clave}] puntaje técnico {sc:+.2f}")
+        # el contexto es la base de los cuatro: sin estos números, los otros tres decían que "faltaban datos"
+        ctx = ("\n\n## CONTEXTO DEL MUNDO Y DE LA ARGENTINA (lo desarrolla otro analista: usalo para decir si tu lectura va a favor o en "
+               "contra, sin repetirlo)\n" + str(d.get("contexto") or "")) if d.get("contexto") else ""
+        tareas = {clave: pool.submit(self.llm.chat, sist, cab + datos + (ctx if clave != "macro" else ""), False, f"[mock {clave}] puntaje técnico {sc:+.2f}")
                   for clave, sist, datos in [("tecnico", P.ANALISTA_TECNICO, d["tecnico"]),
                                              ("fundamentos", P.ANALISTA_FUNDAMENTOS, d["fundamentos"]),
                                              ("noticias", P.ANALISTA_NOTICIAS, d["noticias"]),

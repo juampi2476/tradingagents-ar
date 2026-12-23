@@ -127,6 +127,82 @@ class TodosConSuOriginal(unittest.TestCase):
             self.assertAlmostEqual(mercado.factor_pesos(pd.DataFrame(), df, "ANT"), 17860 / df.Close.iloc[-1])
 
 
+class DecisionCoherente(unittest.TestCase):
+    def d(self, dec, sube, lat, baja):
+        from tradingagents_ar.agentes import decision
+        i = I.Instrumento("AAPL", "cedear", "AAPL.BA", "AAPL", 20, "Apple")
+        return decision.armar({"corto_plazo": {"decision": dec, "razon": "x"}, "largo_plazo": {"decision": "COMPRAR"}, "confianza": 0.9,
+                               "escenarios": {"sube": sube, "lateral": lat, "baja": baja}, "entrada": 100, "stop": 90, "objetivo": 130,
+                               "exposicion": 0.2, "horizonte_dias": 1, "resumen": "r"}, i, 100.0, 2.0)
+
+    def test_vender_y_comprar_piden_lo_mismo(self):
+        for dec, malo, bueno in (("VENDER", (0.35, 0.35, 0.3), (0.2, 0.25, 0.55)), ("COMPRAR", (0.3, 0.35, 0.35), (0.55, 0.25, 0.2))):
+            m, b = self.d(dec, *malo), self.d(dec, *bueno)
+            self.assertEqual((m["decision"], m["corto_plazo"]["decision"]), ("MANTENER", "MANTENER"))
+            self.assertIn("proponía " + dec, m["controles"][0])
+            self.assertEqual((b["decision"], b["confianza"]), (dec, 0.55))
+            self.assertEqual(m["largo_plazo"]["decision"], "COMPRAR")
+
+    def test_sin_escenarios_sigue_andando(self):
+        from tradingagents_ar.agentes import decision
+        i = I.Instrumento("AAPL", "cedear", "AAPL.BA", "AAPL", 20, "Apple")
+        r = decision.armar({"corto_plazo": {"decision": "VENDER"}, "confianza": 0.7}, i, 100.0, 2.0)
+        self.assertEqual((r["decision"], r["confianza"], r["horizonte_dias"]), ("VENDER", 0.7, 20))
+
+
+class BalancesDeLaSEC(unittest.TestCase):
+    """Micron el 23/12/2026: Yahoo no tenía el trimestre cerrado el 3/12. Datos reales presentados a la SEC, en millones."""
+    P = [("2025-08-29", "2025-11-27"), ("2025-08-29", "2026-02-26"), ("2025-11-28", "2026-02-26"), ("2025-08-29", "2026-05-28"),
+         ("2026-02-27", "2026-05-28"), ("2025-08-29", "2026-09-03"), ("2026-09-04", "2026-12-03")]
+
+    def h(self, vals):
+        return [{"start": a, "end": b, "val": v * 1e6, "filed": b, "form": "10-Q"} for (a, b), v in zip(self.P, vals) if v is not None]
+
+    def datos(self, tk, c):
+        d = {"NetIncomeLoss": [5240, 19025, 13785, 47268, 28243, 84969, 47211],
+             "RevenueFromContractWithCustomerExcludingAssessedTax": [13643, 37503, 23860, 78959, 41456, 133188, 63613],
+             "OperatingIncomeLoss": [6136, 22271, 16135, 55589, 33318, 99340, 52763],
+             "WeightedAverageNumberOfDilutedSharesOutstanding": [1138, 1140, 1142, 1142, 1145, 1143, 1146],
+             "NetCashProvidedByUsedInOperatingActivities": [8411, 20314, None, 45702, None, 89675, 48248],
+             "PaymentsToAcquirePropertyPlantAndEquipment": [5389, 11776, None, 19602, None, 30712, 13210]}
+        if c == "StockholdersEquity":
+            return [{"end": e, "val": v * 1e6, "filed": e, "form": "10-Q"} for e, v in
+                    (("2025-11-27", 58806), ("2026-05-28", 100724), ("2026-09-03", 138378), ("2026-12-03", 184197))]
+        return self.h(d[c]) if c in d else []
+
+    def test_micron_da_lo_mismo_que_la_fuente_externa(self):
+        from tradingagents_ar.datos import fundamentales as F, sec
+        yahoo = pd.DataFrame({pd.Timestamp(c): v for c, v in {"2026-08-31": [54229e6, 37701e6], "2026-05-31": [41456e6, 28243e6],
+                              "2026-02-28": [23860e6, 13785e6], "2025-11-30": [13643e6, 5240e6]}.items()}, index=["Total Revenue", "Net Income"])
+        hoy = pd.Timestamp.today().normalize().strftime("%Y-%m-%d")
+        px = pd.DataFrame({"Close": [769.32]}, index=[pd.Timestamp(hoy)])
+        with patch.object(sec, "_cik", return_value="1"), patch.object(sec, "_concepto", side_effect=self.datos), \
+                patch.object(F, "cacheado", side_effect=lambda k, f, ttl_horas=0: yahoo if k == "qfin|MU" else None), \
+                patch.object(mercado, "precios", return_value=px), patch.object(F.pd.Timestamp, "today", return_value=pd.Timestamp("2026-12-23")):
+            t = F._trimestrales("MU")
+            self.assertEqual(len(t.columns), 5)                                   # no duplica 31/08 con 03/09
+            m = F.multiplos("MU", "2026-12-23")
+        self.assertAlmostEqual(m["P/E (12 meses)"][0], 6.94, delta=0.05)          # StockAnalysis: 6,94
+        self.assertAlmostEqual(m["ROE"][0], 1.0448, delta=0.002)                  # 104,48%
+        self.assertAlmostEqual(m["Margen neto"][0], 0.6931, delta=0.0005)         # 69,31%
+        self.assertAlmostEqual(m["Margen operativo"][0], 0.7969, delta=0.0005)    # 79,69%
+        self.assertAlmostEqual(m["Precio / valor libro"][0], 4.77, delta=0.03)    # 4,77
+
+    def test_acumulados_y_correcciones(self):
+        from tradingagents_ar.datos import sec
+        q = sec.por_trimestre(self.datos("MU", "NetIncomeLoss"))
+        self.assertEqual(q["2026-09-03"], (84969 - 47268) * 1e6)                  # el 4.º trimestre solo sale del balance anual
+        r = sec.por_trimestre([{"start": "2025-07-01", "end": "2025-09-30", "val": v, "filed": f, "form": "10-Q"} for v, f in
+                               ((8332, "2026-10-30"), (8469, "2025-10-31"))])
+        self.assertEqual(r["2025-09-30"], 8332)
+
+    def test_si_la_sec_no_responde_queda_yahoo(self):
+        from tradingagents_ar.datos import fundamentales as F, sec
+        with patch.object(sec, "_cik", return_value=None):
+            y = pd.DataFrame({pd.Timestamp("2026-01-31"): [1.0]}, index=["Total Revenue"])
+            self.assertIs(F._con_sec("MU", "quarterly_financials", y), y)
+
+
 class Integral(unittest.TestCase):
     """Lo que apareció al comparar 22 activos con fuentes externas (23/12/2026)."""
 

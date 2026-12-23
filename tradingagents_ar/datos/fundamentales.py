@@ -21,7 +21,10 @@ from .cache import cacheado
 VENTAS = ["Total Revenue", "Operating Revenue"]      # Yahoo a veces trae solo la segunda
 FILAS = ["Total Revenue", "Operating Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
 BALANCE_EN_USD = {"MELI", "VIST", "GLOB", "MRVL", "SHOP", "RIO", "VALE", "GOLD", "PAAS", "NU", "CRWV",
-                  "ALAB", "MSTR", "RKLB", "APP", "ALNY", "ARCO", "SATL", "GPRK", "SNOW", "RIVN", "COIN"}
+                  "ALAB", "MSTR", "RKLB", "APP", "ALNY", "ARCO", "SATL", "GPRK", "SNOW", "RIVN", "COIN",
+                  "TS", "TX", "YPF", "PAM", "AGRO", "CAAP", "BRK-B"}
+# Cuántas acciones hay en cada papel que cotiza en Nueva York (el balance cuenta acciones, el precio es del papel).
+ACCIONES_POR_PAPEL = {"TS": 2, "TX": 10, "PAM": 25, "BRK-B": 1 / 1500}      # Berkshire informa en acciones clase A
 
 
 def _info(ticker):
@@ -38,7 +41,29 @@ def _yf(ticker: str, que: str):
         except Exception:  # noqa: BLE001
             return None
         return df if df is not None and not df.empty else None
-    return cacheado(f"qfin|{ticker}" if que == "quarterly_financials" else f"yf|{que}|{ticker}", bajar, ttl_horas=24)
+    df = cacheado(f"qfin|{ticker}" if que == "quarterly_financials" else f"yf|{que}|{ticker}", bajar, ttl_horas=24)
+    return _con_sec(ticker, que, df) if que.startswith("quarterly_") else df
+
+
+CLAVE = {"quarterly_financials": [["Total Revenue", "Operating Revenue"], ["Net Income Common Stockholders", "Net Income"]],
+         "quarterly_balance_sheet": [["Common Stock Equity", "Stockholders Equity"]],
+         "quarterly_cashflow": [["Free Cash Flow"]]}
+
+
+def _con_sec(ticker: str, que: str, df):
+    """Si a Yahoo le falta un trimestre (o un rubro clave), se completa con los balances oficiales de la SEC."""
+    if "." in ticker or "-USD" in ticker or que not in CLAVE:
+        return df
+    if df is not None:
+        cols = sorted(df.columns, reverse=True)[:4]
+        nuevo = (pd.Timestamp.today() - pd.Timestamp(cols[0])).days <= 80      # recién a las 2-3 semanas hay uno nuevo
+        if nuevo and len(cols) == 4 and all(_val(df, f, c) is not None for f in CLAVE[que] for c in cols):
+            return df
+    try:
+        from . import sec
+        return sec.completar(ticker, que, df)
+    except Exception:  # noqa: BLE001
+        return df
 
 
 def _trimestrales(ticker):
@@ -80,10 +105,11 @@ def balance_viejo(tk: str, hasta: str) -> str:
 def _en_usd(tk: str) -> bool:
     if tk in BALANCE_EN_USD:
         return True
-    if tk == "BRK-B":            # Yahoo cuenta las acciones equivalentes a la clase A: el múltiplo saldría mal
-        return False
     from .contexto import _sp500
-    return tk in _sp500()
+    if tk in _sp500():
+        return True
+    from . import sec
+    return "." not in tk and "-USD" not in tk and sec.presenta_trimestral(tk)
 
 
 def multiplos(tk: str, hasta: str) -> dict:
@@ -114,10 +140,17 @@ def multiplos(tk: str, hasta: str) -> dict:
     b = _yf(tk, "quarterly_balance_sheet")
     cb = _publicados(b, t)
     pn = _val(b, ["Common Stock Equity", "Stockholders Equity"], cb[0]) if cb else None
-    deuda = _val(b, "Total Debt", cb[0]) if cb else None
-    caja = _val(b, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"], cb[0]) if cb else None
+    # deuda y caja: del último balance que las traiga (la SEC completa solo el patrimonio), las dos de la misma fecha
+    cd = next((c for c in cb[:2] if _val(b, "Total Debt", c) is not None), None)
+    deuda = _val(b, "Total Debt", cd) if cd is not None else None
+    caja = _val(b, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"], cd) if cd is not None else None
     if pn and pn > 0 and neta is not None:
-        out["ROE"] = (neta / pn, pct(neta / pn))
+        # sobre el patrimonio promedio del año, como lo publican todos; si hace un año era negativo no significa nada
+        hace_un_ano = next((_val(b, ["Common Stock Equity", "Stockholders Equity"], c) for c in cb
+                            if 340 <= (pd.Timestamp(cb[0]) - pd.Timestamp(c)).days <= 390), None)
+        if hace_un_ano is None or hace_un_ano > 0:
+            base = (pn + (hace_un_ano or pn)) / 2
+            out["ROE"] = (neta / base, pct(neta / base))
     if pn and pn > 0 and deuda is not None and not banco:
         out["Deuda / patrimonio"] = (deuda / pn, f"{deuda / pn:.2f}")
     if deuda is not None and caja is not None and not banco:
@@ -135,6 +168,8 @@ def multiplos(tk: str, hasta: str) -> dict:
         _val(b, ["Ordinary Shares Number", "Share Issued"], cb[0]) if cb else None)
     if px.empty or not acc:
         return out
+    if tk != "BRK-B" or acc < 1e8:
+        acc /= ACCIONES_POR_PAPEL.get(tk, 1)
     precio = float(px["Close"].iloc[-1])
     cap = precio * acc
     out["Capitalización"] = (cap, f"US$ {cap / 1e9:,.0f} mil millones")
@@ -142,7 +177,11 @@ def multiplos(tk: str, hasta: str) -> dict:
         out["P/E (12 meses)"] = (cap / neta, f"{cap / neta:.1f}") if neta > 0 else (None, "pierde plata")
     if oper and oper > 0:
         out["Precio / resultado operativo"] = (cap / oper, f"{cap / oper:.1f}")
-    if neta and oper and neta > oper > 0:
+    porq = [_val(q, ["Net Income Common Stockholders", "Net Income"], c) for c in cols]
+    if neta and neta > 0 and max(porq) >= neta:
+        out["Aviso"] = (None, "toda la ganancia del año salió de un solo trimestre (en los otros tres, sumados, no ganó): el P/E "
+                              "no es representativo")
+    elif neta and oper and neta > oper > 0:
         out["Aviso"] = (None, "la ganancia neta supera a la operativa: hay ingresos extraordinarios y el P/E parece más barato de lo que es")
     if ventas:
         out["Precio / ventas"] = (cap / ventas, f"{cap / ventas:.1f}")

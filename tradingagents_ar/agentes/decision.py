@@ -13,6 +13,7 @@ SIN_FUT = {"LARGO": "LARGO", "COMPRAR": "LARGO", "LONG": "LARGO", "CORTO": "CORT
            "NEUTRAL": "NEUTRAL", "MANTENER": "NEUTRAL", "ESPERAR": "NEUTRAL"}
 MIN_ATR = 1.5          # un stop más cerca que 1,5 días normales salta por ruido
 MIN_RATIO = 1.5        # ganancia posible / pérdida posible, después de costos
+MIN_PROB = 0.4          # menos que esto no es "lo más probable"
 COSTO = {"exterior": 0.4}          # % ida y vuelta; el resto de los activos, 1,2 %
 
 
@@ -69,6 +70,14 @@ def _contexto(x) -> dict:
     return out
 
 
+def _escenarios(x) -> dict | None:
+    """{sube, lateral, baja} que suman 1, o None si no vinieron bien."""
+    v = [numero(x.get(k)) for k in ("sube", "lateral", "baja")] if isinstance(x, dict) else [None]
+    if any(n is None or n < 0 for n in v) or sum(v) <= 0:
+        return None
+    return dict(zip(("sube", "lateral", "baja"), (round(n / sum(v), 2) for n in v)))
+
+
 def armar(j: dict, inst, ultimo: float | None, atr: float | None = None) -> dict | None:
     """Decisión lista para mostrar. None si la respuesta de la IA no trae una acción que se entienda."""
     corto, largo = j.get("corto_plazo") or {}, j.get("largo_plazo") or {}
@@ -89,8 +98,25 @@ def armar(j: dict, inst, ultimo: float | None, atr: float | None = None) -> dict
          "stop_loss_pct": 0.0, "take_profit_pct": 0.0, "entrada": None, "stop": None, "objetivo": None, "niveles": False,
          "ratio": None, "controles": controles}
     abre = dec in ("COMPRAR", "LARGO", "CORTO")
+    esc = _escenarios(j.get("escenarios"))
+    if esc:
+        d["escenarios"] = esc
+        # la decisión tiene que coincidir con lo que la propia IA cree más probable, en las dos direcciones
+        a_favor, en_contra = {"COMPRAR": ("sube", "baja"), "LARGO": ("sube", "baja"), "VENDER": ("baja", "sube"),
+                              "CORTO": ("baja", "sube")}.get(dec, (None, None))
+        if a_favor and (esc[a_favor] <= esc[en_contra] or esc[a_favor] < MIN_PROB):
+            nueva = "NEUTRAL" if inst.es_futuro else "MANTENER"
+            motivo = (f"la propia IA le da {esc['sube'] * 100:.0f}% a que suba, {esc['lateral'] * 100:.0f}% a que quede parecido y "
+                      f"{esc['baja'] * 100:.0f}% a que baje")
+            d["controles"] = [f"La IA proponía {dec}, pero {motivo}: queda en {nueva}."]
+            d.update(decision=nueva, exposicion=0.0, confianza=max(esc.values()), horizonte_dias=max(d["horizonte_dias"], 20))
+            d["corto_plazo"] = {"decision": nueva, "razon": f"No hay una ventaja clara: {motivo}."}
+            d["resumen"] = f"Por ahora conviene esperar: {motivo}. Lo que veía el gestor: " + d["resumen"]
+            return d
+        d["confianza"] = esc[a_favor] if a_favor else max(esc.values())       # la confianza es esa probabilidad, no un número suelto
     if not abre:
         d["exposicion"] = 0.0
+        d["horizonte_dias"] = max(d["horizonte_dias"], 20)       # sin operación, "1 día" no significa nada
     if not ultimo or ultimo <= 0 or not abre:
         return d
     signo = -1 if dec == "CORTO" else 1

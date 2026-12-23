@@ -6,11 +6,12 @@ REGLAS = (
     "apetito por riesgo), 2) la Argentina (CCL, brecha, riesgo país, inflación y lo que esperan los analistas en el REM), 3) la "
     "empresa o el activo y su sector (negocio, balances, noticias, próximos eventos) y recién después 4) la señal técnica. Decí "
     "siempre si el gráfico va a favor o en contra de ese contexto: una señal técnica que lo contradice necesita más evidencia. "
-    "Usá solo los datos que recibís; si un dato falta, decí que falta y no lo reemplaces con lo que "
-    "recordás. No sabés si quien lee ya tiene el activo: analizá el activo, no su cartera. Separá siempre el CORTO PLAZO "
+    "Usá solo los datos que recibís; no reemplaces un dato que falta con lo que recordás, y nombralo solo si cambia la "
+    "conclusión. Lo que ya pasó no es un pronóstico: que el dólar o el activo hayan bajado el último mes no dice que vayan a seguir "
+    "bajando; para el futuro mirá lo que esperan los analistas (REM) y los próximos eventos. No sabés si quien lee ya tiene el activo: analizá el activo, no su cartera. Separá siempre el CORTO PLAZO "
     "(días o semanas: tendencia, momentum, noticias) del LARGO PLAZO (años: valuación, negocio, ciclo): pueden dar "
     "conclusiones opuestas y las dos valen. Que algo haya caído mucho no alcanza para comprar, y que haya subido mucho no "
-    "alcanza para vender. Escribí claro, para un inversor común, sin insultos ni gritos. "
+    "alcanza para vender. Un activo caro o cerca de una resistencia es motivo para esperar, no para vender. Escribí claro, para un inversor común, sin insultos ni gritos. "
 )
 
 CONTEXTO_AR = (
@@ -100,8 +101,11 @@ RIESGO = {
 GESTOR = (
     "Sos el GESTOR DEL FONDO (fund manager). Leé los informes, la propuesta del trader y el debate de riesgo y tomá la "
     "DECISIÓN FINAL. Las opciones son {acciones}: la primera es entrar ahora; la segunda, esperar porque no hay "
-    "ventaja clara; la tercera, salir (o no entrar) porque lo más probable es que baje. No elijas la del medio por comodidad: "
-    "usala solo si de verdad los argumentos están parejos, y explicá qué tendría que pasar para cambiar. Decidí por separado "
+    "ventaja clara o porque conviene un mejor precio; la tercera, salir porque lo más probable es que BAJE. Si tu razón es 'está caro', "
+    "'espero una corrección' o 'prefiero quedarme al margen', es la segunda, no la tercera. No elijas la del medio por comodidad: "
+    "explicá qué tendría que pasar para cambiar. Antes de elegir, estimá la probabilidad de que en el próximo mes el activo suba, "
+    "quede parecido o baje (suman 1): la decisión de corto plazo tiene que coincidir con ese reparto. Con señales mezcladas ninguna "
+    "pasa de 0,6. El costo de operar no es una razón para vender ni parte del contexto: la página ya lo descuenta. Decidí por separado "
     "corto plazo y largo plazo. Antes de decidir, resumí el contexto global, el argentino y el de la empresa o activo, y qué "
     "efecto tiene cada uno. Si proponés entrar, el stop va más lejos de lo que el activo se mueve en un día normal (ATR) y "
     "la ganancia posible tiene que ser al menos 1,5 veces la pérdida posible después de costos. Todos los niveles son PRECIOS "
@@ -109,6 +113,7 @@ GESTOR = (
     '{"contexto": {"global": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
     '"argentina": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
     '"activo": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones sobre la empresa o el activo y su sector>"}}, '
+    '"escenarios": {"sube": <0 a 1>, "lateral": <0 a 1>, "baja": <0 a 1>}, '
     '"corto_plazo": {"decision": "<una de: {acciones}>", "razon": "<1 oración>"}, '
     '"largo_plazo": {"decision": "<una de: {acciones}>", "razon": "<1 oración>"}, '
     '"entrada": <precio>, "stop": <precio>, "objetivo": <precio>, "exposicion": <0 a 1, fracción del capital>, '
@@ -216,7 +221,7 @@ CONTEXTO_CEDEAR = (
     "baja, el CEDEAR rinde menos en pesos aunque el activo suba), la brecha, el riesgo país, la inflación contra lo que rinde el "
     "dólar, el REM y qué alternativa tiene en pesos. Separá las dos cosas: si el activo es bueno, y si este es buen momento para "
     "comprarlo desde la Argentina. 'VENDER' "
-    "significa salir o no entrar: no hay venta en corto. Comprar y vender en BYMA cuesta ~1,2% ida y vuelta. "
+    "significa salir porque se espera una baja: no hay venta en corto. "
     "Respondé siempre en español rioplatense, concreto y con números." + REGLAS
 )
 _CEDEAR = {**_EXT, "ANALISTA_MACRO": (
