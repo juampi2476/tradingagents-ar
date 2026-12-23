@@ -63,6 +63,11 @@ def _completar_huecos(ticker: str, df: pd.DataFrame, fin: str) -> pd.DataFrame:
         h.index = pd.DatetimeIndex(h.index).tz_localize(None).normalize()
         g = h.groupby(level=0).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
         nuevas = g[g.index.isin(faltan)].dropna(subset=["Close"])
+        # los datos por hora no traen la subasta de cierre (Apple 22/12: 21,7 en vez de 32,5 millones): el volumen se corrige con
+        # lo que faltó en los otros días completos; si no hay con qué comparar, queda sin volumen antes que con uno falso
+        otros = [d for d in g.index if d in df.index and d < pd.Timestamp.today().normalize() and g.Volume[d] > 0 and df.Volume[d] > 0]
+        factor = float((df.Volume[otros] / g.Volume[otros]).median()) if len(otros) >= 3 else np.nan
+        nuevas = nuevas.assign(Volume=nuevas.Volume * factor)
         return pd.concat([df, nuevas]).sort_index() if len(nuevas) else df
     except Exception:  # noqa: BLE001
         return df
@@ -150,7 +155,9 @@ def _fmt(x, nd=2):
 def con_volumen_cerrado(d: pd.DataFrame) -> pd.Series:
     """Fila del último día para leer el volumen: si la rueda de hoy está en curso, la anterior (la de hoy está incompleta
     y siempre parecería que "no hay volumen")."""
-    return d.iloc[-2] if len(d) > 1 and d.index[-1].date() >= dt.date.today() else d.iloc[-1]
+    x = d.iloc[:-1] if len(d) > 1 and d.index[-1].date() >= dt.date.today() else d
+    con = x[x["Volume"].notna()] if "Volume" in x else x
+    return (con if len(con) else x).iloc[-1]
 
 
 CAMBIO = {".SA": ("BRL=X", False, "en San Pablo"), ".DE": ("EURUSD=X", True, "en Fráncfort")}   # par, si se multiplica, plaza

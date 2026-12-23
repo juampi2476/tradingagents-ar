@@ -24,7 +24,7 @@ BALANCE_EN_USD = {"MELI", "VIST", "GLOB", "MRVL", "SHOP", "RIO", "VALE", "GOLD",
                   "ALAB", "MSTR", "RKLB", "APP", "ALNY", "ARCO", "SATL", "GPRK", "SNOW", "RIVN", "COIN",
                   "TS", "TX", "YPF", "PAM", "AGRO", "CAAP", "BRK-B"}
 # Cuántas acciones hay en cada papel que cotiza en Nueva York (el balance cuenta acciones, el precio es del papel).
-ACCIONES_POR_PAPEL = {"TS": 2, "TX": 10, "PAM": 25, "BRK-B": 1 / 1500}      # Berkshire informa en acciones clase A
+ACCIONES_POR_PAPEL = {"TS": 2, "TX": 10, "PAM": 25, "YPF": 10, "BRK-B": 1 / 1500}      # Berkshire informa en acciones clase A
 
 
 def _info(ticker):

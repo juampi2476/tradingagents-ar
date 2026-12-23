@@ -188,6 +188,10 @@ class BalancesDeLaSEC(unittest.TestCase):
         self.assertAlmostEqual(m["Margen operativo"][0], 0.7969, delta=0.0005)    # 79,69%
         self.assertAlmostEqual(m["Precio / valor libro"][0], 4.77, delta=0.03)    # 4,77
 
+    def test_un_adr_puede_traer_varias_acciones(self):
+        from tradingagents_ar.datos import fundamentales as F
+        self.assertEqual([F.ACCIONES_POR_PAPEL[t] for t in ("YPF", "PAM", "TS", "TX")], [10, 25, 2, 10])
+
     def test_acumulados_y_correcciones(self):
         from tradingagents_ar.datos import sec
         q = sec.por_trimestre(self.datos("MU", "NetIncomeLoss"))
@@ -226,8 +230,21 @@ class Integral(unittest.TestCase):
                 return pd.DataFrame({"Open": [1, 2, 3], "High": [4, 9, 5], "Low": [1, .5, 2], "Close": [2, 3, 7], "Volume": [10, 20, 30]}, index=i)
         with patch.object(yf, "Ticker", T):
             r = mercado._completar_huecos("AAPL", d.drop([ayer, antes]), "")
-        self.assertEqual((r.Close[ayer], r.High[ayer], r.Volume[ayer]), (7, 9, 60))
+        self.assertEqual((r.Close[ayer], r.High[ayer]), (7, 9))
+        self.assertTrue(np.isnan(r.Volume[ayer]))       # sin otros días para comparar no se inventa el volumen
         self.assertNotIn(antes, r.index)
+
+    def test_volumen_del_dia_que_falta(self):
+        """Los datos por hora traen dos tercios del volumen: el día completado tiene que quedar con el volumen entero."""
+        dias = pd.bdate_range(end=pd.Timestamp.today().normalize() - pd.Timedelta(days=1), periods=8)
+        d = pd.DataFrame({c: 100.0 for c in ("Open", "High", "Low", "Close")}, index=dias).assign(Volume=30e6)
+        falta = dias[-2]
+        hs = pd.DatetimeIndex([x + pd.Timedelta(hours=k) for x in dias for k in (10, 11)]).tz_localize("America/New_York")
+        h = pd.DataFrame({c: 100.0 for c in ("Open", "High", "Low", "Close")}, index=hs).assign(Volume=10e6)
+        with patch("yfinance.Ticker") as t:
+            t.return_value.history.return_value = h
+            r = mercado._completar_huecos("AAPL", d.drop(falta), "")
+        self.assertAlmostEqual(r.Volume[falta], 30e6)
 
     def test_balance_atrasado_y_bancos(self):
         q = lambda f: pd.DataFrame([[1.0]], index=["Net Income"], columns=pd.to_datetime([f]))

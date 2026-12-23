@@ -5,14 +5,20 @@ publica el mismo día. Solo sirve para empresas que presentan 10-Q (las de EE.UU
 """
 from __future__ import annotations
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 
 from .cache import cacheado
 
-# La SEC pide que el programa se identifique
-CABECERA = {"User-Agent": "TradingAgents-AR (tradingagents-ar.onrender.com)", "Accept-Encoding": "gzip"}
+
+def _cabecera() -> dict:
+    """La SEC exige que el programa se identifique con un mail de contacto (si no, responde 403). Se carga en SEC_CONTACTO y no se
+    muestra en ningún lado."""
+    return {"User-Agent": f"TradingAgents-AR {os.getenv('SEC_CONTACTO') or 'tradingagents-ar.onrender.com'}", "Accept-Encoding": "gzip, deflate"}
+
+
 TABLAS = {
     "quarterly_financials": {
         "Total Revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenuesNetOfInterestExpense",
@@ -31,9 +37,12 @@ TABLAS = {
 def _bajar(url: str):
     import requests
     try:
-        r = requests.get(url, headers=CABECERA, timeout=12)
+        r = requests.get(url, headers=_cabecera(), timeout=12)
+        if not r.ok and r.status_code != 404:
+            print(f"[sec] {url.split('/')[-1]}: HTTP {r.status_code}")
         return r.json() if r.ok else None
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        print(f"[sec] {type(e).__name__}")
         return None
 
 
