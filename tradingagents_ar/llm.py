@@ -255,7 +255,10 @@ def _base(prov: str):
 # ----------------------------------------------------------------- cliente
 
 # Modelos chicos: sirven para resumir datos, no para debatir y decidir
-BASICO = re.compile(r"lite|small|mini\b|nano|instant|[-:]?(?:8|20|32)b\b", re.I)
+# (los modelos gratis de OpenRouter y Groq no cuentan: se saturan y cada consulta tardaba minutos)
+SIN_GRANDES = {"openrouter", "groq", "ollama"}
+_SIN_GRANDE_HASTA: dict = {}      # proveedor -> hasta cuándo no volver a buscarle un modelo grande
+BASICO = re.compile(r"lite|small|(?<!ge)mini\b|nano|instant|(?<!\d)(?:8|20|32)b\b", re.I)
 
 
 class LLM:
@@ -313,10 +316,11 @@ class LLM:
         errores = []
         if profundo and self.evitar_basicos:
             for prov in self.cadena:
-                if prov not in self._muertos:
+                if prov not in self._muertos and prov not in SIN_GRANDES and _SIN_GRANDE_HASTA.get(prov, 0) < time.time():
                     try:
                         return self._chat_proveedor(prov, sistema, usuario, True, solo_grandes=True)
                     except ErrorProveedor as e:      # no se descarta: todavía le quedan los modelos chicos
+                        _SIN_GRANDE_HASTA[prov] = time.time() + 3600
                         print(f"[llm] {prov}: sin modelo grande disponible ({str(e)[:100]})")
         for prov in self.cadena:
             if prov in self._muertos:

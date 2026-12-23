@@ -199,13 +199,34 @@ class DecisionPorProbabilidades(unittest.TestCase):
             if modelo in ("gemini-3.8-flash", "gemini-3.1-pro-preview"):
                 raise llm.ErrorModelo("quota")
             return modelo
-        with patch.dict(llm._AGOTADOS, clear=True), patch.object(llm, "configurado", lambda p: p in ("gemini", "mistral")), \
+        with patch.dict(llm._AGOTADOS, clear=True), patch.dict(llm._SIN_GRANDE_HASTA, clear=True), patch.object(llm, "configurado", lambda p: p in ("gemini", "mistral")), \
                 patch.object(llm, "listar_modelos", return_value=[]), patch.dict("os.environ", {"TA_EVITAR_BASICOS": "si"}):
             c = llm.LLM("auto")
             with patch.object(c, "_con_reintentos", side_effect=chat):
                 self.assertEqual(c.chat("", "", profundo=True), "mistral-large-latest")
                 self.assertEqual(c.chat("", "", profundo=False), "gemini-3.5-flash-lite")
                 self.assertNotIn("gemini", c._muertos)
+
+    def test_sin_modelo_grande_no_da_vueltas(self):
+        from tradingagents_ar import llm
+        for m, chico in (("gemini-3.8-flash", False), ("gemini-3.1-pro-preview", False), ("gemini-3.5-flash-lite", True), ("gpt-6-mini", True),
+                         ("mistral-large-latest", False), ("mistral-small-latest", True), ("llama-3.1-8b-instant", True), ("openai/gpt-oss-120b", False)):
+            self.assertEqual(bool(llm.BASICO.search(m)), chico, m)
+        vistos = []
+        def chat(prov, modelo, sis, usr, prof):
+            vistos.append(prov)
+            if prov == "mistral":
+                raise llm.ErrorProveedor("402")
+            if llm.BASICO.search(modelo):
+                return modelo
+            raise llm.ErrorModelo("quota")
+        with patch.dict(llm._AGOTADOS, clear=True), patch.dict(llm._SIN_GRANDE_HASTA, clear=True), \
+                patch.object(llm, "configurado", lambda p: p in ("gemini", "mistral", "openrouter", "groq")), \
+                patch.object(llm, "listar_modelos", return_value=[]), patch.dict("os.environ", {"TA_EVITAR_BASICOS": "si"}):
+            c = llm.LLM("auto")
+            with patch.object(c, "_con_reintentos", side_effect=chat):
+                self.assertEqual([c.chat("", "", profundo=True) for _ in range(3)], ["gemini-3.5-flash-lite"] * 3)
+        self.assertEqual((vistos.count("mistral"), "openrouter" in vistos), (1, False))
 
     def test_un_analisis_por_dia(self):
         from tradingagents_ar import seguimiento as S
