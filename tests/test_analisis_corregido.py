@@ -195,7 +195,7 @@ class DecisionPorProbabilidades(unittest.TestCase):
 
     def test_para_decidir_usa_un_modelo_grande(self):
         from tradingagents_ar import llm
-        def chat(prov, modelo, sis, usr, prof):
+        def chat(prov, modelo, sis, usr, prof, n=None):
             if modelo in ("gemini-3.8-flash", "gemini-3.1-pro-preview"):
                 raise llm.ErrorModelo("quota")
             return modelo
@@ -213,7 +213,7 @@ class DecisionPorProbabilidades(unittest.TestCase):
                          ("mistral-large-latest", False), ("mistral-small-latest", True), ("llama-3.1-8b-instant", True), ("openai/gpt-oss-120b", False)):
             self.assertEqual(bool(llm.BASICO.search(m)), chico, m)
         vistos = []
-        def chat(prov, modelo, sis, usr, prof):
+        def chat(prov, modelo, sis, usr, prof, n=None):
             vistos.append(prov)
             if prov == "mistral":
                 raise llm.ErrorProveedor("402")
@@ -243,6 +243,24 @@ class DecisionPorProbabilidades(unittest.TestCase):
             self.assertEqual(S._del_dia("AAPL", None, "2026-12-23", "rapido", correr)["n"], 2)
             self.assertTrue(olv.called)
             self.assertEqual(S._del_dia("AAPL", None, "2026-12-24", "rapido", correr)["n"], 3)
+
+
+class ModeloSaturado(unittest.TestCase):
+    def test_se_lo_espera_poco(self):
+        from tradingagents_ar import llm
+        vistos = []
+        def llamar(s, prov, modelo, *a):
+            vistos.append((modelo, llm._LIMITE.seg))
+            if "lite" in modelo:
+                return "ok"
+            raise llm.ErrorHTTP(503, "high demand")
+        with patch.dict(llm._AGOTADOS, clear=True), patch.dict(llm._SIN_GRANDE_HASTA, clear=True), patch.object(llm.time, "sleep"), \
+                patch.object(llm, "configurado", lambda p: p == "gemini"), patch.object(llm.LLM, "_llamar", llamar), \
+                patch.object(llm, "listar_modelos", return_value=["gemini-3.8-flash", "gemini-3.5-flash-lite"]), \
+                patch.dict("os.environ", {"TA_EVITAR_BASICOS": "si"}):
+            c = llm.LLM("auto")
+            self.assertEqual([c.chat("", "", profundo=True) for _ in range(2)], ["ok", "ok"])
+        self.assertEqual(vistos, [("gemini-3.8-flash", 60)] * 2 + [("gemini-3.5-flash-lite", 240)] * 2)
 
 
 class BalancesDeLaSEC(unittest.TestCase):

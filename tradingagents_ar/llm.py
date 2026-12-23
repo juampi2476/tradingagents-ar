@@ -257,6 +257,7 @@ def _base(prov: str):
 # Modelos chicos: sirven para resumir datos, no para debatir y decidir
 # (los modelos gratis de OpenRouter y Groq no cuentan: se saturan y cada consulta tardaba minutos)
 SIN_GRANDES = {"openrouter", "groq", "ollama"}
+_LIMITE = threading.local()       # segundos de espera de la consulta en curso (por hilo)
 _SIN_GRANDE_HASTA: dict = {}      # proveedor -> hasta cuándo no volver a buscarle un modelo grande
 BASICO = re.compile(r"lite|small|(?<!ge)mini\b|nano|instant|(?<!\d)(?:8|20|32)b\b", re.I)
 
@@ -353,7 +354,11 @@ class LLM:
         ultimo = None
         for modelo in lista:
             try:
-                texto = self._con_reintentos(prov, modelo, sistema, usuario, profundo)
+                _LIMITE.seg = 60 if solo_grandes else 240      # al modelo grande se lo espera poco: si está saturado, se sigue
+                try:
+                    texto = self._con_reintentos(prov, modelo, sistema, usuario, profundo, *([2] if solo_grandes else []))
+                finally:
+                    _LIMITE.seg = 240
                 self._modelo_ok[clave] = modelo
                 self.usados[(prov, modelo)] += 1
                 return texto
@@ -365,11 +370,13 @@ class LLM:
                     _AGOTADOS[(prov, modelo)] = time.time() + 6 * 3600   # sin cupo: no lo reintento por 6 h
                 elif any(x in txt for x in ("no longer", "not found", "deprecat", "decommission", "not available")):
                     _AGOTADOS[(prov, modelo)] = time.time() + 7 * 24 * 3600   # retirado
+                elif solo_grandes:
+                    _AGOTADOS[(prov, modelo)] = time.time() + 900      # saturado: no se lo busca de nuevo por 15 minutos
                 print(f"[llm] {prov}/{modelo} no sirve ({str(e)[:150]}); pruebo el siguiente")
         raise ErrorProveedor(f"ningún modelo respondió ({ultimo})")
 
-    def _con_reintentos(self, prov, modelo, sistema, usuario, profundo) -> str:
-        intentos = self.intentos
+    def _con_reintentos(self, prov, modelo, sistema, usuario, profundo, intentos: int | None = None) -> str:
+        intentos = intentos or self.intentos
         for n in range(intentos):
             try:
                 return self._llamar(prov, modelo, sistema, usuario, profundo)
@@ -415,7 +422,7 @@ class LLM:
             return "".join(getattr(b, "text", "") for b in r.content)
         if prov == "gemini":
             return self._gemini(modelo, sistema, usuario, profundo, temp)
-        params = {"model": modelo, "temperature": temp,
+        params = {"model": modelo, "temperature": temp, "timeout": getattr(_LIMITE, "seg", 240),
                   "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
         if profundo and PROVEEDORES[prov].get("razona") and CONFIG.get("esfuerzo_razonamiento"):
             params["reasoning_effort"] = CONFIG["esfuerzo_razonamiento"]
@@ -456,7 +463,7 @@ def _gemini_llamar(self, modelo, sistema, usuario, profundo, temp) -> str:
         cuerpo["generationConfig"]["thinkingConfig"] = {"thinkingLevel": esfuerzo}
     url = f"{GEMINI_NATIVO}/models/{modelo}:generateContent"
     for _ in range(3):
-        r = requests.post(url, json=cuerpo, timeout=240,
+        r = requests.post(url, json=cuerpo, timeout=getattr(_LIMITE, "seg", 240),
                           headers={"x-goog-api-key": _clave("gemini"), "content-type": "application/json"})
         if r.status_code == 400 and "thinking" in r.text.lower() and "thinkingConfig" in cuerpo["generationConfig"]:
             cuerpo["generationConfig"].pop("thinkingConfig")   # modelo sin ese parámetro: lo saco
