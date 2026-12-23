@@ -68,3 +68,28 @@ def cacheado(clave: str, funcion, ttl_horas: float = 12):
         if db is not None and time.time() - t0 > LENTO_SEG:
             db.cache_guardar(clave, valor)
     return valor
+
+
+def leer(clave: str, ttl_horas: float):
+    """Lo guardado con `guardar`, o None."""
+    return cacheado(clave, lambda: None, ttl_horas=ttl_horas)
+
+
+def guardar(clave: str, valor) -> None:
+    _a_disco(_ruta(clave), valor)
+    db = _db()
+    if db is not None:
+        db.cache_guardar(clave, valor)
+
+
+def olvidar(clave: str) -> None:
+    try:
+        os.remove(_ruta(clave))
+    except OSError:
+        pass
+    db = _db()
+    if db is not None:
+        try:
+            db.ejecutar("DELETE FROM cache_kv WHERE clave=?", (clave,))
+        except Exception:  # noqa: BLE001
+            pass

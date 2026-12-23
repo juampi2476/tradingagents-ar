@@ -10,7 +10,7 @@ import html
 import json
 import urllib.parse
 
-from .agentes.decision import TITULO_CONTEXTO, texto_niveles
+from .agentes.decision import TITULO_CONTEXTO, texto_niveles, texto_prob, titulo
 
 try:
     import markdown as _md
@@ -129,7 +129,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
   <div style="font-size:26px;font-weight:700;margin:4px 0">{html.escape(inst.get('ticker',''))}
     <span style="font-size:15px;font-weight:400;opacity:.8">{html.escape(str(inst.get('nombre','')))}</span></div>
   <div style="font-size:15px;opacity:.9">{linea_precio}</div>
-  <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{d['decision']}</div>
+  <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{titulo(d)}</div>
 </div>''']
     st, ob = texto_niveles(d)
     sd, ep = ("US$" if d.get("original") else sim), d.get("en_pesos") or {}
@@ -141,7 +141,11 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     lp, cp = d.get("largo_plazo") or {}, d.get("corto_plazo") or {}
     filas = []
     if cp.get("razon"):
-        filas.append(["Corto plazo (semanas)", f"<b>{d['decision']}</b>. {html.escape(cp['razon'])}"])
+        filas.append(["Corto plazo (semanas)", f"<b>{titulo(d)}</b>. {html.escape(cp['razon'])}"])
+    if d.get("escenarios"):
+        filas.append(["Probabilidades en un mes", texto_prob(d)])
+    if d.get("espera"):
+        filas.append(["Precio que haría cerrar la compra", nivel("espera")])
     if lp.get("decision"):
         filas.append(["Largo plazo (años)", f"<b>{lp['decision']}</b>. {html.escape(lp.get('razon') or '')}"])
     if d.get("entrada"):

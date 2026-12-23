@@ -73,6 +73,15 @@ def _completar_huecos(ticker: str, df: pd.DataFrame, fin: str) -> pd.DataFrame:
         return df
 
 
+def olvidar_precios(ticker_yahoo: str | None, hasta: str) -> None:
+    """Descarta los precios guardados de hoy, para volver a bajarlos si el mercado se movió fuerte."""
+    from .cache import olvidar
+    fin = pd.Timestamp(hasta)
+    for dias in (30, 120, 400):
+        if ticker_yahoo:
+            olvidar(f"yahoo|{ticker_yahoo}|{(fin - pd.Timedelta(days=dias)).strftime('%Y-%m-%d')}|{(fin + pd.Timedelta(days=1)).strftime('%Y-%m-%d')}")
+
+
 def precios(ticker_yahoo: str, hasta: str, dias: int = 400) -> pd.DataFrame:
     """OHLCV hasta la fecha `hasta` inclusive."""
     fin = pd.Timestamp(hasta)

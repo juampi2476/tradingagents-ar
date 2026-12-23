@@ -148,3 +148,35 @@ def serie_de_fondo(inst) -> tuple[str | None, str]:
     if sim:
         return sim, inst.nombre_busqueda
     return None, ""
+
+
+RUEDAS_MES, LARGO_PCT = 20, 10.0
+
+
+def vara(cierres: pd.Series | None, larga: pd.Series | None = None) -> dict:
+    """Qué cuenta como subir o bajar en un mes para ESTE activo (0,43 desvíos: reparte más o menos en tercios) y cuántas veces
+    pasó cada cosa en su historia. Así una probabilidad significa algo y después se puede controlar."""
+    c = cierres.dropna() if cierres is not None else pd.Series(dtype=float)
+    if len(c) < 30:
+        return {"umbral": 3.0, "historia": None}
+    def umbral(s):
+        return 0.43 * s.pct_change().rolling(60, min_periods=20).std() * RUEDAS_MES ** 0.5
+    u = float(umbral(c).iloc[-1])
+    out = {"umbral": round(max(u * 100, 0.5), 1), "historia": None}
+    l = larga.dropna() if larga is not None else pd.Series(dtype=float)
+    if len(l) >= 500:
+        r, uu = l.shift(-RUEDAS_MES) / l - 1, umbral(l)
+        ok = r.notna() & uu.notna()
+        out["historia"] = {"sube": round(float((r[ok] > uu[ok]).mean()), 2), "baja": round(float((r[ok] < -uu[ok]).mean()), 2)}
+        out["historia"]["lateral"] = round(1 - out["historia"]["sube"] - out["historia"]["baja"], 2)
+    return out
+
+
+def texto_vara(v: dict) -> str:
+    u, h = f"{v['umbral']:.1f}".replace(".", ","), v.get("historia")
+    t = (f"## Qué cuenta como subir o bajar\n- Próximo mes (20 ruedas): SUBE si gana más de {u}%, BAJA si pierde más de {u}%, LATERAL en el "
+         f"medio.\n- Próximos 12 meses: SUBE si gana más de {LARGO_PCT:.0f}%, BAJA si pierde más de {LARGO_PCT:.0f}%, LATERAL en el medio.\n")
+    if h:
+        t += (f"- En sus últimos años, en un mes cualquiera subió más que eso el {h['sube'] * 100:.0f}% de las veces, quedó parecido el "
+              f"{h['lateral'] * 100:.0f}% y bajó más que eso el {h['baja'] * 100:.0f}%. Es el punto de partida, no el pronóstico.\n")
+    return t

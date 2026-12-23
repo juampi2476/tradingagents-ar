@@ -150,6 +150,80 @@ class DecisionCoherente(unittest.TestCase):
         self.assertEqual((r["decision"], r["confianza"], r["horizonte_dias"]), ("VENDER", 0.7, 20))
 
 
+class DecisionPorProbabilidades(unittest.TestCase):
+    i = I.Instrumento("AAPL", "cedear", "AAPL.BA", "AAPL", 20, "Apple")
+
+    def j(self, s, l, b, **k):
+        return {"escenarios": {"sube": s, "lateral": l, "baja": b}, "escenarios_largo": {"sube": .6, "lateral": .2, "baja": .2},
+                "corto_plazo": {"razon": "c"}, "largo_plazo": {"razon": "l"}, "entrada": 100, "stop": 92, "objetivo": 125, "exposicion": .1,
+                "resumen": f"s{s}", **k}
+
+    def test_la_misma_vara_para_los_dos_lados(self):
+        for a in range(0, 101, 5):
+            for b in range(0, 101 - a, 5):
+                e = {"sube": a / 100, "lateral": (100 - a - b) / 100, "baja": b / 100}
+                x, y = D.regla(e), D.regla({**e, "sube": e["baja"], "baja": e["sube"]})
+                self.assertEqual({"COMPRAR": "VENDER", "VENDER": "COMPRAR"}.get(x[0], x[0]), y[0])
+                self.assertEqual({"alcista": "bajista", "bajista": "alcista"}.get(x[1], x[1]), y[1])
+
+    def test_promedia_y_avisa_si_no_coinciden(self):
+        d = D.combinar([self.j(.6, .25, .15), self.j(.55, .25, .2), self.j(.35, .4, .25)], self.i, 100.0, 2.0)
+        self.assertEqual((d["decision"], d["escenarios"], d["acuerdo"]), ("COMPRAR", {"sube": .5, "lateral": .3, "baja": .2}, {"iguales": 2, "total": 3}))
+        self.assertIn("2 dieron COMPRAR", d["controles"][0])
+        self.assertEqual((d["resumen"], d["largo_plazo"]["decision"]), ("s0.55", "COMPRAR"))
+
+    def test_sesgo_y_precio_de_espera(self):
+        d = D.combinar([self.j(.45, .4, .15, objetivo=112)], self.i, 100.0, 2.0)
+        self.assertEqual((D.titulo(d), d["exposicion"]), ("MANTENER · sesgo alcista", 0.0))
+        e = d["espera"]
+        self.assertTrue(92 < e < 100)
+        gana, pierde = (112 / e - 1) * 100 - 1.2, (1 - 92 / e) * 100 + 1.2
+        self.assertAlmostEqual(gana / pierde, 1.5, places=2)
+        self.assertEqual(D.titulo(D.combinar([self.j(.35, .35, .3)], self.i, 100.0, 2.0)), "MANTENER")
+
+    def test_respuestas_ilegibles(self):
+        self.assertIsNone(D.combinar([{}, {"escenarios": {"sube": "x"}}], self.i, 100.0, 2.0))
+        self.assertEqual(D.combinar([{}, self.j(60, 25, 15)], self.i, 100.0, 2.0)["decision"], "COMPRAR")      # en porcentaje también vale
+
+    def test_vara(self):
+        c = serie(1500, paso=0.0).Close * (1 + pd.Series(np.random.default_rng(1).normal(0, .02, 1500), index=serie(1500).index))
+        v = contexto.vara(c.tail(260), c)
+        self.assertAlmostEqual(sum(v["historia"].values()), 1, places=2)
+        self.assertGreater(v["umbral"], 2)
+        self.assertIn("SUBE si gana más de", contexto.texto_vara(v))
+        self.assertIsNone(contexto.vara(None)["historia"])
+
+    def test_para_decidir_usa_un_modelo_grande(self):
+        from tradingagents_ar import llm
+        def chat(prov, modelo, sis, usr, prof):
+            if modelo in ("gemini-3.8-flash", "gemini-3.1-pro-preview"):
+                raise llm.ErrorModelo("quota")
+            return modelo
+        with patch.dict(llm._AGOTADOS, clear=True), patch.object(llm, "configurado", lambda p: p in ("gemini", "mistral")), \
+                patch.object(llm, "listar_modelos", return_value=[]), patch.dict("os.environ", {"TA_EVITAR_BASICOS": "si"}):
+            c = llm.LLM("auto")
+            with patch.object(c, "_con_reintentos", side_effect=chat):
+                self.assertEqual(c.chat("", "", profundo=True), "mistral-large-latest")
+                self.assertEqual(c.chat("", "", profundo=False), "gemini-3.5-flash-lite")
+                self.assertNotIn("gemini", c._muertos)
+
+    def test_un_analisis_por_dia(self):
+        from tradingagents_ar import seguimiento as S
+        from tradingagents_ar.datos import cache
+        guardado, n, px = {}, [], [100.0]
+        def correr():
+            n.append(1)
+            return {"decision": {"decision": "MANTENER", "atr_pct": 2.0}, "n": len(n)}
+        with patch.object(cache, "leer", lambda k, t: guardado.get(k)), patch.object(cache, "guardar", guardado.__setitem__), \
+                patch.object(S, "_precio_byma", lambda t: px[0]), patch.object(mercado, "olvidar_precios") as olv, \
+                patch("tradingagents_ar.mercado_ar._live", return_value={}):
+            self.assertEqual([S._del_dia("AAPL", None, "2026-12-23", "rapido", correr)["n"] for _ in range(2)], [1, 1])
+            px[0] = 103.0
+            self.assertEqual(S._del_dia("AAPL", None, "2026-12-23", "rapido", correr)["n"], 2)
+            self.assertTrue(olv.called)
+            self.assertEqual(S._del_dia("AAPL", None, "2026-12-24", "rapido", correr)["n"], 3)
+
+
 class BalancesDeLaSEC(unittest.TestCase):
     """Micron el 23/12/2026: Yahoo no tenía el trimestre cerrado el 3/12. Datos reales presentados a la SEC, en millones."""
     P = [("2025-08-29", "2025-11-27"), ("2025-08-29", "2026-02-26"), ("2025-11-28", "2026-02-26"), ("2025-08-29", "2026-05-28"),

@@ -16,7 +16,8 @@ import traceback
 import uuid
 
 from . import db, notificar, reporte_mail
-from .agentes.decision import texto_niveles
+from .config import CONFIG
+from .agentes.decision import texto_niveles, titulo
 from .agentes.grafo import TradingAgentsAR
 
 ESTADO = {"corriendo": False, "inicio": None, "fin": None, "log": [], "enviados": 0, "errores": 0}
@@ -110,14 +111,52 @@ def avance(previo: dict | None, res: dict) -> dict | None:
     return out
 
 
+def _precio_byma(ticker: str) -> float | None:
+    from .instrumentos import _panel
+    for p in ("arg_cedears", "arg_stocks"):
+        try:
+            return float(_panel(p)[ticker]["c"]) or None
+        except (KeyError, TypeError, ValueError):
+            pass
+    return None
+
+
+def _del_dia(ticker: str, tipo: str | None, hoy: str, modo: str, correr) -> dict:
+    """Un solo análisis por activo y por día: dos personas (o la misma dos veces) ven la misma conclusión. Se rehace si el precio
+    se movió más de lo que se mueve en un día normal. No guarda nada personal."""
+    import copy
+    from .agentes.grafo import VERSION_ANALISIS
+    from .datos import cache, mercado
+    from .instrumentos import resolver_analisis
+    inst = resolver_analisis(ticker, tipo)
+    clave = f"analisis|{VERSION_ANALISIS}|{inst.ticker}|{inst.tipo}|{hoy}|{modo}"
+    ahora, previo = _precio_byma(inst.ticker), cache.leer(clave, 24)
+    if previo:
+        antes, normal = previo.get("precio_byma"), previo["res"]["decision"].get("atr_pct") or 3.0
+        if not (ahora and antes) or abs(ahora / antes - 1) * 100 <= normal:
+            return {**copy.deepcopy(previo["res"]), "hora_analisis": previo["hora"]}
+        for s in {inst.yahoo_local, inst.yahoo_externo}:
+            mercado.olvidar_precios(s, hoy)
+    res = correr()
+    hora = dt.datetime.now(AR).strftime("%H:%M")
+    cache.guardar(clave, {"res": copy.deepcopy(res), "precio_byma": ahora, "hora": hora})
+    return {**res, "hora_analisis": hora}
+
+
 def analizar_para(email: str | None, ticker: str, tipo: str | None, hoy: str, progreso=None,
                   proveedor: str | None = None, semanal: bool = False, modo: str = "rapido") -> dict:
     """Corre los agentes con el contexto del usuario y guarda el resultado en su memoria."""
     previo = db.ultimo_analisis(email, ticker) if email else None
-    ta = TradingAgentsAR(proveedor=proveedor, verbose=False)
-    res = ta.decidir(ticker, hoy, tipo, progreso=progreso, incluir_paquete=True,
-                     contexto_usuario=contexto_usuario(email, ticker), modo=modo)
-    res["proveedor"] = ta.llm.proveedor
+    ctx = contexto_usuario(email, ticker)
+
+    def correr():
+        ta = TradingAgentsAR(proveedor=proveedor, verbose=False)
+        r = ta.decidir(ticker, hoy, tipo, progreso=progreso, incluir_paquete=True, contexto_usuario=ctx, modo=modo)
+        r["proveedor"] = ta.llm.proveedor
+        return r
+    # si el inversor anotó su estrategia o eligió una IA, el análisis es suyo y no se comparte
+    compartible = not ctx and proveedor in (None, "", "auto") and CONFIG["proveedor"] == "auto"
+    res = _del_dia(ticker, tipo, hoy, modo, correr) if compartible else correr()
     res["avance"] = avance(previo, res)
     res["id"] = uuid.uuid4().hex       # 128 bits (enlace para compartir el informe)
     db.guardar_analisis(res["id"], email, res, semanal=semanal)
@@ -147,7 +186,7 @@ def _mail_semanal(email: str, resultados: list, url_base: str) -> tuple[str, str
         filas.append(f'''
 <div style="border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin:14px 0">
   <table width="100%"><tr><td style="font-size:20px;font-weight:800">{html.escape(r["ticker"])}</td>
-  <td align="right"><span style="background:{color};color:#fff;padding:6px 14px;border-radius:999px;font-weight:800">{d["decision"]}</span></td></tr></table>
+  <td align="right"><span style="background:{color};color:#fff;padding:6px 14px;border-radius:999px;font-weight:800">{titulo(d)}</span></td></tr></table>
   {f'<p style="font-size:12px;color:#6b7280;margin:6px 0">Tu estrategia: «{est}»</p>' if est else ''}
   <p style="font-size:14px;background:#f9fafb;padding:10px;border-radius:8px">{html.escape(av)}</p>
   <p style="font-size:13px">{html.escape(d["resumen"])}</p>

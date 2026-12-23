@@ -254,6 +254,10 @@ def _base(prov: str):
 
 # ----------------------------------------------------------------- cliente
 
+# Modelos chicos: sirven para resumir datos, no para debatir y decidir
+BASICO = re.compile(r"lite|small|mini\b|nano|instant|[-:]?(?:8|20|32)b\b", re.I)
+
+
 class LLM:
     def __init__(self, proveedor: str | None = None, respaldo: bool | None = None, intentos: int = 5):
         pedido = proveedor or CONFIG["proveedor"] or "auto"
@@ -280,6 +284,8 @@ class LLM:
             if respaldo:
                 self.cadena += [p for p in ORDEN_AUTO if p != pedido and configurado(p)]
         self.proveedor = self.cadena[0]
+        # en automático, para decidir se prefiere un modelo grande de otra IA antes que el chico de la primera
+        self.evitar_basicos = pedido == "auto" and os.getenv("TA_EVITAR_BASICOS", "si").lower() not in ("no", "0", "false")
         self._muertos: set = set()          # proveedores que fallaron del todo
         self._errores_modelo: list = []     # para explicar bien si todo falla
         self._modelo_ok: dict = {}          # (prov, profundo) -> modelo que anduvo
@@ -305,6 +311,13 @@ class LLM:
         if self.cadena == ["mock"]:
             return mock(usuario) if callable(mock) else (mock or "[mock] sin análisis")
         errores = []
+        if profundo and self.evitar_basicos:
+            for prov in self.cadena:
+                if prov not in self._muertos:
+                    try:
+                        return self._chat_proveedor(prov, sistema, usuario, True, solo_grandes=True)
+                    except ErrorProveedor as e:      # no se descarta: todavía le quedan los modelos chicos
+                        print(f"[llm] {prov}: sin modelo grande disponible ({str(e)[:100]})")
         for prov in self.cadena:
             if prov in self._muertos:
                 continue
@@ -323,11 +336,14 @@ class LLM:
                 "gratis en ⚙️ IA (por ejemplo Groq) y el análisis va a seguir con esa.")
         raise RuntimeError("Ninguna IA pudo responder. " + " | ".join(errores))
 
-    def _chat_proveedor(self, prov, sistema, usuario, profundo) -> str:
+    def _chat_proveedor(self, prov, sistema, usuario, profundo, solo_grandes: bool = False) -> str:
         clave = (prov, profundo)
         lista = candidatos(prov, profundo)
         if clave in self._modelo_ok:
             lista = [self._modelo_ok[clave]] + [m for m in lista if m != self._modelo_ok[clave]]
+        if solo_grandes:
+            ahora = time.time()
+            lista = [m for m in lista if not BASICO.search(m) and _AGOTADOS.get((prov, m), 0) < ahora]
         if not lista:
             raise ErrorProveedor("no hay modelos disponibles")
         ultimo = None

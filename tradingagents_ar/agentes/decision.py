@@ -13,6 +13,10 @@ SIN_FUT = {"LARGO": "LARGO", "COMPRAR": "LARGO", "LONG": "LARGO", "CORTO": "CORT
            "NEUTRAL": "NEUTRAL", "MANTENER": "NEUTRAL", "ESPERAR": "NEUTRAL"}
 MIN_ATR = 1.5          # un stop más cerca que 1,5 días normales salta por ruido
 MIN_RATIO = 1.5        # ganancia posible / pérdida posible, después de costos
+# La decisión sale de las probabilidades, con la misma vara para los dos lados
+PROB_ACCION = 0.5       # comprar pide 50% de suba (vender, 50% de baja)...
+VENTAJA = 0.2           # ...y 20 puntos más que lo contrario
+VENTAJA_SESGO = 0.15    # con menos convicción que eso se espera, pero se dice para qué lado se inclina
 MIN_PROB = 0.4          # menos que esto no es "lo más probable"
 COSTO = {"exterior": 0.4}          # % ida y vuelta; el resto de los activos, 1,2 %
 
@@ -76,6 +80,72 @@ def _escenarios(x) -> dict | None:
     if any(n is None or n < 0 for n in v) or sum(v) <= 0:
         return None
     return dict(zip(("sube", "lateral", "baja"), (round(n / sum(v), 2) for n in v)))
+
+
+def regla(esc: dict, es_futuro: bool = False) -> tuple[str, str | None]:
+    """(decisión, sesgo) a partir de las probabilidades."""
+    dif = round(esc["sube"] - esc["baja"], 4)
+    sesgo = "alcista" if dif >= VENTAJA_SESGO else "bajista" if dif <= -VENTAJA_SESGO else None
+    if abs(dif) >= VENTAJA and max(esc["sube"], esc["baja"]) >= PROB_ACCION:
+        return (("LARGO", "CORTO") if es_futuro else ("COMPRAR", "VENDER"))[dif < 0], sesgo
+    return "NEUTRAL" if es_futuro else "MANTENER", sesgo
+
+
+def _promedio(lista: list) -> dict | None:
+    lista = [e for e in lista if e]
+    return {k: round(sum(e[k] for e in lista) / len(lista), 2) for k in ("sube", "lateral", "baja")} if lista else None
+
+
+def combinar(respuestas: list, inst, ultimo: float | None, atr: float | None = None) -> dict | None:
+    """Une varias estimaciones del gestor: promedia las probabilidades, aplica la regla y usa el texto de la más parecida al
+    promedio. Si las estimaciones no coinciden entre sí, queda dicho. None si ninguna se pudo leer."""
+    from statistics import median
+    ok = [(j, _escenarios(j.get("escenarios"))) for j in respuestas if isinstance(j, dict)]
+    ok = [(j, e) for j, e in ok if e]
+    if not ok:
+        return None
+    esc = _promedio([e for _, e in ok])
+    dec, sesgo = regla(esc, inst.es_futuro)
+    j = dict(min(ok, key=lambda x: sum(abs(x[1][k] - esc[k]) for k in esc))[0])
+    for k in ("entrada", "stop", "objetivo", "exposicion"):
+        v = [n for n in (numero(x.get(k)) for x, _ in ok) if n is not None]
+        j[k] = median(v) if v else None
+    def bloque(k):
+        return dict(j[k]) if isinstance(j.get(k), dict) else {"razon": str(j.get(k) or "")}
+    largo = _promedio([_escenarios(x.get("escenarios_largo")) for x, _ in ok])
+    dl, sl = regla(largo, inst.es_futuro) if largo else (None, None)
+    j.update(escenarios=esc, corto_plazo={**bloque("corto_plazo"), "decision": dec}, largo_plazo={**bloque("largo_plazo"), "decision": dl})
+    d = armar(j, inst, ultimo, atr)
+    if d is None:
+        return None
+    votos = [regla(e, inst.es_futuro)[0] for _, e in ok]
+    d.update(sesgo=sesgo, sesgo_largo=sl, escenarios_largo=largo, acuerdo={"iguales": votos.count(dec), "total": len(votos)})
+    if len(votos) > 1 and votos.count(dec) < len(votos):
+        d["controles"].append(f"Se estimó {len(votos)} veces y {votos.count(dec)} dieron {dec}: la señal es floja, tomala con cuidado.")
+    if d["decision"] in ("MANTENER", "NEUTRAL") and sesgo == "alcista":
+        d["espera"] = _precio_espera(j, inst, ultimo, atr)
+    return d
+
+
+def _precio_espera(j: dict, inst, ultimo, atr) -> float | None:
+    """A qué precio la compra pagaría lo que se pide por el riesgo, con el stop y el objetivo de la IA. None si ya cierra al
+    precio de hoy (falta convicción, no precio) o si los niveles no sirven."""
+    s, o = numero(j.get("stop")), numero(j.get("objetivo"))
+    if not ultimo or s is None or o is None or not 0 < s < ultimo < o:
+        return None
+    c = COSTO.get(inst.tipo, 1.2) / 100
+    e = (o + MIN_RATIO * s) / ((1 + MIN_RATIO) * (1 + c))
+    return round(e, 4) if s + MIN_ATR * (atr or 0) <= e < ultimo * 0.995 else None
+
+
+def texto_prob(d: dict, largo: bool = False) -> str:
+    e = d.get("escenarios_largo" if largo else "escenarios")
+    return f"Sube {e['sube'] * 100:.0f}% · parecido {e['lateral'] * 100:.0f}% · baja {e['baja'] * 100:.0f}%" if e else ""
+
+
+def titulo(d: dict) -> str:
+    """La decisión como se muestra: 'MANTENER · sesgo alcista'."""
+    return d["decision"] + (f" · sesgo {d['sesgo']}" if d.get("sesgo") and d["decision"] in ("MANTENER", "NEUTRAL") else "")
 
 
 def armar(j: dict, inst, ultimo: float | None, atr: float | None = None) -> dict | None:

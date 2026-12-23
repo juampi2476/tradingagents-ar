@@ -14,9 +14,10 @@ from .cache import cacheado
 
 
 def _cabecera() -> dict:
-    """La SEC exige que el programa se identifique con un mail de contacto (si no, responde 403). Se carga en SEC_CONTACTO y no se
-    muestra en ningún lado."""
-    return {"User-Agent": f"TradingAgents-AR {os.getenv('SEC_CONTACTO') or 'tradingagents-ar.onrender.com'}", "Accept-Encoding": "gzip, deflate"}
+    """La SEC exige que el programa se identifique con un mail de contacto (si no, responde 403). Es el mismo desde
+    el que la página manda los informes; solo lo ve la SEC."""
+    mail = os.getenv("SEC_CONTACTO") or os.getenv("MAIL_REMITENTE") or os.getenv("GMAIL_USUARIO")
+    return {"User-Agent": f"TradingAgents-AR {mail or 'tradingagents-ar.onrender.com'}", "Accept-Encoding": "gzip, deflate"}
 
 
 TABLAS = {

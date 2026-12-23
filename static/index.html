@@ -2594,8 +2594,8 @@ function mostrar(res, mail){
   const O = P.senales, SR = O?.resumen;       // el activo original: es lo que se analiza
   if(O) $("#rPrecio").innerHTML = `US$ ${nf(SR.ultimo)} <span class="${cls(SR.var_1d)}" style="font-size:16px">${pc(SR.var_1d)}</span>`;
   $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
-  $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision;
-  $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
+  $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision + (d.sesgo && ["MANTENER","NEUTRAL"].includes(d.decision) ? " · sesgo " + d.sesgo : "");
+  $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.hora_analisis ? " " + esc(res.hora_analisis) : ""}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
   $("#rResumen").textContent = d.resumen;
   $("#rProv").textContent = res.proveedor === "mock" ? "modo prueba" : (res.llamadas_llm ? res.llamadas_llm + " llamadas a la IA" : "");
   const porProv = {}; (res.modelos || []).forEach(m => (porProv[m.nombre] = porProv[m.nombre] || []).push(m.modelo));
@@ -2612,9 +2612,11 @@ function mostrar(res, mail){
   const lp = d.largo_plazo || {}, cp = d.corto_plazo || {};
   const CTX = d.contexto || {}, TC = {global:"🌎 El mundo", argentina:"🇦🇷 La Argentina", activo:"🏢 La empresa o el activo"};
   $("#rContexto").innerHTML = Object.keys(TC).filter(x => CTX[x]).map(x => `<div class="param" style="margin-top:10px"><div class="k">${TC[x]} · <b class="${CTX[x].efecto === "a favor" ? "pos" : CTX[x].efecto === "en contra" ? "neg" : ""}">${esc(CTX[x].efecto)}</b></div><div class="sub" style="font-size:13.5px;line-height:1.5;margin-top:4px">${esc(CTX[x].texto)}</div></div>`).join("");
-  $("#rPlazos").innerHTML = lp.decision ? [["Corto plazo · semanas", d.decision, cp.razon], ["Largo plazo · años", lp.decision, lp.razon]].map(([t, x, r]) =>
-    `<div class="param"><div class="k">${t}</div><div class="v" style="font-size:16px">${x === "MANTENER" ? "MANTENER / ESPERAR" : esc(x)}</div><div class="sub">${esc(r || "")}</div></div>`).join("") : "";
+  $("#rPlazos").innerHTML = lp.decision ? [["Corto plazo · un mes", d.decision, cp.razon, d.escenarios, d.sesgo], ["Largo plazo · un año o más", lp.decision, lp.razon, d.escenarios_largo, d.sesgo_largo]].map(([t, x, r, pr, sg]) =>
+    `<div class="param"><div class="k">${t}</div><div class="v" style="font-size:16px">${x === "MANTENER" ? "MANTENER / ESPERAR" : esc(x)}${sg && ["MANTENER","NEUTRAL"].includes(x) ? " · sesgo " + esc(sg) : ""}</div>${pr ? `<div class="sub" style="margin:4px 0">Sube <b class="pos">${Math.round(pr.sube*100)}%</b> · parecido ${Math.round(pr.lateral*100)}% · baja <b class="neg">${Math.round(pr.baja*100)}%</b></div>` : ""}<div class="sub">${esc(r || "")}</div></div>`).join("") : "";
   $("#rControles").innerHTML = (d.controles || []).map(c => `<div class="sub" style="margin-top:8px">⚙️ Control automático: ${esc(c)}</div>`).join("")
+    + (d.espera ? `<div class="sub" style="margin-top:8px">🎯 La relación entre riesgo y ganancia cerraría cerca de ${CN} ${nf(d.espera)}${enP("espera")}</div>` : "")
+    + (d.medicion && d.escenarios ? `<div class="sub" style="margin-top:8px">“Sube” o “baja” en un mes quiere decir moverse más de ${nf(d.medicion.umbral_pct, 1)}%. ${d.medicion.historia ? `En su historia subió más que eso el ${Math.round(d.medicion.historia.sube*100)}% de los meses y bajó más el ${Math.round(d.medicion.historia.baja*100)}%. ` : ""}Son estimaciones de la IA, no certezas.</div>` : "")
     + (d.entrada ? `<div class="sub" style="margin-top:8px">Entrada: ${CN} ${nf(d.entrada)}${enP("entrada")}${d.ratio ? ` · se gana ${nf(d.ratio, 1)} por cada 1 que se arriesga, después de costos` : ""}</div>` : "");
   $("#pHor").textContent = d.horizonte_dias + " días";
 

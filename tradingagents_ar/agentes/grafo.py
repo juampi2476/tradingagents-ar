@@ -25,6 +25,8 @@ from ..datos import contexto, fundamentales, macro, mercado, noticias, rofex
 from . import decision as D
 from . import prompts as P_BASE
 
+VERSION_ANALISIS = "2026-12-23-prob-v1"      # cambiarla descarta los análisis del día ya guardados
+
 
 def _nota_exterior(inst: Instrumento) -> str:
     """Cómo lo compra un inversor argentino: si tiene CEDEAR en BYMA, decirlo."""
@@ -258,21 +260,36 @@ class TradingAgentsAR:
         avisar("gestor", "El gestor del fondo toma la decisión final")
         pedido = (f"{cab}## Informes\n{informes}\n\n## Plan\n{plan}\n\n## Propuesta del trader\n{propuesta}\n\n"
                   f"## Debate de riesgo\n{hist_r}")
+        vara = self._vara(inst, d, fecha)
+        pedido += "\n\n" + contexto.texto_vara(vara)
+        # se estima varias veces y se promedia: una sola respuesta de la IA cambiaba de una corrida a otra
+        n = 1 if posicion_actual is not None or self.llm.cadena == ["mock"] else max(1, int(CONFIG.get("estimaciones_gestor", 3)))
         dec = None
         for intento in range(2):
-            aviso = "" if not intento else ("\n\nTu respuesta anterior no se pudo leer. Devolvé solo el bloque json y usá "
-                                            f"exactamente una de estas palabras en cada decisión: {acciones}.")
-            resp = self.llm.chat(P.GESTOR.replace("{acciones}", acciones), pedido + aviso, profundo=True,
-                                 mock=lambda _: _mock_json(sc, inst, ultimo))
-            dec = D.armar(extraer_json(resp), inst, ultimo, atr)
+            aviso = "" if not intento else ("\n\nTu respuesta anterior no se pudo leer. Devolvé solo el bloque json, con 'escenarios' y "
+                                            "'escenarios_largo' en números de 0 a 1.")
+            fs = [pool.submit(self.llm.chat, P.GESTOR, pedido + aviso, True, lambda _: _mock_json(sc, inst, ultimo)) for _ in range(n)]
+            resp, fallo = [], None
+            for f in fs:
+                try:
+                    resp.append(extraer_json(f.result()))
+                except RuntimeError as e:        # si una de las tres falla, valen las otras
+                    fallo = e
+            if not resp:
+                raise fallo
+            dec = D.combinar(resp, inst, ultimo, atr)
             if dec:
                 break
         if not dec:       # mejor avisar que inventar un "mantener"
             raise ValueError("La IA no devolvió una decisión que se pueda leer. Probá de nuevo en unos minutos.")
+        # con esto, dentro de 20 ruedas se puede controlar si acertó
+        dec["medicion"] = {"simbolo": orig["simbolo"] if orig else inst.yahoo_local, "precio": ultimo, "umbral_pct": vara["umbral"],
+                           "ruedas": contexto.RUEDAS_MES, "historia": vara["historia"], "version": VERSION_ANALISIS}
+        dec["atr_pct"] = round(atr / ultimo * 100, 2) if atr and ultimo else None
         if orig:             # la decisión es sobre el original; en pesos se muestra el equivalente de hoy
             f = mercado.factor_pesos(d["df"], orig["df"], inst.ticker)
             dec["original"] = {"simbolo": orig["simbolo"], "nombre": orig["nombre"], "moneda": "USD"}
-            dec["en_pesos"] = {k: round(dec[k] * f, 2) if f and dec.get(k) else None for k in ("entrada", "stop", "objetivo")}
+            dec["en_pesos"] = {k: round(dec[k] * f, 2) if f and dec.get(k) else None for k in ("entrada", "stop", "objetivo", "espera")}
         self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
         if not dec["contexto"]:
             self._log("[gestor] no devolvió el contexto")
@@ -286,6 +303,15 @@ class TradingAgentsAR:
             res["paquete"] = f_paquete.result()
         pool.shutdown(wait=False)
         return res
+
+    def _vara(self, inst, d: dict, fecha: str) -> dict:
+        try:
+            df = (d.get("original") or {}).get("df", d.get("df"))
+            sim = contexto.serie_de_fondo(inst)[0] or inst.yahoo_local
+            larga = None if inst.es_bono or inst.es_futuro or not sim else contexto._cierre(sim, fecha, 365 * 6)
+            return contexto.vara(df["Close"] if df is not None and not df.empty else None, larga)
+        except Exception:  # noqa: BLE001
+            return {"umbral": 3.0, "historia": None}
 
     def _log(self, s):
         if self.verbose:
@@ -328,9 +354,12 @@ def _mock_accion(sc, inst):
 def _mock_json(sc, inst, ultimo=None):
     a, u = _mock_accion(sc, inst), ultimo or 100.0
     s = -1 if a == "CORTO" else 1
+    arriba, abajo = {"sube": .6, "lateral": .25, "baja": .15}, {"sube": .15, "lateral": .25, "baja": .6}
     return "```json\n" + json.dumps({
         "contexto": {k: {"efecto": "neutral", "texto": "prueba"} for k in ("global", "argentina", "activo")},
-        "corto_plazo": {"decision": a, "razon": "prueba"}, "largo_plazo": {"decision": a, "razon": "prueba"},
+        "corto_plazo": {"razon": "prueba"}, "largo_plazo": {"razon": "prueba"},
+        **{k: {"COMPRAR": arriba, "LARGO": arriba, "VENDER": abajo, "CORTO": abajo}.get(a, {"sube": .3, "lateral": .4, "baja": .3})
+           for k in ("escenarios", "escenarios_largo")},
         "entrada": u, "stop": u * (1 - s * .10), "objetivo": u * (1 + s * .30), "exposicion": round(min(abs(sc), 1), 2),
         "horizonte_dias": 20, "confianza": 0.5,
         "resumen": f"Decisión de prueba (mock) con puntaje técnico {sc:+.2f}."}) + "\n```"
