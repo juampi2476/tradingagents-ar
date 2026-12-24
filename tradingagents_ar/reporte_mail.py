@@ -112,12 +112,20 @@ def _evaluacion(d: dict) -> list:
     s = p.get("simple") or {"texto": p["resumen"], "favor": [], "contra": []}
     lado = lambda t, xs, c: (f'<td valign="top" width="50%" style="padding:12px;background:{c};border-radius:12px;font-size:14px"><b>{t}</b>'  # noqa: E731
                              + ("".join(f'<p style="margin:9px 0 0"><b>{e(x["que"])}</b><br><span style="font-size:13px;color:#4b5563">{e(x["porque"])}</span></p>' for x in xs) or '<p style="margin:7px 0 0;color:#6b7280">Nada fuerte por ahora.</p>') + "</td>")
+    es = p.get("escenarios")
+    if es:          # bonos y letras: cuánta plata queda en cada caso, sin rango estadístico
+        plata = lambda x: f"{e(es['moneda'])} {_num(x, 0)}"  # noqa: E731
+        quedaria = (f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. Si ponés {plata(es["base"])} ({e(p["nombre"].lower())}):</p>'
+                    + _tabla([[e(c["que"]), f"<b>{plata(c['valor'])}</b>"] for c in es["casos"]] + [[e(es["malo"]), "<b style='color:#dc2626'>podés perder gran parte</b>"]])
+                    + f'<p style="{gris};margin:6px 0">{e(es["nota"])}</p>')
+    else:
+        quedaria = (f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. {r["acierto"]}, $ 100.000 terminarían entre '
+                    f'<b>$ {_num(100000 * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>$ {_num(100000 * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
+                    + (", si el dólar no cambia" if f else "") + ". También puede ser peor.</p>")
     out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción ni un consejo.</p>',
            f'<p style="font-size:17px;line-height:1.6;margin:14px 0">{e(s["texto"])}</p>',
            f'<table width="100%" cellspacing="6"><tr>{lado("👍 A favor", s["favor"], "#f0fdf4")}{lado("👎 En contra", s["contra"], "#fff1f2")}</tr></table>',
-           f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. {r["acierto"]}, $ 100.000 terminarían entre '
-           f'<b>$ {_num(100000 * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>$ {_num(100000 * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
-           + (", si el dólar no cambia" if f else "") + ". También puede ser peor.</p>",
+           quedaria,
            '<h2 style="font-size:18px;margin:26px 0 8px;border-top:1px solid #e5e7eb;padding-top:18px">Si querés profundizar</h2>',
            f'<div style="background:#f9fafb;padding:14px;border-radius:12px"><b style="font-size:18px">Puntaje: {p["puntaje"]} de 100</b>'
            f'<p style="font-size:14px;margin:8px 0 0">{e(d["resumen"])}</p>'
@@ -128,13 +136,18 @@ def _evaluacion(d: dict) -> list:
         f'<h3 style="font-size:15px;margin:16px 0 4px">{x["nombre"]}: {x["puntos"]} de 100 <span style="{gris}">pesa {x["peso"]:.0f}%</span></h3>'
         + (f'<p style="font-size:13px;margin:4px 0">{e(d["porque"][x["id"]])}</p>' if d["porque"].get(x["id"]) else "")
         + _tabla([[f"{e(y['nombre'])}<br><b>{e(y['valor'])}</b>", f"<b>{y['lectura']}</b>. {e(y['porque'])}"] for y in x["datos"]]) for x in p["partes"])
-    out.append(_seccion(f"Por qué {p['decision']} a {p['nombre']}", por))
+    out.append(_seccion(f"Por qué {p['decision']}{' a ' if p['plazo'] != 'venc' else ': '}{p['nombre'].lower()}", por))
+    b = d.get("bono")
+    if b:
+        out.append(_seccion("TIR contra otros bonos", _tabla([[f"<b>{x['ticker']}</b>" + (" (dual)" if x.get("dual") else ""), *([e(x["ley"])] if x["ley"] else []), f"{x['vence'][8:]}/{x['vence'][5:7]}/{x['vence'][:4]}", f"<b>{'+' if b['tipo'] == 'cer' and x['tir'] > 0 else ''}{_num(x['tir'] + 1e-9, 1)}%</b>", f"{'hasta ' if x.get('aprox') else ''}{_num(x['anos'], 1)} años"] for x in b["comparar"][:6]],
+                                                              ["Bono", *(["Ley"] if b["ley"] else []), "Vence", "TIR", "Recuperás la plata en"])))
     filas = [[f"Dónde suele terminar ({r['acierto'].lower()})", f"de {nivel(r['bajo'])} a {nivel(r['alto'])}<br>{_signo(r['bajo_pct'])} a {_signo(r['alto_pct'])}"]]
     if p.get("stop"):
         filas += [["Entrada", nivel(p["entrada"])], ["Stop", f"{nivel(p['stop'])} · -{_num(p['stop_pct'], 1)}%"], ["Objetivo", f"{nivel(p['objetivo'])} · +{_num(p['objetivo_pct'], 1)}%"],
                   ["Relación", f"Si llega al objetivo se gana {_num(p['ratio'], 1)} por cada 1 que se arriesga, ya con comisiones"]]
     filas += [[f"Pasaría a {c}", f"cerca de {nivel(v)}, si todo lo demás sigue igual"] for c, v in p["cambia"].items()]
-    out.append(_seccion("Precios", _tabla(filas)))
+    if not b:
+        out.append(_seccion("Precios", _tabla(filas)))
     out.append(_seccion("En otros plazos", _tabla([[x["nombre"], f"<b style='color:{COLORES[x['decision']]}'>{x['decision']}</b>", f"{x['puntaje']} de 100"] for x in d["plazos"].values()])))
     if p.get("si_pasa"):
         out.append(_seccion(f"Qué lo haría cambiar (hoy: {p['puntaje']} puntos)", _tabla([[e(c["que"]), f"{c['puntaje']} puntos", f"<b style='color:{COLORES[c['decision']]}'>{c['decision']}</b>"] for c in p["si_pasa"]])))
@@ -267,7 +280,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
 
     # ---- indicadores
     rs = sen.get("resumen") or r
-    if rs:
+    if rs and rs.get("rsi") is not None:       # un bono sin serie de precios no los tiene
         partes.append(_seccion("Indicadores técnicos" + html.escape(de_que) + (" (en dólares)" if sen else ""), _tabla([
             ["Retorno 20 ruedas", _signo(rs.get("ret_20d"))], ["Retorno 60 ruedas", _signo(rs.get("ret_60d"))],
             ["RSI 14", _num(rs.get("rsi"), 1)], ["MFI 14", _num(rs.get("mfi"), 1)],

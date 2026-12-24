@@ -91,6 +91,8 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .resumen{font-size:14.5px;line-height:1.6;color:#cfd4ea;margin-top:14px;background:rgba(255,255,255,.03);border:1px solid var(--borde);padding:12px 14px;border-radius:12px}
 .params{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 #resultado .top,#p-rie .g2,#p-como .g2{align-items:start}
+.bo-p{display:flex;align-items:flex-end;gap:8px;height:190px;overflow-x:auto;padding-top:6px}.bo-p div{flex:1 0 40px;text-align:center;font-size:11.5px;white-space:nowrap;color:var(--mut)}.bo-p b{display:block;color:var(--txt);font-size:13px;margin-bottom:4px}.bo-p i{display:block;background:rgba(120,215,201,.5);border-radius:6px 6px 2px 2px;margin-bottom:6px}.bo-p div:first-child i{background:#4ade80}
+@media(max-width:640px){.bo-t .bo-ve{display:none}.bo-t td,.bo-t th{padding-left:6px;padding-right:6px}}.bo-t td{white-space:nowrap}.bo-t tr.yo td{background:rgba(120,215,201,.1)}.bo-van summary{cursor:pointer;font-weight:700;font-size:16px;padding:4px 0}.bo-van input{width:110px;font-size:18px;font-weight:700;text-align:right}
 #resultado.uno>.top:first-child{grid-template-columns:1fr}
 #resultado.corto #evDet,#resultado.corto #kpis,#resultado.corto #tabs,#resultado.corto .panel,#resultado.corto #rIA{display:none}
 .ev-s{font-size:18px;line-height:1.6;margin:18px 0 20px;max-width:760px}
@@ -1390,8 +1392,8 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <div id="iaBox"><label for="ia" style="display:flex;justify-content:space-between">Motor de IA <a href="#" onclick="abrirPanel();return false" style="font-size:12px">⚙️ configurar IA</a></label><select id="ia"></select><div class="nota" id="iaNota" style="margin-top:6px"></div></div>
       <div id="claveBox" class="oculto"><label for="clave">Código de acceso</label><input id="clave" type="password" placeholder="••••••"></div>
       <label for="plazo">¿A cuánto tiempo lo querés analizar?</label>
-      <select id="plazo"><option value="1d">1 día</option><option value="1s">1 semana</option><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1a" selected>1 año</option></select>
-      <div class="nota" style="margin-top:6px">El informe trae los seis plazos. La IA explica a fondo el que elijas. En bonos y futuros el plazo no se usa.</div>
+      <select id="plazo"><option value="1d">1 día</option><option value="1s">1 semana</option><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1a" selected>1 año</option><option value="venc">Hasta que vence (solo bonos y letras)</option></select>
+      <div class="nota" style="margin-top:6px">El informe trae todos los plazos. La IA explica a fondo el que elijas. Los bonos se miran a un mes o más. En futuros el plazo no se usa.</div>
       <label for="modo">Velocidad</label>
       <select id="modo"><option value="rapido" selected>Rápido · 1 ronda de debate</option><option value="completo">Completo · 2 rondas de debate</option></select>
       <button class="btn" id="btn" type="submit" disabled>Conectando…</button>
@@ -1448,6 +1450,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <button class="tab ev-si" data-p="pq">🧠 El porqué</button>
       <button class="tab ev-si" data-p="rie">🛡️ Riesgo</button>
       <button class="tab ev-no" data-p="anal">🧠 Análisis</button>
+      <button class="tab ev-bo oculto" data-p="tir">⚖️ TIR y VAN</button>
       <button class="tab" data-p="fun">🏢 Fundamentos</button>
       <button class="tab" data-p="not">📰 Noticias</button>
       <button class="tab" data-p="mac">🌎 Macro</button>
@@ -1495,6 +1498,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     <div class="panel" id="p-pq"></div>
     <div class="panel" id="p-rie"></div>
     <div class="panel" id="p-como"></div>
+    <div class="panel" id="p-tir"></div>
     <div class="panel" id="p-anal">
       <div class="g2" style="margin-bottom:16px">
         <div class="card" style="border-top:3px solid var(--cian)"><div class="ctit"><h4>🎯 Plan de inversión</h4><span class="sub">facilitador del debate</span></div><div class="md" id="aPlan"></div></div>
@@ -2723,9 +2727,58 @@ function verDetalle(abrir, callado){
 }
 function irDetalle(t){ verDetalle(true, true); tab(t); $("#tabs").scrollIntoView({behavior:"smooth"}); }
 // ---------- evaluación por plazos (puntaje fijo; la IA lo explica)
-var PLZ = null;
+var PLZ = null, VAN_T = {};
 const evCol = x => x >= 60 ? "#4ade80" : x > 40 ? "#fbbf24" : "#fb7185", evLec = t => `<em style="color:${{"a favor":"#4ade80","en contra":"#fb7185"}[t] || "#fbbf24"}">${esc(t)}</em>`;
-const EV_IC = {tendencia:"📈", empresa:"🏢", precio:"🏷️", contexto:"🌎"};
+const EV_IC = {tendencia:"📈", empresa:"🏢", precio:"🏷️", contexto:"🌎", tir:"💰", pago:"🏛️", tiempo:"⏱️", alternativas:"⚖️"};
+// ---------- bonos y letras: TIR contra otros, y el VAN con la tasa que escribe cada persona
+const fDia = f => f.slice(0, 10).split("-").reverse().join("/"), aA = k => k === "venc" ? "si lo guardás hasta que vence" : "a " + RES.decision.plazos[k].nombre;
+const boAnos = x => x < .12 ? Math.round(x * 365) + " días" : x < .96 ? Math.round(x * 12) + " meses" : x < 1.05 ? "1 año" : nf(x, 1) + " años";
+// lo que ganás hoy por encima de la tasa que exigís, por cada `base` invertido. A su propia TIR da cero.
+function boVan(fl, tasa, base){ return fl && fl.length ? base * (fl.reduce((s, [t, c]) => s + c / Math.pow(1 + tasa / 100, t), 0) - 1) : null; }
+function boTasa(){ const v = String($("#vanTasa")?.value ?? "").trim().replace(",", "."); return v === "" || !Number.isFinite(+v) || +v <= -50 || +v > 300 ? null : +v; }
+function boPintarVan(){
+  const d = RES.decision, B = d.bono, r = boTasa(), M = d.moneda, celda = v => v == null ? "—" : Math.abs(v) < .5 ? M + " 0" : `${v > 0 ? "+" : "−"}${M} ${nf(Math.abs(v), 0)}`;
+  const vs = B.comparar.map(x => r == null ? null : boVan(x.flujos, r, B.base));
+  document.querySelectorAll("#vanFilas [data-v]").forEach((c, i) => { c.textContent = celda(vs[i]); c.className = vs[i] == null || Math.abs(vs[i]) < .5 ? "" : vs[i] > 0 ? "pos" : "neg"; });
+  const rt = String(r).replace(".", ","), yo = vs[0], tx = $("#vanTexto"), ref = B.referencia, malo = $("#vanTasa").value.trim() && r == null;
+  tx.innerHTML = malo ? "Escribí un porcentaje, por ejemplo 9,5." : r == null ? "Escribí tu tasa y se calcula solo." : yo == null ? "De este bono no tenemos el detalle de los pagos, así que no se puede calcular su VAN." :
+    Math.abs(yo) < .5 ? `A ${rt}% el VAN da cero: es justo su TIR.` : `Si le exigís ${rt}% por año, poner ${M} ${nf(B.base, 0)} en ${esc(RES.ticker)} ${yo > 0 ? `te deja <b class="pos">${M} ${nf(yo, 0)}</b> por encima de eso` : `queda <b class="neg">${M} ${nf(-yo, 0)}</b> por debajo de lo que pedís`}, en plata de hoy.`;
+  if(ref) $("#vanRef").setAttribute("aria-pressed", r != null && Math.abs(r - ref.tasa) < .001);
+}
+function boTirHTML(){
+  const d = RES.decision, B = d.bono, cer = B.tipo === "cer", usd = B.tipo === "soberano_usd", ref = B.referencia, todos = B.comparar;
+  const ley = v => usd && !v, fila = (x, v) => `<tr class="${x.ticker === RES.ticker ? "yo" : ""}"><td><b>${esc(x.ticker)}</b>${x.dual ? ' <small class="sub">dual</small>' : ""}</td>${ley(v) ? `<td>${esc(x.ley)}</td>` : ""}<td class="bo-ve">${fDia(x.vence)}</td><td><b>${cer && x.tir > 0 ? "+" : ""}${nf(x.tir, 1)}%</b></td>${v ? "<td><b data-v></b></td>" : `<td>${x.aprox ? "hasta " : ""}${boAnos(x.anos)}</td>`}</tr>`;
+  const cab = (u, v) => `<tr><th>Bono</th>${ley(v) ? "<th>Ley</th>" : ""}<th class="bo-ve">Vence</th><th>TIR</th><th>${u}</th></tr>`;
+  return `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>⚖️ TIR contra otros bonos</h4><span class="sub">del más parecido al menos parecido</span></div>
+    <div class="sub" style="font-size:14px;line-height:1.55;margin-bottom:10px">La <b style="color:var(--txt)">TIR</b> es lo que ganás por año si guardás el bono hasta el final y te pagan todo.${cer ? " En los bonos CER se suma a la inflación: +5% quiere decir inflación más 5%." : usd ? " Es en dólares." : " Es en pesos."}</div>
+    <div style="overflow:auto"><table class="t bo-t">${cab("Recuperás en")}${todos.map(x => fila(x)).join("")}</table></div>
+    <div class="ev-av">⚠️ <b>La TIR más alta no es siempre la mejor.</b> Compará los que devuelven la plata en un tiempo parecido. ${usd ? "Y fijate en la ley: los de ley argentina pagan más porque te protegen menos." : "Uno más largo paga más porque te arriesgás más tiempo."}</div></div>
+  <details class="card bo-van"><summary>🧮 Calculá el VAN con tu tasa</summary>
+    <div class="sub" style="font-size:14px;line-height:1.6;margin:8px 0 14px">El <b style="color:var(--txt)">VAN</b> te dice cuánta plata ganás por encima de lo que vos exigís. Si da positivo, el bono paga más que tu tasa; si da negativo, paga menos.</div>
+    <label for="vanTasa">¿Cuánto le exigís por año${cer ? ", además de la inflación" : usd ? ", en dólares" : ", en pesos"}?</label>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input id="vanTasa" type="text" inputmode="decimal" autocomplete="off" placeholder="9,5" aria-describedby="vanAyuda"><b>%</b>${ref ? `<button class="btn2" type="button" id="vanRef">Usar ${nf(ref.tasa, 1)}%</button>` : ""}</div>
+    <div class="nota" id="vanAyuda" style="margin-top:8px">¿No sabés qué poner? Poné lo que ganarías por año en otra inversión con un riesgo parecido.${ref ? ` ${nf(ref.tasa, 1)}% es ${esc(ref.nombre)}.` : ""}</div>
+    <p id="vanTexto" role="status" style="font-size:16px;line-height:1.55;margin:16px 0"></p>
+    <div style="overflow:auto"><table class="t bo-t" id="vanFilas">${cab(`VAN cada ${esc(d.moneda)} ${nf(B.base, 0)}`, true)}${todos.map(x => fila(x, true)).join("")}</table></div>
+    <div class="ev-av">⚠️ <b>El VAN más alto no es siempre el mejor.</b> Los bonos largos suelen dar más porque tu plata queda trabajando más años, y eso también es más tiempo de riesgo.${todos.some(x => !x.flujos) ? " Los que tienen una raya pagan en cuotas y no tenemos el detalle." : ""} El VAN no cambia el cartel.</div></details>${todos.some(x => x.dual) ? `<div class="sub" style="margin-top:12px;line-height:1.55">Los «dual» pagan lo que más rinda entre la inflación y una tasa variable de los bancos (TAMAR). Por esa ventaja su TIR es más baja: no se comparan uno a uno con los demás.</div>` : ""}`;
+}
+function boPagos(){
+  const d = RES.decision, B = d.bono, M = d.moneda, ps = B.pagos, max = Math.max(...ps.map(x => x.monto)), tot = ps.reduce((s, x) => s + x.monto, 0), MES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+  if(!ps.length) return `<div class="ctit"><h4>💵 Cuándo cobrás</h4></div><div class="ev-n"><span>Último pago</span><b>${fDia(B.vence)}</b></div><div class="ev-n"><span>${B.comparar[0]?.flujos ? "Paga todo junto" : "Termina de pagar"}</span><b>en ${boAnos(B.anos)}</b></div>
+    <div class="sub" style="margin-top:10px;line-height:1.55">Cuántos pesos cobrás depende de la inflación: el bono sube con ella. Mirá los ejemplos en Riesgo.</div>`;
+  return `<div class="ctit"><h4>💵 Cuándo cobrás, si ponés ${M} ${nf(B.base, 0)}</h4></div>${ps.length > 1 ? `<div class="bo-p" tabindex="0" role="img" aria-label="${ps.map(x => fDia(x.fecha) + ": " + nf(x.monto, 0)).join("; ")}">${ps.map(x => `<div><b>${nf(x.monto, 0)}</b><i style="height:${Math.max(4, Math.round(x.monto / max * 120))}px"></i>${MES[+x.fecha.slice(5, 7) - 1]} ${x.fecha.slice(2, 4)}</div>`).join("")}</div>` : `<div class="ev-n"><span>Fecha de cobro</span><b>${fDia(ps[0].fecha)}</b></div>`}
+    <div class="ev-n"><span>Ponés hoy</span><b>${M} ${nf(B.base, 0)}</b></div><div class="ev-n"><span>Cobrás en total</span><b class="pos">${M} ${nf(tot, 0)}</b></div>
+    <div class="sub" style="margin-top:10px;line-height:1.55">${ps.length > 1 ? "No hay que esperar al final para recuperar la plata: cada pago trae intereses y una parte de lo que pusiste. " : "Son pesos de ese día: con inflación, compran menos que hoy. "}No incluye comisiones.</div>`;
+}
+function boFichas(p, k){
+  const d = RES.decision, B = d.bono, E = p.escenarios, M = E.moneda, vs = E.casos.map(c => c.valor), usd = B.tipo === "soberano_usd", hoy = Date.parse(RES.fecha), prox = B.pagos[0]?.fecha || B.vence, faltan = Math.round((Date.parse(prox) - hoy) / 864e5);
+  const plata = x => `${M} ${nf(x, 0)}`, uno = Math.min(...vs) === Math.max(...vs);
+  return `<div><h4>Si ponés ${plata(E.base)} ${esc(k === "venc" ? "y esperás al final" : "a " + p.nombre)}</h4><b>${vs.length ? uno ? plata(vs[0]) : plata(Math.min(...vs)) + " a " + plata(Math.max(...vs)) : "Depende de la inflación"}</b><p>${k === "venc" && usd ? `Lo que cobrás en ${B.pagos.length} pagos, si la Argentina paga todo.` : uno ? "Lo que cobrás si te pagan todo." : usd ? "Según baje o suba el riesgo país. Si la Argentina no paga, puede ser mucho peor." : "Según cuánto suban los precios y las tasas."}</p></div>
+    <div><h4>Riesgo</h4><b>${esc(d.riesgo.nivel[0] + d.riesgo.nivel.slice(1).toLowerCase())}</b><p>${usd ? "Si la Argentina no paga, podés perder una parte grande." : "Si el dólar sube más que lo que paga, en dólares perdés."}</p></div>
+    <div><h4>Qué significa ${p.decision}</h4>${{COMPRAR: "<b>Paga bien para su riesgo</b><p>Según los datos de hoy. No quiere decir que sea seguro.</p>", VENDER: "<b>Si ya lo tenés</b><p>Es para evaluar si salir. Si no lo tenés, es una señal para esperar.</p>", MANTENER: "<b>No hacer nada por ahora</b><p>Si ya lo tenés, seguís cobrando. Si no lo tenés, no hay apuro.</p>"}[p.decision]}</div>
+    <div><h4>Fecha para agendar</h4><b>${fDia(prox)}: ${B.pagos.length > 1 ? "próximo pago" : "vence"}</b><p>${faltan > 0 ? `Faltan ${faltan > 400 ? nf(faltan / 365, 1) + " años" : faltan + " días"} desde este análisis. ` : ""}${B.pagos.length > 1 ? "Ese día el precio baja más o menos lo mismo que cobrás." : "Ahí termina de pagar."}</p></div>`;
+}
+const boCasos = p => p.escenarios.casos.map(c => `<div class="ev-n"><span>${esc(c.que)}</span><b class="${c.pct < 0 ? "neg" : "pos"}">${p.escenarios.moneda} ${nf(c.valor, 0)}</b></div>`).join("") + `<div class="ev-n"><span>${esc(p.escenarios.malo)}</span><b class="neg">Podés perder gran parte</b></div>`;
 const evDatos = (ds, corto) => ds.map(x => `<div class="ev-d"><div class="l"><span>${esc(x.nombre)}</span><b>${esc(x.valor)}</b>${x.lectura ? evLec(x.lectura) : ""}</div>${corto ? "" : `<p>${esc(x.porque)}</p>`}</div>`).join("");
 const evCab = x => `<div class="ev-h"><h4>${EV_IC[x.id]} ${esc(x.nombre)}</h4><b style="color:${evCol(x.puntos)}">${x.puntos}</b><small>/100 · pesa ${nf(x.peso, 0)}%</small></div>`;
 const evIA = (t, tit) => t ? `<div class="ev-ia"><b>🤖 ${tit || "Lo que explica la IA"}</b>${t}</div>` : "";
@@ -2733,29 +2786,32 @@ function evaluacion(k){
   const d = RES.decision, nuevo = !!d.plazos;
   document.querySelectorAll(".ev-si").forEach(x => x.classList.toggle("oculto", !nuevo));
   document.querySelectorAll(".ev-no").forEach(x => x.classList.toggle("oculto", nuevo));
+  const B = nuevo ? d.bono : null; document.querySelectorAll(".ev-bo").forEach(x => x.classList.toggle("oculto", !B));
   $("#opVieja").classList.toggle("oculto", nuevo); $("#rResumen").classList.toggle("oculto", nuevo);
   ["evDet", "evMas"].forEach(x => $("#" + x).classList.toggle("oculto", !nuevo)); $("#resultado").classList.toggle("uno", nuevo);
   verDetalle(nuevo ? store.get("ta_detalle") === "si" : true, true);
-  ["evSimple","evPlazos","evPuntaje","evPrecios","p-pq","p-rie","p-como","evTec","evDeb","evMac","evNot","evFun"].forEach(x => $("#" + x).innerHTML = "");
+  ["evSimple","evPlazos","evPuntaje","evPrecios","p-pq","p-rie","p-como","evTec","evDeb","evMac","evNot","evFun","p-tir"].forEach(x => $("#" + x).innerHTML = "");
   $("#dRiesgo").previousElementSibling.textContent = nuevo ? "🛡️ Cómo lo leería cada perfil de inversor" : "🛡️ Equipo de riesgo";
+  $("#kpis").classList.toggle("oculto", !!B && (RES.paquete?.resumen?.rsi ?? null) === null);      // bonos sin serie de precios: quedaba una grilla de rayas
   if(!nuevo) return;
+  if(B) $("#rNombre").textContent = {soberano_usd: `${RES.paquete?.instrumento?.nombre || "Bono en dólares"} · ley ${B.ley === "Argentina" ? "argentina" : B.ley}`, cer: "Bono en pesos que sube con la inflación (CER)", tasa_fija: "Letra en pesos a tasa fija"}[B.tipo];
   const antes = PLZ; PLZ = k;
   const p = d.plazos[k], deIA = k === d.plazo, M = d.moneda, f = d.factor_pesos, dec = d.precio < 5 ? 4 : 2;
   const pr = x => `${M} ${nf(x, dec)}`, ars = x => f ? `<small>aprox. $ ${nf(x * f, 0)} en BYMA</small>` : "", parte = id => p.partes.find(x => x.id === id);
   $("#evPlazos").innerHTML = `<div class="ev-pl" role="group" aria-label="Plazo del análisis">${Object.values(d.plazos).map(x => `<button data-k="${x.plazo}" class="${x.plazo === k ? "on" : ""}" aria-pressed="${x.plazo === k}">${esc(x.nombre)}<small class="c-${x.decision}">${x.decision}</small></button>`).join("")}</div>`;
   document.querySelectorAll("#evPlazos button").forEach(b => b.onclick = () => { const ab = !$("#resultado").classList.contains("corto"); evaluacion(b.dataset.k); verDetalle(ab, true); });
   $("#rBadge").className = "badge b-" + p.decision; $("#rBadge").textContent = p.decision;
-  $("#rFecha").innerHTML = `a <b style="color:var(--txt);font-size:16px">${esc(p.nombre)}</b><br>${esc(RES.fecha)}${RES.hora_analisis ? " " + esc(RES.hora_analisis) : ""}`;
+  $("#rFecha").innerHTML = `${k === "venc" ? "" : "a "}<b style="color:var(--txt);font-size:16px">${esc(p.nombre)}</b><br>${esc(RES.fecha)}${RES.hora_analisis ? " " + esc(RES.hora_analisis) : ""}`;
   const S = p.simple || {texto: p.resumen, favor: [], contra: []}, plata = x => "$ " + nf(100000 * (1 + x / 100), 0), balance = d.riesgo.datos.find(x => x.nombre === "Próximo balance");
   $("#evSimple").innerHTML = `<p class="ev-s">${esc(S.texto)}</p>
     <div class="ev-m"><div><h4>👍 A favor</h4>${S.favor.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div><div><h4>👎 En contra</h4>${S.contra.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div></div>
-    <div class="ev-f"><div><h4>Si ponés $ 100.000 a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
+    <div class="ev-f">${B ? boFichas(p, k) : `<div><h4>Si ponés $ 100.000 a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
       <div><h4>Riesgo</h4><b>${esc(d.riesgo.nivel[0] + d.riesgo.nivel.slice(1).toLowerCase())}</b><p>${{BAJO:"Se mueve poco. Igual podés perder plata.", MEDIO:"Se mueve como una empresa grande y conocida.", ALTO:"Sube y baja fuerte. Solo plata que no necesites pronto.", "MUY ALTO":"Se mueve muchísimo. Podés perder una parte grande."}[d.riesgo.nivel]}</p></div>
       ${p.stop ? `<div><h4>Si decidís comprar</h4><b>Salir si baja a ${pr(p.stop)}</b><p>Sirve para cortar la pérdida en ${nf(p.stop_pct, 0)}%. La página pone el objetivo en ${pr(p.objetivo)}.</p></div>` : p.decision === "VENDER" ? `<div><h4>Qué significa VENDER</h4><b>Si ya la tenés</b><p>Es para evaluar si salir. Si no la tenés, es una señal para esperar.</p></div>` : `<div><h4>Qué significa MANTENER</h4><b>No hacer nada por ahora</b><p>Si ya la tenés, no hay motivo claro para salir. Si no la tenés, no hay apuro.</p></div>`}
-      ${balance ? `<div><h4>Fecha para agendar</h4><b>Balance ${esc(balance.valor)}</b><p>Ese día la empresa muestra sus números y el precio puede saltar.</p></div>` : ""}</div>
-    <div class="ev-ir"><span class="sub">Ver más de:</span>${[["graf","📈 Gráficos"],["pq","🧠 El porqué"],["rie","🛡️ Riesgo"],["fun","🏢 Fundamentos"],["not","📰 Noticias"]].map(([t, n]) => `<button class="btn2" onclick="irDetalle('${t}')">${n}</button>`).join("")}</div>
+      ${balance ? `<div><h4>Fecha para agendar</h4><b>Balance ${esc(balance.valor)}</b><p>Ese día la empresa muestra sus números y el precio puede saltar.</p></div>` : ""}`}</div>
+    <div class="ev-ir"><span class="sub">Ver más de:</span>${[["graf","📈 Gráficos"],["pq","🧠 El porqué"],["rie","🛡️ Riesgo"],B ? ["tir","⚖️ TIR y VAN"] : ["fun","🏢 Fundamentos"],["not","📰 Noticias"]].map(([t, n]) => `<button class="btn2" onclick="irDetalle('${t}')">${n}</button>`).join("")}</div>
     <div class="sub" style="margin-top:14px">Es una evaluación de la página, no una predicción ni un consejo.</div>`;
-  $("#evPuntaje").innerHTML = `<div class="ctit"><h4>El puntaje, a ${esc(p.nombre)}</h4></div><div class="ev-t" style="margin-top:0"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
+  $("#evPuntaje").innerHTML = `<div class="ctit"><h4>El puntaje, ${esc(B ? aA(k) : "a " + p.nombre)}</h4></div><div class="ev-t" style="margin-top:0"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
     ${p.partes.map(x => `<div class="ev-b"><span>${esc(x.nombre)}</span><i><u style="width:${x.puntos}%;background:${evCol(x.puntos)}"></u></i><b>${x.puntos}</b><span>${esc(x.razon)}</span></div>`).join("")}
     ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
   $("#rContexto").innerHTML = ""; $("#rPlazos").innerHTML = "";
@@ -2772,9 +2828,10 @@ function evaluacion(k){
       <div class="ev-n"><span>Objetivo</span><b class="pos">${pr(p.objetivo)} (+${nf(p.objetivo_pct, 1)}%)${ars(p.objetivo)}</b></div>
       <div class="sub" style="margin:10px 0;line-height:1.5">Si llega al objetivo se gana ${nf(p.ratio, 1)} por cada 1 que se arriesga, ya con comisiones. El stop está más cerca que el objetivo, así que es más común que se toque primero.</div>` : ""}
     ${cambia ? `<h4 style="margin:18px 0 0">Qué precio cambiaría el cartel</h4>${cambia}<div class="sub" style="margin-top:8px">Si todo lo demás sigue igual.</div>` : `<div class="sub" style="margin-top:12px;line-height:1.5">Un cambio de precio solo no alcanza para cambiar el cartel: tendrían que cambiar también los balances o el contexto.</div>`}`;
+  if(B) $("#evPrecios").innerHTML = boPagos();
   // el porqué
   const lis = (t, xs, c) => xs.length ? `<div class="card"><div class="ctit"><h4 class="${c}">${t}</h4></div>${evDatos(xs)}</div>` : "";
-  $("#p-pq").innerHTML = `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>Por qué ${p.decision} a ${esc(p.nombre)}</h4><span class="sub">${p.puntaje} de 100</span></div>
+  $("#p-pq").innerHTML = `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>Por qué ${p.decision} ${esc(B ? aA(k) : "a " + p.nombre)}</h4><span class="sub">${p.puntaje} de 100</span></div>
       <p style="font-size:15px;line-height:1.6;margin:0">${esc(deIA ? d.resumen : p.resumen)}</p>${deIA ? "" : `<div class="sub" style="margin-top:10px">Las explicaciones largas de la IA se escribieron para ${esc(d.plazo_nombre)}. Para tenerlas a ${esc(p.nombre)}, pedí un análisis nuevo con ese plazo.</div>`}</div>
     <div class="g2">${lis("Lo que más pesa a favor", p.a_favor, "pos")}${lis("Lo que más pesa en contra", p.en_contra, "neg")}</div>
     <div class="g2">${p.partes.map(x => `<div class="card">${evCab(x)}${deIA ? evIA(esc(d.porque[x.id] || "")) : ""}${evDatos(x.datos)}</div>`).join("")}</div>
@@ -2788,6 +2845,10 @@ function evaluacion(k){
       <div class="sub" style="margin:10px 0 0;line-height:1.5">Sale del movimiento reciente del activo. ${f ? "Supone que el dólar CCL no cambia. " : ""}No incluye comisiones. En una crisis puede caer más que en el caso malo.</div>
       ${p.stop ? `<h4 style="margin:22px 0 4px">Cuánto poner para no sufrir de más</h4><div class="sub" style="line-height:1.55">Si no querés perder más de 1% de tu capital cuando se toque el stop, el máximo sería cerca de <b style="color:var(--txt)">${nf(Math.min(100, 100 / p.stop_pct), 0)}%</b> de tu capital en este activo. Con 1.000.000: 1% son 10.000, y el stop está a ${nf(p.stop_pct, 1)}%. Es una cuenta de ejemplo, no una recomendación.</div>` : ""}
       <h4 style="margin:22px 0 4px">El riesgo no suma ni resta puntos</h4><div class="sub" style="line-height:1.55">Dice cuánto se puede perder, no si conviene. Un activo puede tener buen puntaje y ser muy riesgoso.</div></div></div>`;
+  if(B) $("#p-rie").innerHTML = `<div class="g2"><div class="card"><div class="ev-h"><h4>🛡️ Riesgo</h4><b style="color:${rc}">${esc(d.riesgo.nivel)}</b></div>${evIA(esc(d.porque.riesgo || ""))}${evDatos(d.riesgo.datos)}</div>
+    <div class="card"><div class="ctit"><h4>Qué pasa con ${p.escenarios.moneda} ${nf(p.escenarios.base, 0)} ${esc(aA(k))}</h4></div>${boCasos(p)}
+      <div class="sub" style="margin:10px 0 0;line-height:1.5">${esc(p.escenarios.nota)} Son ejemplos para entender el riesgo, no pronósticos.</div>
+      <h4 style="margin:22px 0 4px">El nivel de riesgo no suma ni resta puntos</h4><div class="sub" style="line-height:1.55">Dice cuánto se puede perder, no si conviene. En el puntaje sí cuentan el riesgo país${B.tipo === "soberano_usd" ? " y la ley del bono" : " y que pague en pesos"}.</div></div></div>`;
   // cómo calculamos
   $("#p-como").innerHTML = `<div class="g2"><div class="card"><div class="ctit"><h4>🧮 La cuenta, a ${esc(p.nombre)}</h4></div><div style="overflow:auto"><table class="t"><tr><th>Parte</th><th>Puntos</th><th>Pesa</th><th>Suma</th></tr>${p.partes.map(x => `<tr><td>${esc(x.nombre)}</td><td>${x.puntos}</td><td>${nf(x.peso, 0)}%</td><td>${nf(x.suma, 1)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td></td><td><b>${p.puntaje}</b></td></tr></table></div>
       <h4 style="margin:20px 0 6px">Los carteles</h4><div class="ev-esc"><span style="background:#be123c">VENDER<br>0 a 35</span><span style="background:#b45309">MANTENER<br>36 a 64</span><span style="background:#15803d">COMPRAR<br>65 a 100</span></div>
@@ -2798,17 +2859,30 @@ function evaluacion(k){
       <div class="ev-d" style="border:0"><div class="l"><span><b>✅ Cuánto se puede mover</b></span></div><p>Comprobado. Lo calibramos con precios de 2010 a 2018 y lo probamos de 2019 a 2026 con 334 empresas de EE.UU.: el precio terminó adentro del rango entre el 86% de las veces (a un año) y el 89% (a un día). En acciones argentinas, cripto y oro acertó menos desde un mes en adelante: unas 8 de cada 10 veces.</p></div>
       <div class="ev-d"><div class="l"><span><b>⚠️ COMPRAR, MANTENER o VENDER</b></span></div><p>Es una forma ordenada de mirar los datos, no una predicción. En nuestras pruebas no pudimos demostrar que reglas de este tipo elijan mejor que el azar. Usalo para entender el activo y no como única razón para operar.</p></div>
       <div class="ev-d"><div class="l"><span><b>De dónde salen los datos</b></span></div><p>Precios y balances de Yahoo Finance, completados con la SEC (el organismo que controla la bolsa de EE.UU.). Dólar y riesgo país de ArgentinaDatos. Se analiza siempre el activo original, no el volumen de BYMA.</p></div></div></div>`;
+  if(B){
+    const [conf, otras] = document.querySelectorAll("#p-como .g2 > .card"), sb = conf.querySelectorAll(".sub"), usd = B.tipo === "soberano_usd";
+    sb[1].textContent = "Si pensás vender pronto, manda cómo viene el precio y el riesgo país. Si lo guardás hasta el final, el precio del medio no importa: importa cuánto paga y si te pagan.";
+    sb[2].textContent = "Las noticias, el debate y el VAN. Te los mostramos para que decidas mejor. Las comisiones sí cuentan: si se llevan buena parte de lo que paga, COMPRAR pasa a MANTENER.";
+    otras.innerHTML = `<div class="ctit"><h4>Qué tan confiable es</h4></div>
+      <div class="ev-d" style="border:0"><div class="l"><span><b>✅ La TIR, los pagos y el VAN</b></span></div><p>${usd ? "Son cuentas exactas con las condiciones del bono y el precio de BYMA. Comparamos nuestra TIR con la de un broker y dio casi igual." : "La TIR es la que publica ArgentinaDatos. A veces cambia uno o dos puntos según la fuente."} Valen si el Estado paga todo en fecha.</p></div>
+      <div class="ev-d"><div class="l"><span><b>⚠️ COMPRAR, MANTENER o VENDER</b></span></div><p>Es una forma ordenada de mirar los datos, no una predicción. Cuánto pesa cada parte es un criterio nuestro y en bonos no lo probamos con años anteriores. Usalo para entender el bono y no como única razón para operar.</p></div>
+      <div class="ev-d"><div class="l"><span><b>De dónde salen los datos</b></span></div><p>Precios de BYMA (data912, con demora). Riesgo país, bonos CER y letras de ArgentinaDatos. Inflación esperada: la encuesta del Banco Central a analistas (REM). Tasa de EE.UU.: Yahoo Finance.</p></div>`;
+    $("#p-tir").innerHTML = boTirHTML();
+    $("#vanTasa").oninput = boPintarVan; if($("#vanRef")) $("#vanRef").onclick = () => { $("#vanTasa").value = nf(B.referencia.tasa, 1); VAN_T = {t: RES.ticker, v: $("#vanTasa").value}; boPintarVan(); };
+    if(VAN_T.t === RES.ticker) $("#vanTasa").value = VAN_T.v; $("#vanTasa").addEventListener("input", () => VAN_T = {t: RES.ticker, v: $("#vanTasa").value});
+    boPintarVan();
+  }
   // cada pestaña, con su porqué
   const I = RES.informes || {}, inf = (t, tit) => t ? `<details class="card analista ev-lee"><summary>🤖 ${tit}, explicado por la IA${deIA ? "" : " (a " + esc(d.plazo_nombre) + ")"}</summary><div class="md">${md(t)}</div></details>` : "";
   const caja = ids => { const xs = ids.map(parte).filter(Boolean); return xs.length ? `<div class="${xs.length > 1 ? "g2" : ""}" style="margin-bottom:16px">${xs.map(x => `<div class="card">${evCab(x)}${evDatos(x.datos)}</div>`).join("")}</div>` : ""; };
   const poner = (id, a, b) => $("#" + id).innerHTML = a + b;
-  poner("evTec", "", `<div style="margin-top:16px">${caja(["tendencia"])}</div>` + inf(I.tecnico, "El porqué del gráfico"));
-  poner("evFun", caja(["empresa", "precio"]), I.fundamentos ? `<div style="margin-bottom:16px">${inf(I.fundamentos, "El porqué de los fundamentos")}</div>` : "");
+  poner("evTec", "", `<div style="margin-top:16px">${caja([B ? "precio" : "tendencia"])}</div>` + inf(I.tecnico, "El porqué del gráfico"));
+  poner("evFun", caja(B ? ["tir", "alternativas", "tiempo"] : ["empresa", "precio"]), I.fundamentos ? `<div style="margin-bottom:16px">${inf(I.fundamentos, "El porqué de los fundamentos")}</div>` : "");
   poner("evNot", `<div class="ev-av" style="margin:0 0 14px">Las noticias no suman ni restan puntos: te avisan qué mirar.${p.evento ? " " + esc(p.evento) : ""}</div>`, I.noticias ? `<div style="margin-bottom:16px">${inf(I.noticias, "Qué significan las noticias")}</div>` : "");
-  poner("evMac", caja(["contexto"]), (I.macro ? `<div style="margin-bottom:16px">${inf(I.macro, "El porqué del contexto")}</div>` : "") + (f ? `<div class="ev-av" style="margin:0 0 14px">Los datos de la Argentina ${d.clase === "argentina" ? "sí cuentan acá: el riesgo país suma o resta en el puntaje." : "no cambian el puntaje, pero sí tus pesos: si el dólar CCL baja, el CEDEAR rinde menos aunque afuera suba."}</div>` : ""));
+  poner("evMac", caja([B ? "pago" : "contexto"]), (I.macro ? `<div style="margin-bottom:16px">${inf(I.macro, "El porqué del contexto")}</div>` : "") + (f ? `<div class="ev-av" style="margin:0 0 14px">Los datos de la Argentina ${d.clase === "argentina" ? "sí cuentan acá: el riesgo país suma o resta en el puntaje." : "no cambian el puntaje, pero sí tus pesos: si el dólar CCL baja, el CEDEAR rinde menos aunque afuera suba."}</div>` : ""));
   poner("evDeb", `<div class="ev-av" style="margin:0 0 14px">Son dos posturas para pensar: el debate no decide el cartel.</div>`, RES.plan ? `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>🎯 En limpio</h4></div><div class="md">${md(RES.plan)}</div></div>` : "");
   // los gráficos acompañan al plazo
-  const n = {"1d":21, "1s":21, "1m":63, "3m":126, "6m":260, "1a":260}[k], bt = document.querySelector(`#segRango button[data-n="${n}"]`); if(bt && !bt.classList.contains("on")) bt.click();
+  const n = {"1d":21, "1s":21, "1m":63, "3m":126, "6m":260, "1a":260, "venc":260}[k], bt = document.querySelector(`#segRango button[data-n="${n}"]`); if(bt && !bt.classList.contains("on")) bt.click();
   if(antes !== k && !$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv");
 }
 
@@ -3874,7 +3948,7 @@ function compartirAnalisis(){
     const RO = P.senales?.resumen;
     if(RO || R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText(RO ? "US$ " + nf(RO.ultimo, 2) : (I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
     const EV = d.plazos && d.plazos[PLZ || d.plazo];
-    const kp = EV ? [["Plazo", EV.nombre], ["Puntaje", EV.puntaje + "/100"], ["Riesgo", d.riesgo.nivel], ["Rango", `${nf(EV.rango.bajo_pct,0)}% a +${nf(EV.rango.alto_pct,0)}%`]] : [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", nivelesDe(d)[0]], ["Objetivo", nivelesDe(d)[1]], ["Horizonte", d.horizonte_dias + " días"]];
+    const kp = EV ? [["Plazo", EV.nombre], ["Puntaje", EV.puntaje + "/100"], ["Riesgo", d.riesgo.nivel], d.bono ? ["TIR", nf(d.bono.tir, 1) + "%"] : ["Rango", `${nf(EV.rango.bajo_pct,0)}% a +${nf(EV.rango.alto_pct,0)}%`]] : [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", nivelesDe(d)[0]], ["Objetivo", nivelesDe(d)[1]], ["Horizonte", d.horizonte_dias + " días"]];
     kp.forEach(([k, v], i) => { const x = A.x + i * (A.w / 4);
       g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, A.y + 130, A.w / 4 - 16, 120, 16); g.fill();
       g.fillStyle = "#aab1cf"; g.font = "400 22px Inter, system-ui, sans-serif"; g.fillText(k, x + 20, A.y + 168);

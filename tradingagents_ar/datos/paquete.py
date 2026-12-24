@@ -237,7 +237,7 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
     if ficha:
         from .. import renta_fija
         paq["fundamentos"] = renta_fija.fundamentos_pagina(ficha)
-        paq["renta_fija"] = {k: v for k, v in ficha.items() if k != "metricas"} | {"metricas": {
+        paq["renta_fija"] = {k: v for k, v in ficha.items() if k not in ("metricas", "pares")} | {"metricas": {
             k: v for k, v in ficha["metricas"].items() if k != "flujos"}, "flujos": ficha["metricas"].get("flujos")}
         if not paq["resumen"]:
             paq["resumen"] = {"ultimo": ficha.get("precio"), "var_1d": ficha.get("var_dia"), "fecha": hasta}

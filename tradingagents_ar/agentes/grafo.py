@@ -6,8 +6,8 @@
   4. Debate de riesgo (agresivo / neutral / conservador)
   5. Gestor del fondo           -> decisión final en JSON
 
-En acciones, CEDEARs, fondos y cripto la decisión NO la toma la IA: sale de un puntaje fijo (puntaje.py y evaluacion.py) y los agentes
-la explican. Los pasos 3 y 5 del paper quedan solo para bonos y futuros.
+En acciones, CEDEARs, fondos, cripto y bonos la decisión NO la toma la IA: sale de un puntaje fijo (puntaje.py, puntaje_bono.py y
+evaluacion.py) y los agentes la explican. Los pasos 3 y 5 del paper quedan solo para futuros.
 
 Diferencia con el paper: en vez de que cada analista llame herramientas en modo
 ReAct, los datos se bajan antes y se les pasan ya armados. Es más barato (menos
@@ -29,8 +29,9 @@ from . import decision as D
 from . import evaluacion as EV
 from . import prompts as P_BASE
 from . import puntaje as S
+from . import puntaje_bono as B
 
-VERSION_ANALISIS = "2026-12-24-puntaje-v5"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-24-puntaje-v6"      # cambiarla descarta los análisis del día ya guardados
 
 
 def _nota_exterior(inst: Instrumento) -> str:
@@ -82,7 +83,7 @@ class TradingAgentsAR:
             if inst.es_bono:
                 df = renta_fija.historia(inst.ticker)
                 if len(df) > 30:
-                    tec = mercado.reporte_tecnico(df, f"{inst.ticker}D en BYMA (dólares MEP, cada 100 VN)")
+                    tec = mercado.reporte_tecnico(df, f"{inst.ticker}D en BYMA (dólares MEP, cada 100 VN, ajustado por los pagos)")
                 else:
                     tec = ("No hay una serie histórica gratuita de precios de este bono: el análisis técnico se hace "
                            "sobre la curva de tasas.\n")
@@ -155,7 +156,7 @@ class TradingAgentsAR:
     def decidir(self, ticker: str, fecha: str | None = None, tipo: str | None = None,
                 posicion_actual: float | None = None, progreso=None, incluir_paquete: bool = False,
                 contexto_usuario: str = "", modo: str = "rapido", plazo: str = S.DEFECTO) -> dict:
-        """En acciones, CEDEARs, fondos y cripto el cartel sale de un puntaje fijo (agentes/puntaje.py) y la IA lo explica; en bonos y
+        """En acciones, CEDEARs, fondos, cripto y bonos el cartel sale de un puntaje fijo (agentes/puntaje.py) y la IA lo explica; en
         futuros sigue la estimación de la IA con la regla de decision.py.
         progreso: función opcional progreso(etapa, texto) para mostrar avance (página web).
         modo "completo": como el paper (2 rondas de debate, el equipo de riesgo habla por turnos).
@@ -176,9 +177,14 @@ class TradingAgentsAR:
         if (d["df"] is None or d["df"].empty) and not orig and not inst.es_bono:
             raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
         sc = d["puntaje"]
-        plazo = plazo if plazo in S.PLAZOS else S.DEFECTO
+        pedido, plazo = plazo, plazo if plazo in S.PLAZOS else S.DEFECTO
         cal = None
-        if not inst.es_bono and not inst.es_futuro:
+        if inst.es_bono:
+            avisar("datos", "Calculando el puntaje en cada plazo")
+            cal = B.calcular(d["ficha"], d["df"], fecha, *_macro_bono(fecha))
+            plazo = B.plazo_valido(cal, pedido)
+            P = P_BASE.explicar(P, bono=True)
+        elif not inst.es_futuro:
             avisar("datos", "Calculando el puntaje en los seis plazos")
             cal = EV.calcular(inst, d, fecha)
             P = P_BASE.explicar(P)
@@ -206,7 +212,7 @@ class TradingAgentsAR:
                     f"{contexto_usuario}\nContrastalo con los datos: decí si se sostiene o no. No le des la razón por cortesía.\n\n")
 
         if cal:
-            cab += S.texto(cal["plazos"][plazo], cal["riesgo"], cal["moneda"]) + (cal["nota"] + "\n" if cal["nota"] else "") + "\n"
+            cab += (B.texto(cal, plazo) if inst.es_bono else S.texto(cal["plazos"][plazo], cal["riesgo"], cal["moneda"])) + (cal["nota"] + "\n" if cal["nota"] else "") + "\n"
 
         # 1) Analistas
         inf = {}
@@ -321,7 +327,7 @@ class TradingAgentsAR:
         return None
 
     def _gestor(self, P, pool, inst, d, fecha, cab, informes, plan, propuesta, hist_r, posicion_actual, sc, ultimo, atr, avisar) -> dict:
-        """Bonos y futuros: la IA estima probabilidades y la regla de decision.py decide."""
+        """Futuros: la IA estima probabilidades y la regla de decision.py decide."""
         avisar("gestor", "El gestor del fondo toma la decisión final")
         pedido = (f"{cab}## Informes\n{informes}\n\n## Plan\n{plan}\n\n## Propuesta del trader\n{propuesta}\n\n"
                   f"## Debate de riesgo\n{hist_r}")
@@ -369,6 +375,24 @@ class TradingAgentsAR:
 
 # ---------------------------------------------------------------- utilidades
 
+def _macro_bono(fecha: str) -> tuple[dict | None, float | None]:
+    """Riesgo país (nivel y cambio de un mes) y tasa de EE.UU. a 10 años. Lo que no se pudo bajar no entra en el puntaje."""
+    rp = tasa = None
+    try:
+        s, h = macro.riesgo_pais(), pd.Timestamp(fecha)
+        hoy, antes = macro._ultimo(s, h), macro._ultimo(s, h, 30)
+        if hoy and antes:
+            rp = {"nivel": hoy, "cambio": (hoy / antes - 1) * 100}
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        t = contexto._cierre("^TNX", fecha)
+        tasa = float(t.iloc[-1]) if len(t) else None
+    except Exception:  # noqa: BLE001
+        pass
+    return rp, tasa
+
+
 def _precio_y_atr(d: dict) -> tuple[float | None, float | None]:
     """Último precio y lo que se mueve en un día normal, de los mismos datos que leen los agentes."""
     df = (d.get("original") or {}).get("df", d.get("df"))
@@ -401,7 +425,7 @@ def _mock_accion(sc, inst):
 
 
 def _mock_explica(cal, plazo):
-    return "```json\n" + json.dumps({"resumen": cal["plazos"][plazo]["resumen"], "porque": {k: "Texto de prueba." for k in (*S.PARTES, "riesgo")},
+    return "```json\n" + json.dumps({"resumen": cal["plazos"][plazo]["resumen"], "porque": {k: "Texto de prueba." for k in (*[x["id"] for x in cal["plazos"][plazo]["partes"]], "riesgo")},
                                      "contexto": {k: {"efecto": "neutral", "texto": "prueba"} for k in ("global", "argentina", "activo")},
                                      "mirar": ["Dato de prueba"]}) + "\n```"
 

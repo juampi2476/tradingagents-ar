@@ -327,7 +327,7 @@ def analizar(ped: Pedido, request: Request):
         raise HTTPException(400, "Ticker inválido.")
     if ped.tipo not in (None, "", "cedear", "local", "futuro", "exterior", "bono"):
         raise HTTPException(400, "Tipo inválido.")
-    if ped.plazo not in (None, "", *puntaje.PLAZOS):
+    if ped.plazo not in (None, "", "venc", *puntaje.PLAZOS):
         raise HTTPException(400, "Plazo inválido.")
     if not ped.tipo:
         ped.tipo = _detectar_tipo(ped.ticker)

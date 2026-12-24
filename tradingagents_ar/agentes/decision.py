@@ -146,7 +146,7 @@ def texto_prob(d: dict, largo: bool = False) -> str:
 def titulo(d: dict) -> str:
     """La decisión como se muestra: 'COMPRAR a 6 meses' o, en bonos y futuros, 'MANTENER · sesgo alcista'."""
     if d.get("plazos"):
-        return f"{d['decision']} a {d['plazo_nombre']}"
+        return f"{d['decision']} hasta que vence" if d["plazo"] == "venc" else f"{d['decision']} a {d['plazo_nombre']}"
     return d["decision"] + (f" · sesgo {d['sesgo']}" if d.get("sesgo") and d["decision"] in ("MANTENER", "NEUTRAL") else "")
 
 
@@ -156,6 +156,8 @@ def linea_corta(d: dict) -> str:
     if d.get("plazos"):
         r = d["plazos"][d["plazo"]]["rango"]
         t = f"Puntaje {d['puntaje']} de 100 · riesgo {d['riesgo']['nivel'].lower()}"
+        if d.get("bono"):
+            return t + f" · TIR {d['bono']['tir'] + 1e-9:.1f}%".replace(".", ",")
         t += f" · stop {st} · objetivo {ob}" if d.get("niveles") else ""
         return t + f" · en {d['plazo_nombre']} suele terminar entre {r['bajo_pct']:+.0f}% y {r['alto_pct']:+.0f}%"
     return f"Exposición {d['exposicion']:.0%} · stop {st} · objetivo {ob} · horizonte {d['horizonte_dias']} días"

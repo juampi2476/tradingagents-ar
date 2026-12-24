@@ -126,6 +126,9 @@ def numeros_ar(t: str) -> str:
 def limpiar(t: str, informe: bool = False) -> str:
     """Lo que escribió la IA, sin puntos inventados y con los números al estilo argentino."""
     t = numeros_ar(sin_puntos_inventados(t))
+    t = re.sub(r"\btasa interna de (?:retorno|rendimiento)\s*\(TIR,\s*", "TIR (", t, flags=re.I)        # se la llama siempre TIR
+    t = re.sub(r"\btasa interna de (?:retorno|rendimiento)(?:\s*\(TIR\))?", "TIR", t, flags=re.I)
+    t = re.sub(r"\bTIR \(TIR(?:,\s*([^)]*))?\)", lambda m: f"TIR ({m[1]})" if m[1] else "TIR", t)
     t = re.sub(r"contado con liquidation", "Contado con Liquidación", t, flags=re.I)
     t = re.sub(r"\bfugar (?:divisas|d[óo]lares|capitales)(?: al exterior)?", "tener dólares afuera", t, flags=re.I)
     if informe and 0 < t.find("**Qué muestran los datos") < 400:       # saludos y presentaciones ("Como analista de la mesa...")
@@ -182,5 +185,7 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
          "stop_loss_pct": p.get("stop_pct", 0.0), "take_profit_pct": p.get("objetivo_pct", 0.0), "controles": [],
          # con este tamaño, si se toca el stop se pierde cerca de 1% del capital
          "exposicion": round(min(.2, 1 / p["stop_pct"]), 2) if p.get("stop_pct") else 0.0}
+    if cal.get("bono"):
+        d["bono"] = cal["bono"]
     d["en_pesos"] = {k: round(d[k] * f, 2) if f and d.get(k) else None for k in ("entrada", "stop", "objetivo")}
     return d

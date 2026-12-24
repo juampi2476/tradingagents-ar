@@ -301,13 +301,28 @@ RESUMEN = (
 )
 
 
-def explicar(P):
+EXPLICA_BONO = (
+    " ES UN BONO, NO UNA EMPRESA: decí siempre 'TIR', nunca le pongas otro nombre. La TIR se gana solo si se guarda hasta el final y pagan todo. "
+    "Un pago del bono es intereses más parte del propio capital: nunca lo presentes como ganancia, y el día que paga el precio baja más o "
+    "menos lo mismo. Compará la TIR solo con bonos que duran parecido y aclará la ley. No hay stop ni objetivo. Que la TIR sea alta no "
+    "alcanza para decir que es bueno: es alta porque hay riesgo."
+)
+
+
+def explicar(P, bono: bool = False):
     """Los mismos roles, con la consigna de explicar una evaluación ya calculada."""
     from types import SimpleNamespace
     # se explica un solo plazo: la regla de separar corto y largo hacía que presentaran el stop a un año como "de corto plazo"
     P = SimpleNamespace(**{k: {a: b.replace(_DOS_PLAZOS, " ") for a, b in v.items()} if isinstance(v, dict) else v.replace(_DOS_PLAZOS, " ")
                            for k, v in vars(P).items()})
     n = SimpleNamespace(**vars(P))
+    EXPLICA, RESUMEN = globals()["EXPLICA"], globals()["RESUMEN"]
+    if bono:
+        EXPLICA += EXPLICA_BONO
+        a, b = RESUMEN.index('"porque": {'), RESUMEN.index('"riesgo": "<3 a 5')
+        RESUMEN = (RESUMEN[:a] + '"porque": {"tir": "<3 a 5 oraciones: cuánto paga y contra qué>", "pago": "<3 a 5 oraciones: qué tan probable es que paguen y por qué>", '
+                   '"tiempo": "<2 a 4 oraciones: cuándo se cobra>", "precio": "<2 a 4 oraciones: cómo viene el precio; si no tiene puntaje, dejala vacía>", '
+                   '"alternativas": "<3 a 5 oraciones: contra plazo fijo, CER o tasa fija; si no tiene puntaje, dejala vacía>", ' + RESUMEN[b:])
     for k in ("ANALISTA_TECNICO", "ANALISTA_FUNDAMENTOS", "ANALISTA_NOTICIAS", "ANALISTA_MACRO"):
         setattr(n, k, getattr(P, k) + EXPLICA + FORMATO_ANALISTA)
     for k in ("INVESTIGADOR_ALCISTA", "INVESTIGADOR_BAJISTA"):
