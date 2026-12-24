@@ -2663,7 +2663,7 @@ async function sondear(){
     if(j.estado === "listo"){ clearInterval(timer); ETAPAS.forEach(([k]) => $("#et-"+k).className = "et ok"); $("#barra").style.width = "100%";
       if(j.id_reporte) ID = j.id_reporte;
       const conOfi = OFI && j.n_pasos > 3 && j.resultado?.decision?.decision; clearInterval(ofiReloj); if(conOfi){ OFI.evento("gestor", "", ["gestor"]); OFI.fin(j.resultado.decision.decision); $("#ofiS").textContent = "Listo, este es el resultado"; }
-      setTimeout(() => { $("#progreso").style.display = "none"; mostrar(j.resultado, j.mail); history.replaceState(null, "", "?r="+ID); }, conOfi ? 2200 : 600); return; }
+      setTimeout(() => { $("#progreso").style.display = "none"; mostrar(j.resultado, j.mail); history.replaceState(null, "", "?r="+ID); }, 600); return; }
     if(j.estado === "error"){ clearInterval(timer); clearInterval(ofiReloj); $("#ofi").classList.add("oculto"); $("#ofiS").classList.add("oculto"); $("#progTit").innerHTML = `<span class="neg">No se pudo completar el análisis:</span> ${esc(j.error)}`; return; }
   } catch(e){ $("#log").insertAdjacentHTML("beforeend", `<div class="neg">${esc(e.message)}</div>`); }
   setTimeout(sondear, 1500);
