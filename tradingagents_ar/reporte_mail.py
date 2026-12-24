@@ -102,6 +102,43 @@ def _noticias(lst):
         for n in lst)
 
 
+def _evaluacion(d: dict) -> list:
+    """Puntaje, por qué, rango y niveles del plazo elegido, y el cartel en los demás."""
+    p, e, m = d["plazos"][d["plazo"]], html.escape, html.escape(d["moneda"])
+    f = d.get("factor_pesos")
+    gris = "font-size:12px;color:#6b7280"
+    r = p["rango"]
+    nivel = lambda x: f"{m} {_num(x)}" + (f" <span style='{gris}'>(aprox. $ {_num(x * f, 0)} en BYMA)</span>" if f else "")  # noqa: E731
+    out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción.</p>',
+           f'<div style="background:#f9fafb;padding:14px;border-radius:12px"><b style="font-size:18px">Puntaje: {p["puntaje"]} de 100</b>'
+           f'<p style="font-size:14px;margin:8px 0 0">{e(d["resumen"])}</p>'
+           + (f'<p style="font-size:13px;color:#92400e;margin:8px 0 0">{e(p["aviso"])}</p>' if p["aviso"] else "")
+           + (f'<p style="font-size:13px;color:#92400e;margin:8px 0 0">📅 {e(p["evento"])}</p>' if p.get("evento") else "")
+           + (f'<p style="{gris};margin:8px 0 0">{e(d["nota"])}</p>' if d.get("nota") else "") + "</div>"]
+    por = "".join(
+        f'<h3 style="font-size:15px;margin:16px 0 4px">{x["nombre"]}: {x["puntos"]} de 100 <span style="{gris}">pesa {x["peso"]:.0f}%</span></h3>'
+        + (f'<p style="font-size:13px;margin:4px 0">{e(d["porque"][x["id"]])}</p>' if d["porque"].get(x["id"]) else "")
+        + _tabla([[f"{e(y['nombre'])}<br><b>{e(y['valor'])}</b>", f"<b>{y['lectura']}</b>. {e(y['porque'])}"] for y in x["datos"]]) for x in p["partes"])
+    out.append(_seccion(f"Por qué {p['decision']} a {p['nombre']}", por))
+    filas = [["Dónde suele terminar (9 de cada 10 veces)", f"de {nivel(r['bajo'])} a {nivel(r['alto'])}<br>{_signo(r['bajo_pct'])} a {_signo(r['alto_pct'])}"]]
+    if p.get("stop"):
+        filas += [["Entrada", nivel(p["entrada"])], ["Stop", f"{nivel(p['stop'])} · -{_num(p['stop_pct'], 1)}%"], ["Objetivo", f"{nivel(p['objetivo'])} · +{_num(p['objetivo_pct'], 1)}%"],
+                  ["Relación", f"Si llega al objetivo se gana {_num(p['ratio'], 1)} por cada 1 que se arriesga, ya con comisiones"]]
+    filas += [[f"Pasaría a {c}", f"cerca de {nivel(v)}, si todo lo demás sigue igual"] for c, v in p["cambia"].items()]
+    out.append(_seccion("Precios", _tabla(filas)))
+    out.append(_seccion("En otros plazos", _tabla([[x["nombre"], f"<b style='color:{COLORES[x['decision']]}'>{x['decision']}</b>", f"{x['puntaje']} de 100"] for x in d["plazos"].values()])))
+    if d.get("mirar"):
+        out.append(_seccion("Qué mirar", "<ul style='font-size:14px'>" + "".join(f"<li>{e(x)}</li>" for x in d["mirar"]) + "</ul>"))
+    return out
+
+
+def _riesgo(d: dict) -> str:
+    r, e = d["riesgo"], html.escape
+    return (f"<p style='font-size:15px'><b>Riesgo {r['nivel']}</b></p>" + (f"<p style='font-size:13px'>{e(d['porque']['riesgo'])}</p>" if d["porque"].get("riesgo") else "")
+            + _tabla([[f"{e(x['nombre'])}<br><b>{e(x['valor'])}</b>", e(x["porque"])] for x in r["datos"]])
+            + "<p style='font-size:12px;color:#6b7280'>El riesgo no suma ni resta puntos: dice cuánto se puede perder, no si conviene.</p>")
+
+
 def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     """Devuelve (asunto, html)."""
     d = res["decision"]
@@ -112,7 +149,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     from .instrumentos import NOMBRE_MONEDA, SIMBOLOS
     mon = inst.get("moneda") or "ARS"
     sim = SIMBOLOS.get(mon, mon)
-    asunto = f"{res['ticker']}: {d['decision']} — TradingAgents-AR {res['fecha']}"
+    asunto = f"{res['ticker']}: {titulo(d)} — TradingAgents-AR {res['fecha']}"
 
     sen = p.get("senales") or {}            # el activo original: Nueva York, bitcoin o el ADR
     de_que = f" de {sen['nombre']}" if sen else ""
@@ -131,6 +168,8 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
   <div style="font-size:15px;opacity:.9">{linea_precio}</div>
   <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{titulo(d)}</div>
 </div>''']
+    if d.get("plazos"):
+        partes += _evaluacion(d)
     st, ob = texto_niveles(d)
     sd, ep = ("US$" if d.get("original") else sim), d.get("en_pesos") or {}
 
@@ -150,17 +189,19 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         filas.append(["Largo plazo (años)", f"<b>{lp['decision']}</b>. {html.escape(lp.get('razon') or '')}"])
     if d.get("entrada"):
         filas.append(["Precio de entrada", nivel("entrada")])
-    partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
-        ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
-        ["Stop loss", st], ["Objetivo", ob],
-        ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
-    ]))
+    if not d.get("plazos"):
+        partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
+            ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
+            ["Stop loss", st], ["Objetivo", ob],
+            ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
+        ]))
     if d.get("contexto"):
         col = {"a favor": "#16a34a", "en contra": "#dc2626"}
         partes.append(_seccion("El contexto", _tabla([[
             f"<b>{TITULO_CONTEXTO[k]}</b><br><span style='color:{col.get(v['efecto'], '#6b7280')}'>{v['efecto']}</span>",
             html.escape(v["texto"])] for k, v in d["contexto"].items()])))
-    partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
+    if not d.get("plazos"):
+        partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
     for c in d.get("controles") or []:
         partes.append(f'<p style="font-size:12px;color:#92400e">⚙️ Control automático: {html.escape(c)}</p>')
     if res.get("modelos"):
@@ -225,8 +266,12 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         ])))
 
     # ---- decisión razonada
-    partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
-    partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))
+    if d.get("plazos"):
+        partes.append(_seccion("Riesgo", _riesgo(d)))
+        partes.append(_seccion("En qué coinciden y qué lo cambiaría", _md2html(res.get("plan", ""))))
+    else:
+        partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
+        partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))
     nombres = {"tecnico": "Analista técnico", "fundamentos": "Analista de fundamentos",
                "noticias": "Analista de noticias", "macro": "Analista macro argentino"}
     inf = "".join(f'<h3 style="font-size:15px;color:#4f46e5;margin:14px 0 4px">{nombres.get(k, k)}</h3>{_md2html(v)}'

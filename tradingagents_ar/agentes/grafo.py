@@ -6,6 +6,9 @@
   4. Debate de riesgo (agresivo / neutral / conservador)
   5. Gestor del fondo           -> decisión final en JSON
 
+En acciones, CEDEARs, fondos y cripto la decisión NO la toma la IA: sale de un puntaje fijo (puntaje.py y evaluacion.py) y los agentes
+la explican. Los pasos 3 y 5 del paper quedan solo para bonos y futuros.
+
 Diferencia con el paper: en vez de que cada analista llame herramientas en modo
 ReAct, los datos se bajan antes y se les pasan ya armados. Es más barato (menos
 llamadas), más reproducible y evita que el modelo pida datos futuros.
@@ -23,9 +26,11 @@ from ..instrumentos import Instrumento, resolver, resolver_analisis
 from ..llm import LLM, extraer_json
 from ..datos import contexto, fundamentales, macro, mercado, noticias, rofex
 from . import decision as D
+from . import evaluacion as EV
 from . import prompts as P_BASE
+from . import puntaje as S
 
-VERSION_ANALISIS = "2026-12-23-prob-v1"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-23-puntaje-v1"      # cambiarla descarta los análisis del día ya guardados
 
 
 def _nota_exterior(inst: Instrumento) -> str:
@@ -149,8 +154,10 @@ class TradingAgentsAR:
     # ------------------------------------------------------------------ flujo
     def decidir(self, ticker: str, fecha: str | None = None, tipo: str | None = None,
                 posicion_actual: float | None = None, progreso=None, incluir_paquete: bool = False,
-                contexto_usuario: str = "", modo: str = "rapido") -> dict:
-        """progreso: función opcional progreso(etapa, texto) para mostrar avance (página web).
+                contexto_usuario: str = "", modo: str = "rapido", plazo: str = S.DEFECTO) -> dict:
+        """En acciones, CEDEARs, fondos y cripto el cartel sale de un puntaje fijo (agentes/puntaje.py) y la IA lo explica; en bonos y
+        futuros sigue la estimación de la IA con la regla de decision.py.
+        progreso: función opcional progreso(etapa, texto) para mostrar avance (página web).
         modo "completo": como el paper (2 rondas de debate, el equipo de riesgo habla por turnos).
         modo "rapido": 1 ronda de debate y los 3 de riesgo opinan a la vez sobre la propuesta.
         En los dos, lo que no depende entre sí corre en paralelo (datos, 4 analistas, gráficos)."""
@@ -169,6 +176,12 @@ class TradingAgentsAR:
         if (d["df"] is None or d["df"].empty) and not orig and not inst.es_bono:
             raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
         sc = d["puntaje"]
+        plazo = plazo if plazo in S.PLAZOS else S.DEFECTO
+        cal = None
+        if not inst.es_bono and not inst.es_futuro:
+            avisar("datos", "Calculando el puntaje en los seis plazos")
+            cal = EV.calcular(inst, d, fecha)
+            P = P_BASE.explicar(P)
         f_paquete = None
         if incluir_paquete:   # los gráficos se arman mientras la IA trabaja
             from ..datos import paquete
@@ -191,6 +204,9 @@ class TradingAgentsAR:
         if contexto_usuario:
             cab += ("## Lo que el inversor anotó sobre este activo\n"
                     f"{contexto_usuario}\nContrastalo con los datos: decí si se sostiene o no. No le des la razón por cortesía.\n\n")
+
+        if cal:
+            cab += S.texto(cal["plazos"][plazo], cal["riesgo"], cal["moneda"]) + (cal["nota"] + "\n" if cal["nota"] else "") + "\n"
 
         # 1) Analistas
         inf = {}
@@ -221,23 +237,24 @@ class TradingAgentsAR:
                 historia += f"\n**{nombre} (ronda {r + 1}):** {msg}\n"
                 debate.append({"quien": nombre.lower(), "ronda": r + 1, "texto": msg})
             self._log(f"[debate inversión] ronda {r + 1}")
-        avisar("debate", "El facilitador decide quién ganó el debate")
+        avisar("debate", "El moderador resume el debate" if cal else "El facilitador decide quién ganó el debate")
         plan = self.llm.chat(P.FACILITADOR, f"{cab}{informes}\n\n## Debate\n{historia}", profundo=True,
                              mock=f"[mock plan] {'alcista' if sc > 0 else 'bajista'}")
 
-        # 3) Trader
-        avisar("trader", "El trader arma la operación")
-        propuesta = self.llm.chat(P.TRADER.replace("{acciones}", acciones),
+        # 3) Trader (con el puntaje ya calculado, los niveles también son una cuenta: no hace falta otra llamada)
+        avisar("trader", "Revisando los niveles de precio" if cal else "El trader arma la operación")
+        propuesta = "" if cal else self.llm.chat(P.TRADER.replace("{acciones}", acciones),
                                   f"{cab}{informes}\n\n## Plan de inversión\n{plan}", profundo=True,
                                   mock=f"[mock trader] PROPUESTA FINAL: **{_mock_accion(sc, inst)}**")
         self._log("[trader] propuesta lista")
 
         # 4) Debate de riesgo
+        prop = f"## Propuesta del trader\n{propuesta}\n\n" if propuesta else ""
         hist_r = ""
         debate_r = []
         if rapido:
             avisar("riesgo", "Los analistas de riesgo (agresivo, neutral y conservador) opinando a la vez")
-            base_r = f"{cab}## Propuesta del trader\n{propuesta}\n\n## Informes\n{informes}\n\n## Debate de riesgo hasta ahora\n(opinan los tres a la vez)"
+            base_r = f"{cab}{prop}## Informes\n{informes}\n\n## Debate de riesgo hasta ahora\n(opinan los tres a la vez)"
             tr = {perfil: pool.submit(self.llm.chat, sist + " " + P.CONTEXTO_AR, base_r, True, f"[mock riesgo {perfil}]")
                   for perfil, sist in P.RIESGO.items()}
             for perfil, t in tr.items():
@@ -249,14 +266,51 @@ class TradingAgentsAR:
                 for perfil, sist in P.RIESGO.items():
                     avisar("riesgo", f"Analista de riesgo {perfil} opinando")
                     msg = self.llm.chat(sist + " " + P.CONTEXTO_AR,
-                                        f"{cab}## Propuesta del trader\n{propuesta}\n\n## Informes\n{informes}\n\n"
+                                        f"{cab}{prop}## Informes\n{informes}\n\n"
                                         f"## Debate de riesgo hasta ahora\n{hist_r or '(empezás vos)'}",
                                         profundo=True, mock=f"[mock riesgo {perfil}]")
                     hist_r += f"\n**{perfil.upper()}:** {msg}\n"
                     debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
         self._log("[riesgo] debate listo")
 
-        # 5) Gestor
+        # 5) Cierre
+        if cal:
+            avisar("gestor", "Escribiendo el porqué del resultado")
+            dec = EV.armar(cal, plazo, self._explicacion(P, cab, informes, plan, hist_r, cal, plazo))
+            dec["medicion"] = {"simbolo": orig["simbolo"] if orig else inst.yahoo_local, "precio": ultimo, "version": VERSION_ANALISIS}
+            dec["atr_pct"] = round(atr / ultimo * 100, 2) if atr and ultimo else None
+            if orig:
+                dec["original"] = {"simbolo": orig["simbolo"], "nombre": orig["nombre"], "moneda": "USD"}
+        else:
+            dec = self._gestor(P, pool, inst, d, fecha, cab, informes, plan, propuesta, hist_r, posicion_actual, sc, ultimo, atr, avisar)
+        self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
+        if not dec["contexto"]:
+            self._log("[gestor] no devolvió el contexto")
+        res = {"ticker": inst.ticker, "tipo": inst.tipo, "fecha": fecha, "decision": dec,
+               "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
+               "debate_riesgo": hist_r, "debate": debate, "debate_riesgo_lista": debate_r,
+               "llamadas_llm": self.llm.llamadas, "tokens": self.llm.tokens,
+               "ia": self.llm.descripcion(), "modelos": self.llm.modelos_usados(), "modo": "rapido" if rapido else "completo"}
+        if f_paquete is not None:
+            avisar("final", "Armando gráficos e informe")
+            res["paquete"] = f_paquete.result()
+        pool.shutdown(wait=False)
+        return res
+
+    def _explicacion(self, P, cab, informes, plan, hist_r, cal, plazo) -> dict | None:
+        """El porqué escrito por la IA. Si no se puede leer, quedan los textos calculados: el cartel no depende de esto."""
+        pedido = f"{cab}## Informes\n{informes}\n\n## Debate\n{plan}\n\n## Perfiles de riesgo\n{hist_r}"
+        for aviso in ("", "\n\nTu respuesta anterior no se pudo leer. Devolvé solo el bloque json."):
+            try:
+                j = extraer_json(self.llm.chat(P.RESUMEN, pedido + aviso, profundo=True, mock=lambda _: _mock_explica(cal, plazo)))
+            except RuntimeError:        # sin cupo en el último paso: el informe sale igual, con lo calculado
+                return None
+            if isinstance(j, dict) and (j.get("resumen") or j.get("porque")):
+                return j
+        return None
+
+    def _gestor(self, P, pool, inst, d, fecha, cab, informes, plan, propuesta, hist_r, posicion_actual, sc, ultimo, atr, avisar) -> dict:
+        """Bonos y futuros: la IA estima probabilidades y la regla de decision.py decide."""
         avisar("gestor", "El gestor del fondo toma la decisión final")
         pedido = (f"{cab}## Informes\n{informes}\n\n## Plan\n{plan}\n\n## Propuesta del trader\n{propuesta}\n\n"
                   f"## Debate de riesgo\n{hist_r}")
@@ -283,26 +337,10 @@ class TradingAgentsAR:
         if not dec:       # mejor avisar que inventar un "mantener"
             raise ValueError("La IA no devolvió una decisión que se pueda leer. Probá de nuevo en unos minutos.")
         # con esto, dentro de 20 ruedas se puede controlar si acertó
-        dec["medicion"] = {"simbolo": orig["simbolo"] if orig else inst.yahoo_local, "precio": ultimo, "umbral_pct": vara["umbral"],
+        dec["medicion"] = {"simbolo": inst.yahoo_local, "precio": ultimo, "umbral_pct": vara["umbral"],
                            "ruedas": contexto.RUEDAS_MES, "historia": vara["historia"], "version": VERSION_ANALISIS}
         dec["atr_pct"] = round(atr / ultimo * 100, 2) if atr and ultimo else None
-        if orig:             # la decisión es sobre el original; en pesos se muestra el equivalente de hoy
-            f = mercado.factor_pesos(d["df"], orig["df"], inst.ticker)
-            dec["original"] = {"simbolo": orig["simbolo"], "nombre": orig["nombre"], "moneda": "USD"}
-            dec["en_pesos"] = {k: round(dec[k] * f, 2) if f and dec.get(k) else None for k in ("entrada", "stop", "objetivo", "espera")}
-        self._log(f"[gestor] {dec['decision']} exposición {dec['exposicion']:.0%} — {dec['resumen']}")
-        if not dec["contexto"]:
-            self._log("[gestor] no devolvió el contexto")
-        res = {"ticker": inst.ticker, "tipo": inst.tipo, "fecha": fecha, "decision": dec,
-               "informes": inf, "debate_inversion": historia, "plan": plan, "propuesta_trader": propuesta,
-               "debate_riesgo": hist_r, "debate": debate, "debate_riesgo_lista": debate_r,
-               "llamadas_llm": self.llm.llamadas, "tokens": self.llm.tokens,
-               "ia": self.llm.descripcion(), "modelos": self.llm.modelos_usados(), "modo": "rapido" if rapido else "completo"}
-        if f_paquete is not None:
-            avisar("final", "Armando gráficos e informe")
-            res["paquete"] = f_paquete.result()
-        pool.shutdown(wait=False)
-        return res
+        return dec
 
     def _vara(self, inst, d: dict, fecha: str) -> dict:
         try:
@@ -349,6 +387,12 @@ def _mock_accion(sc, inst):
     if inst.es_futuro:
         return "LARGO" if sc > 0.2 else "CORTO" if sc < -0.2 else "NEUTRAL"
     return "COMPRAR" if sc > 0.2 else "VENDER" if sc < -0.2 else "MANTENER"
+
+
+def _mock_explica(cal, plazo):
+    return "```json\n" + json.dumps({"resumen": cal["plazos"][plazo]["resumen"], "porque": {k: "Texto de prueba." for k in (*S.PARTES, "riesgo")},
+                                     "contexto": {k: {"efecto": "neutral", "texto": "prueba"} for k in ("global", "argentina", "activo")},
+                                     "mirar": ["Dato de prueba"]}) + "\n```"
 
 
 def _mock_json(sc, inst, ultimo=None):

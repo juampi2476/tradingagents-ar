@@ -1,0 +1,369 @@
+"""El puntaje de 0 a 100 que decide el cartel (COMPRAR, MANTENER o VENDER) en cada plazo.
+
+Son cuentas fijas: con los mismos datos da siempre lo mismo y la IA no lo puede cambiar, solo lo explica. Es una evaluación
+ordenada de los datos, NO una predicción: en las pruebas, reglas de este tipo no mostraron elegir mejor que el azar. Lo que sí se
+comprobó es el rango de movimiento (ver CUANTILES)."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pandas as pd
+
+VERSION = "p1"
+DEFECTO = "1a"
+# clave: (nombre, ruedas de bolsa, días corridos)
+PLAZOS = {"1d": ("1 día", 1, 1), "1s": ("1 semana", 5, 7), "1m": ("1 mes", 21, 30), "3m": ("3 meses", 63, 91),
+          "6m": ("6 meses", 126, 182), "1a": ("1 año", 252, 365)}
+PARTES = {"tendencia": "Tendencia", "empresa": "Empresa", "precio": "Precio", "contexto": "Contexto"}
+# cuánto pesa cada parte: de un día a un mes manda el gráfico y el contexto; de tres meses a un año, la empresa y su precio
+PESOS = {"1d": (65, 5, 5, 25), "1s": (55, 10, 5, 30), "1m": (45, 15, 15, 25), "3m": (35, 25, 20, 20), "6m": (30, 30, 25, 15),
+         "1a": (20, 35, 30, 15)}
+TENDENCIA = {"1d": {"d10": 45, "d50": 35, "rsi": 20}, "1s": {"d10": 35, "d50": 45, "rsi": 20},
+             "1m": {"d50": 50, "d200": 30, "r63": 20}, "3m": {"d200": 40, "d50": 25, "r63": 35},
+             "6m": {"d200": 50, "m12": 50}, "1a": {"d200": 40, "m12": 60}}
+COMPRAR, VENDER = 65, 35
+MIN_RATIO = 1.0
+COSTO = {"exterior": 0.4}          # % ida y vuelta; en BYMA, 1,2 %
+# Percentiles 5, 16, 50, 84 y 95 del movimiento, medidos en desvíos recientes (media exponencial de 30 ruedas) sobre 334 empresas de
+# EE.UU. Calibrado con 2011-2018 y controlado con 2019-2026: el rango del 5 al 95 acertó entre 89% y 90% en todos los plazos.
+CUANTILES = {"1d": (-1.652, -.865, .022, .917, 1.646), "1s": (-1.735, -.895, .069, .983, 1.705), "1m": (-1.74, -.889, .126, 1.076, 1.802),
+             "3m": (-1.704, -.839, .209, 1.157, 1.864), "6m": (-1.651, -.757, .28, 1.241, 1.975), "1a": (-1.595, -.694, .406, 1.379, 2.147)}
+
+
+def _n(x: float) -> float:
+    return 50 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def _tabla(x: float, xs: tuple, ys: tuple) -> float:
+    return float(np.interp(x, xs, ys))
+
+
+def _p(x, nd=1, signo=True) -> str:
+    return (f"{x:+.{nd}f}%" if signo else f"{x:.{nd}f}%").replace(".", ",")
+
+
+def _d(x, nd=2) -> str:
+    return f"{x:,.{nd}f}".replace(",", "·").replace(".", ",").replace("·", ".")
+
+
+def lectura(puntos: float) -> str:
+    return "a favor" if puntos >= 60 else "en contra" if puntos <= 40 else "neutral"
+
+
+def _dato(id_, nombre, valor, puntos, peso, porque) -> dict:
+    return {"id": id_, "nombre": nombre, "valor": valor, "puntos": round(puntos), "peso": peso, "lectura": lectura(puntos), "porque": porque}
+
+
+# ------------------------------------------------------------------ insumos
+
+def medir(c: pd.Series, siete: bool = False) -> dict:
+    """Todo lo que se saca de la serie de cierres, menos lo que depende del precio de hoy (para poder probar otros precios)."""
+    c = c.dropna()
+    r = np.log(c).diff()
+    s1 = float(r.ewm(span=30, min_periods=20).std().iloc[-1])
+    lento = float(r.ewm(span=60, min_periods=20).std().iloc[-1])
+    ant = c.iloc[:-1]
+    def media(n):
+        return float(ant.tail(n - 1).sum()) / n if len(c) >= n else None      # + precio/n = media de n ruedas
+    ema = float(ant.ewm(span=10, adjust=False).mean().iloc[-1])
+    ano, mes, tri = (365, 30, 91) if siete else (252, 21, 63)
+    return {"ultimo": float(c.iloc[-1]), "s1": s1, "lento": lento, "ema": ema, "m50": media(50), "m200": media(200),
+            "p63": float(c.iloc[-1 - tri]) if len(c) > tri else None, "tri": tri,
+            "m12": float(c.iloc[-1 - mes] / c.iloc[-1 - ano] - 1) if len(c) > ano else None, "n12": ano - mes,
+            "rsi": ant.tail(120).tolist(), "siete": siete}
+
+
+def _rsi(previos: list, precio: float, n: int = 14) -> float:
+    d = pd.Series(previos + [precio]).diff()
+    a, b = (x.ewm(alpha=1 / n, adjust=False, min_periods=n).mean().iloc[-1] for x in (d.clip(lower=0), -d.clip(upper=0)))
+    return 100.0 if b == 0 else 100 - 100 / (1 + a / b)
+
+
+def _tendencia(m: dict, plazo: str, precio: float) -> list:
+    pesos, s, out = TENDENCIA[plazo], m["lento"], []
+
+    def dist(nombre, media, n, escala, lapso, id_):
+        x = precio / media - 1
+        pt = _n(x / (s * math.sqrt(n)) / escala)
+        lado = "por encima" if x > 0 else "por debajo"
+        q = {"a favor": f"La tendencia de {lapso} es de suba", "en contra": f"La tendencia de {lapso} es de baja",
+             "neutral": f"Está casi pegado a su promedio: no hay una tendencia clara en {lapso}"}[lectura(pt)]
+        out.append(_dato(id_, nombre, _p(x * 100), pt, pesos[id_],
+                         f"El precio está {lado} de su promedio de {n} días ({_d(media)}). {q}."))
+    if "d10" in pesos:
+        dist("Contra su media de 10 días", m["ema"] * 9 / 11 + precio * 2 / 11, 10, .42, "los últimos días", "d10")
+    if "d50" in pesos and m["m50"] is not None:
+        dist("Contra su media de 50 días", m["m50"] + precio / 50, 50, .55, "las últimas semanas", "d50")
+    if "d200" in pesos and m["m200"] is not None:
+        dist("Contra su media de 200 días", m["m200"] + precio / 200, 200, .6, "los últimos meses", "d200")
+    if "r63" in pesos and m["p63"]:
+        x = precio / m["p63"] - 1
+        pt = _n(math.log1p(x) / (s * math.sqrt(m["tri"])) / .95)
+        out.append(_dato("r63", "Últimos 3 meses", _p(x * 100), pt, pesos["r63"],
+                         f"{'Subió' if x > 0 else 'Bajó'} {_p(abs(x) * 100, signo=False)} en tres meses. Se compara con lo que este activo se "
+                         f"mueve normalmente: {'es una suba fuerte para él' if pt >= 60 else 'es una baja fuerte para él' if pt <= 40 else 'para él es un movimiento común'}."))
+    if "m12" in pesos and m["m12"] is not None:
+        x = m["m12"]
+        pt = _n(math.log1p(x) / (s * math.sqrt(m["n12"])))
+        out.append(_dato("m12", "Último año (sin contar el último mes)", _p(x * 100), pt, pesos["m12"],
+                         f"{'Subió' if x > 0 else 'Bajó'} {_p(abs(x) * 100, signo=False)}. El último mes se deja afuera porque suele tener "
+                         "rebotes que confunden."))
+    if "rsi" in pesos and len(m["rsi"]) > 30:
+        x = _rsi(m["rsi"], precio)
+        pt = _tabla(x, (20, 30, 45, 55, 65, 72, 80), (45, 42, 48, 58, 62, 45, 25))
+        q = ("viene subiendo demasiado rápido y suele tomarse un descanso" if x > 72 else "viene muy golpeado: puede rebotar, pero la fuerza es de baja"
+             if x < 30 else "la fuerza es normal")
+        out.append(_dato("rsi", "Fuerza del movimiento (RSI)", _d(x, 0), pt, pesos["rsi"], f"De 0 a 100, mide la velocidad de las subas y las bajas. Hoy {q}."))
+    return out
+
+
+def _empresa(f: dict) -> list:
+    """f: {nombre del múltiplo: valor}, ver datos.fundamentales.multiplos."""
+    out = []
+    v = f.get("Ventas vs. un año atrás")
+    if v is not None and not f.get("_pesos"):       # en pesos, la inflación infla las ventas: no dice si crece
+        pt = _tabla(v * 100, (-20, 0, 5, 10, 20, 40), (5, 35, 50, 62, 82, 95))
+        out.append(_dato("ventas", "Ventas contra un año atrás", _p(v * 100), pt, 30,
+                         {"a favor": "Vende bastante más que hace un año: el negocio crece.", "en contra": "Vende menos, o casi lo mismo, que hace un año: el negocio no crece.",
+                          "neutral": "Crece, pero despacio."}[lectura(pt)]))
+    v = f.get("Margen neto")
+    if v is not None:
+        pt = _tabla(v * 100, (-10, 0, 5, 10, 20, 35), (5, 20, 42, 58, 80, 95))
+        out.append(_dato("margen", "Margen neto", _p(v * 100, signo=False), pt, 20,
+                         (f"De cada 100 que vende le quedan {_d(v * 100, 1)} de ganancia." if v >= 0 else f"Pierde {_d(-v * 100, 1)} por cada 100 que vende.")
+                         + {"a favor": " Es un margen alto.", "en contra": " Es poco: cualquier problema lo borra.", "neutral": " Es un margen normal."}[lectura(pt)]))
+    v = f.get("ROE")
+    if v is not None:
+        pt = _tabla(v * 100, (0, 8, 12, 18, 25, 40), (10, 40, 52, 68, 82, 95))
+        out.append(_dato("roe", "Ganancia sobre su capital (ROE)", _p(v * 100, signo=False), pt, 25,
+                         f"Por cada 100 que pusieron los dueños gana {_d(v * 100, 1)} al año." +
+                         {"a favor": " Usa muy bien la plata.", "en contra": " Rinde poco.", "neutral": " Es un rendimiento normal."}[lectura(pt)]))
+    neta, dp = f.get("Deuda neta"), f.get("Deuda / patrimonio")
+    if neta is not None and neta <= 0:
+        out.append(_dato("deuda", "Deuda", "más caja que deuda", 90, 25, "Podría pagar toda su deuda hoy con la caja que tiene: aguanta mejor un mal momento."))
+    elif dp is not None:
+        pt = _tabla(dp, (0, .5, 1, 2, 4), (90, 72, 55, 35, 12))
+        out.append(_dato("deuda", "Deuda / patrimonio", _d(dp), pt, 25, f"Debe {_d(dp)} por cada 1 que tiene propio." +
+                         {"a favor": " Es poca deuda.", "en contra": " Es mucha: si suben las tasas o baja la ganancia, le pega fuerte.", "neutral": " Es una deuda normal."}[lectura(pt)]))
+    return out
+
+
+def _precio(f: dict, k: float) -> list:
+    """k: precio que se prueba / precio de hoy."""
+    out, pe, tip = [], f.get("P/E (12 meses)"), f.get("P/E típico de sus últimos años (aprox.)")
+    if f.get("_pierde"):
+        out.append(_dato("pe", "P/E", "pierde plata", 10, 60, "No tiene ganancias en el último año: no hay con qué justificar el precio más que la promesa a futuro."))
+    elif pe and pe > 0 and not f.get("_aviso"):
+        pe *= k
+        pt = _tabla(pe, (8, 15, 20, 28, 40, 70), (88, 68, 55, 38, 20, 6))
+        out.append(_dato("pe", "P/E (precio contra ganancia)", _d(pe, 1), pt, 35, f"Al precio de hoy se pagan {_d(pe, 1)} años de su ganancia." +
+                         {"a favor": " Es barato.", "en contra": " Es caro: para justificarlo tiene que crecer mucho.", "neutral": " Es un precio normal."}[lectura(pt)]))
+        if tip and tip > 0:
+            r = pe / tip
+            pt = _tabla(r, (.6, .8, 1, 1.2, 1.5), (92, 75, 52, 35, 12))
+            out.append(_dato("pe_tipico", "Contra su propio P/E de siempre", f"{_d(pe, 1)} contra {_d(tip, 1)}", pt, 35,
+                             {"a favor": "Está más barata de lo que suele estar.", "en contra": "Está más cara de lo que suele estar.",
+                              "neutral": "Está casi al mismo precio de siempre."}[lectura(pt)]))
+    y = f.get("Caja libre / precio")
+    if y is not None:
+        y = y / k * 100
+        pt = _tabla(y, (-2, 0, 2, 4, 6, 10), (8, 18, 38, 58, 74, 92))
+        out.append(_dato("caja", "Caja libre / precio", _p(y, signo=False), pt, 30,
+                         f"Por cada 100 que cuesta la empresa {'genera' if y >= 0 else 'quema'} {_d(abs(y), 1)} de plata libre por año." +
+                         {"a favor": " Es mucho.", "en contra": " Es poco.", "neutral": " Es lo normal."}[lectura(pt)]))
+    return out
+
+
+def _contexto(x: dict) -> list:
+    """x: números del mundo, del sector y, en las acciones argentinas, del riesgo país."""
+    out, clase = [], x.get("clase")
+    v = x.get("vix")
+    if v is not None and clase != "oro":
+        pt = _tabla(v, (12, 17, 20, 28, 40), (80, 62, 50, 25, 8))
+        out.append(_dato("vix", "Miedo en Wall Street (VIX)", _d(v, 1), pt, 25, {"a favor": "El mercado está tranquilo, y eso acompaña a las acciones.",
+                         "en contra": "Hay miedo: en estos momentos suele caer casi todo junto.", "neutral": "Hay algo de nervios, pero nada raro."}[lectura(pt)]))
+    v = x.get("spy")
+    if v is not None and clase != "oro":
+        pt = _n(v["z"] / .6)
+        out.append(_dato("spy", "La bolsa de EE.UU. (S&P 500)", f"{_p(v['dist'])} contra su media de 200", pt, 25,
+                         {"a favor": "La bolsa viene en suba, y la mayoría de las acciones se mueve con ella.", "en contra": "La bolsa viene en baja y arrastra a la mayoría.",
+                          "neutral": "La bolsa no tiene una dirección clara."}[lectura(pt)]))
+    v = x.get("tasa")
+    if v is not None:
+        pt = _tabla(v["cambio"], (-.6, -.2, 0, .2, .6), (82, 62, 50, 38, 18))
+        out.append(_dato("tasa", "Tasa de EE.UU. a 10 años", f"{_d(v['nivel'])}% ({v['cambio']:+.2f} en un mes)".replace(".", ","), pt, 40 if clase == "oro" else 20,
+                         {"a favor": "La tasa baja: los bonos pagan menos y eso ayuda a los demás activos.", "en contra": "La tasa sube: los bonos pagan más y le compiten a los demás activos.",
+                          "neutral": "La tasa casi no se movió en el último mes."}[lectura(pt)]))
+    v = x.get("dxy")
+    if v is not None and clase in ("oro", "cripto"):
+        pt = _tabla(v, (-5, -1.5, 0, 1.5, 5), (85, 62, 50, 38, 15))
+        out.append(_dato("dxy", "Dólar en el mundo", f"{_p(v)} en tres meses", pt, 40, {"a favor": "El dólar se debilita, y eso suele ayudar a este activo.",
+                         "en contra": "El dólar se fortalece, y eso suele pesarle a este activo.", "neutral": "El dólar casi no se movió."}[lectura(pt)]))
+    v = x.get("sector")
+    if v is not None:
+        pt = _n(v["dif"] / v["escala"])
+        out.append(_dato("sector", f"Contra {v['nombre']}", f"{_p(v['dif'])} en tres meses", pt, 30,
+                         {"a favor": "Le gana a las empresas parecidas: el interés es por ella y no solo por el sector.",
+                          "en contra": "Rinde menos que las empresas parecidas: el mercado prefiere a otras.", "neutral": "Se mueve igual que las empresas parecidas."}[lectura(pt)]))
+    v = x.get("riesgo_pais")
+    if v is not None and clase == "argentina":
+        pt = (_tabla(v["nivel"], (300, 600, 900, 1500, 2500), (80, 60, 45, 20, 5)) + _tabla(v["cambio"], (-25, -8, 0, 8, 25), (85, 62, 50, 38, 15))) / 2
+        out.append(_dato("riesgo_pais", "Riesgo país", f"{_d(v['nivel'], 0)} ({_p(v['cambio'], 0)} en un mes)", pt, 50,
+                         {"a favor": "Es bajo o viene bajando: los inversores confían más en la Argentina y eso empuja a estas acciones.",
+                          "en contra": "Es alto o viene subiendo: los inversores salen de la Argentina y estas acciones lo sienten primero.",
+                          "neutral": "No ayuda ni molesta por ahora."}[lectura(pt)]))
+    return out
+
+
+# ------------------------------------------------------------------ evaluación
+
+def _parte(id_: str, datos: list, peso: float) -> dict | None:
+    w = sum(x["peso"] for x in datos)
+    if not datos or not w:
+        return None
+    pts = sum(x["puntos"] * x["peso"] for x in datos) / w
+    buenos = sorted((x for x in datos if x["lectura"] == "a favor"), key=lambda x: -x["puntos"] * x["peso"])
+    malos = sorted((x for x in datos if x["lectura"] == "en contra"), key=lambda x: (x["puntos"] - 100) * x["peso"])
+    def lista(xs):
+        return " y ".join(f"{x['nombre'][0].lower() + x['nombre'][1:] if x['nombre'][1:2].islower() else x['nombre']} ({x['valor']})" for x in xs[:2])
+    razon = ". ".join(t for t in (f"A favor: {lista(buenos)}" if buenos else "", f"En contra: {lista(malos)}" if malos else "") if t) or "Nada se destaca: los datos están en valores normales"
+    return {"id": id_, "nombre": PARTES[id_], "puntos": round(pts), "exacto": pts, "peso": peso, "razon": razon + ".",
+            "datos": [{**x, "peso": round(x["peso"] / w * 100)} for x in datos]}
+
+
+def evaluar(ins: dict, plazo: str, precio: float | None = None) -> dict:
+    """{puntaje, exacto, partes} al precio dado (por defecto, el de hoy)."""
+    precio = precio or ins["serie"]["ultimo"]
+    f = ins.get("fundamentos") or {}
+    empresa, valor = _empresa(f), _precio(f, precio / ins["serie"]["ultimo"])
+    crudas = [("tendencia", _tendencia(ins["serie"], plazo, precio)), ("empresa", empresa if len(empresa) >= 2 else []),
+              ("precio", valor), ("contexto", _contexto(ins.get("contexto") or {}))]
+    partes = [p for p in (_parte(k, d, w) for (k, d), w in zip(crudas, PESOS[plazo])) if p]
+    total = sum(p["peso"] for p in partes)
+    exacto = sum(p["exacto"] * p["peso"] for p in partes) / total if total else 50.0
+    for p in partes:
+        p["peso"] = round(p["peso"] / total * 100, 1)
+        p["suma"] = round(p["exacto"] * p["peso"] / 100, 1)
+    return {"puntaje": round(exacto), "exacto": exacto, "partes": partes}
+
+
+def cartel(puntaje: float) -> str:
+    return "COMPRAR" if round(puntaje) >= COMPRAR else "VENDER" if round(puntaje) <= VENDER else "MANTENER"
+
+
+def _precios_de_cambio(ins: dict, plazo: str, sh: float) -> dict:
+    """El precio más cercano al que cambiaría cada cartel, si lo único que cambia es el precio."""
+    u = ins["serie"]["ultimo"]
+    hoy = cartel(evaluar(ins, plazo)["puntaje"])
+    out = {}
+    tope = min(max(2 * sh, .03), .8)
+    for i in range(1, 61):
+        for s in (1, -1):
+            p = u * math.exp(s * tope * i / 60)
+            c = cartel(evaluar(ins, plazo, p)["puntaje"])
+            if c != hoy and c not in out:
+                out[c] = round(p, 4)
+        if len(out) == 2:
+            break
+    return out
+
+
+def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
+    nombre, ruedas, dias = PLAZOS[plazo]
+    m, u = ins["serie"], ins["serie"]["ultimo"]
+    sh = m["s1"] * math.sqrt(dias if m["siete"] else ruedas)
+    q = [u * math.exp(x * sh) for x in CUANTILES[plazo]]
+    ev = evaluar(ins, plazo)
+    d = {"plazo": plazo, "nombre": nombre, "dias": dias, "puntaje": ev["puntaje"], "partes": [{k: v for k, v in p.items() if k != "exacto"} for p in ev["partes"]],
+         "rango": {"bajo": round(q[0], 4), "alto": round(q[4], 4), "bajo_pct": round((q[0] / u - 1) * 100, 1), "alto_pct": round((q[4] / u - 1) * 100, 1)},
+         "normal_pct": round((math.exp(sh) - 1) * 100, 1), "costo_pct": costo, "aviso": ""}
+    dec = cartel(ev["puntaje"])
+    stop, obj = max(.6 * sh, m["s1"]), 1.5 * sh
+    st, ob = 1 - math.exp(-stop), math.exp(obj) - 1
+    ratio = (ob * 100 - costo) / (st * 100 + costo)
+    if dec == "COMPRAR" and ratio < MIN_RATIO:
+        dec = "MANTENER"
+        d["aviso"] = (f"El puntaje alcanza para COMPRAR, pero en {nombre} se mueve normalmente {_p(d['normal_pct'], signo=False)} y la comisión de comprar "
+                      f"y vender cuesta {_p(costo, signo=False)}: se come buena parte de lo que se podría ganar.")
+    d["decision"] = dec
+    if dec == "COMPRAR":
+        d.update(entrada=round(u, 4), stop=round(u * (1 - st), 4), objetivo=round(u * (1 + ob), 4), stop_pct=round(st * 100, 1),
+                 objetivo_pct=round(ob * 100, 1), ratio=round(ratio, 1))
+    d["cambia"] = _precios_de_cambio(ins, plazo, sh)
+    todos = [(x["puntos"], x["peso"] * p["peso"], x, p["nombre"]) for p in ev["partes"] for x in p["datos"]]
+    d["a_favor"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: -(t[0] - 50) * t[1]) if pt >= 60][:3]
+    d["en_contra"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: (t[0] - 50) * t[1]) if pt <= 40][:3]
+    d["resumen"] = _resumen(d)
+    return d
+
+
+def _resumen(d: dict) -> str:
+    """En una o dos oraciones, por qué salió ese cartel (sin IA): lo que más suma y lo que más frena, según lo que pesa en ese plazo."""
+    if not d["partes"]:
+        return "Faltan datos para evaluarlo."
+    ps = sorted(d["partes"], key=lambda p: (p["puntos"] - 50) * p["peso"])
+    suma, frena = [p for p in ps[::-1] if p["puntos"] >= 60][:1], [p for p in ps if p["puntos"] <= 45][:1]
+    t = f"A {d['nombre']} suma {d['puntaje']} de 100. "
+    cosas = [f"lo que más empuja a favor es {x['nombre'].lower()} ({x['puntos']})" for x in suma] + [f"lo que más frena es {x['nombre'].lower()} ({x['puntos']})" for x in frena]
+    q = " y ".join(cosas) or "ninguna parte se destaca, ni a favor ni en contra"
+    return t + q[0].upper() + q[1:] + "." + (" " + d["aviso"] if d["aviso"] else "")
+
+
+def riesgo(larga: pd.Series | None, spy: pd.Series | None, ins: dict, extra: dict | None = None) -> dict:
+    """Qué tan riesgoso es el activo. No suma ni resta puntos: dice cuánto se puede perder, no si conviene."""
+    m = ins["serie"]
+    ano = 365 if m["siete"] else 252
+    vol = (math.exp(m["s1"] * math.sqrt(ano)) - 1) * 100
+    nivel = "BAJO" if vol < 18 else "MEDIO" if vol < 32 else "ALTO" if vol < 55 else "MUY ALTO"
+    datos = [{"nombre": "Cuánto se mueve en un año normal", "valor": f"±{_p(vol, 0, False)}",
+              "porque": f"Es la medida principal del riesgo. Para comparar: la bolsa de EE.UU. se mueve cerca de 16% por año. Por eso el riesgo es {nivel}."},
+             {"nombre": "Cuánto se mueve en un día normal", "valor": f"±{_p((math.exp(m['s1']) - 1) * 100, 1, False)}",
+              "porque": "Si un día cae menos que esto, es ruido y no una señal."}]
+    c = larga.dropna() if larga is not None else pd.Series(dtype=float)
+    if len(c) > 200:
+        cc = c / c.cummax() - 1
+        piso = cc.idxmin()
+        techo = c[:piso].idxmax()
+        anos = max(1, round((c.index[-1] - c.index[0]).days / 365.25))
+        vuelta = c[piso:][c[piso:] >= c[techo]]
+        q = f"y volvió a ese precio {_lapso((vuelta.index[0] - techo).days)} después del máximo" if len(vuelta) else "y todavía no volvió a ese precio"
+        datos.append({"nombre": f"Peor caída en {anos} año{'s' if anos > 1 else ''}", "valor": _p(cc.min() * 100, 0),
+                      "porque": f"Quien compró en el peor momento ({techo:%m/%Y}) llegó a perder eso ({piso:%m/%Y}), {q}. Puede volver a pasar."})
+        dd = c.pct_change()
+        datos.append({"nombre": "Peor día", "valor": _p(dd.min() * 100, 0), "porque": f"Fue el {dd.idxmin():%d/%m/%Y}. En un día así el precio puede pasar de largo el stop."})
+        datos.append({"nombre": "Distancia a su máximo", "valor": _p((c.iloc[-1] / c.max() - 1) * 100, 0),
+                      "porque": f"Su máximo del período fue {_d(c.max())} ({c.idxmax():%m/%Y})."})
+        if spy is not None and len(spy) > 200:
+            j = pd.concat([c, spy], axis=1, keys=["a", "b"], sort=True).dropna().pct_change().dropna().tail(504)
+            if len(j) > 200 and j["b"].var() > 0:
+                b = float(j["a"].cov(j["b"]) / j["b"].var())
+                if b > .15:
+                    datos.append({"nombre": "Cuando la bolsa de EE.UU. cae 10%", "valor": f"suele caer {_d(b * 10, 0)}%",
+                                  "porque": f"Se midió con los últimos dos años (beta {_d(b, 1)}). {'Amplifica las caídas.' if b > 1.2 else 'Se defiende mejor que la bolsa.' if b < .8 else 'Se mueve parecido a la bolsa.'}"})
+    for x in (extra or {}).get("datos", []):
+        datos.append(x)
+    return {"nivel": nivel, "volatilidad": round(vol, 1), "datos": datos}
+
+
+def _lapso(dias: int) -> str:
+    return f"{dias} días" if dias < 60 else f"{round(dias / 30.4)} meses" if dias < 700 else f"{_d(dias / 365.25, 1)} años"
+
+
+def texto(p: dict, rg: dict, sim: str = "US$") -> str:
+    """El resultado ya calculado, para que la IA lo explique."""
+    t = [f"## EVALUACIÓN YA CALCULADA POR LA PÁGINA (a {p['nombre']}): {p['decision']}, {p['puntaje']} de 100",
+         "La calculó una regla fija y no se cambia. Tu trabajo es explicar POR QUÉ, con los datos."]
+    for x in p["partes"]:
+        t.append(f"- {x['nombre']}: {x['puntos']}/100, pesa {x['peso']:.0f}%")
+        t += [f"  - {y['nombre']}: {y['valor']} → {y['puntos']}/100 ({y['lectura']})" for y in x["datos"]]
+    if p["aviso"]:
+        t.append("- " + p["aviso"])
+    r = p["rango"]
+    t.append(f"- Rango en el que terminó 9 de cada 10 veces: de {sim} {r['bajo']:,.2f} ({r['bajo_pct']:+.1f}%) a {sim} {r['alto']:,.2f} ({r['alto_pct']:+.1f}%).")
+    if p.get("stop"):
+        t.append(f"- Niveles: entrada {sim} {p['entrada']:,.2f}, stop {sim} {p['stop']:,.2f} (-{p['stop_pct']}%), objetivo {sim} {p['objetivo']:,.2f} (+{p['objetivo_pct']}%).")
+    for c, v in p["cambia"].items():
+        t.append(f"- Con el resto igual, pasaría a {c} cerca de {sim} {v:,.2f}.")
+    t.append(f"- Riesgo {rg['nivel']}: " + "; ".join(f"{x['nombre'].lower()}: {x['valor']}" for x in rg["datos"]) + ".")
+    return "\n".join(t) + "\n"

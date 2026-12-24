@@ -180,3 +180,73 @@ def texto_vara(v: dict) -> str:
         t += (f"- En sus últimos años, en un mes cualquiera subió más que eso el {h['sube'] * 100:.0f}% de las veces, quedó parecido el "
               f"{h['lateral'] * 100:.0f}% y bajó más que eso el {h['baja'] * 100:.0f}%. Es el punto de partida, no el pronóstico.\n")
     return t
+
+
+# ------------------------------------------------------------------ los mismos datos, en números, para el puntaje
+
+def clase_de(inst) -> str:
+    """argentina | cripto | oro | etf | empresa: qué contexto le importa a este activo."""
+    from . import fundamentales
+    sim = serie_de_fondo(inst)[0] or ""
+    if sim.endswith("-USD"):
+        return "cripto"
+    if (inst.yahoo_externo or inst.ticker) in ("GLD", "IAU", "SLV") or sim in ("GC=F", "SI=F"):
+        return "oro"
+    if inst.tipo == "local":
+        return "argentina"
+    return "etf" if fundamentales.perfil(inst).get("etf") else "empresa"
+
+
+def numeros(inst, hasta: str) -> dict:
+    """VIX, S&P 500, tasa, dólar, sector y riesgo país en números. Lo que no se pudo bajar no aparece."""
+    import numpy as np
+    clase = clase_de(inst)
+    out: dict = {"clase": clase}
+    v = _cierre("^VIX", hasta)
+    if len(v):
+        out["vix"] = float(v.iloc[-1])
+    s = _cierre("^GSPC", hasta)
+    if len(s) > 210:
+        dist = s.iloc[-1] / s.tail(200).mean() - 1
+        sd = float(np.log(s).diff().ewm(span=60).std().iloc[-1])
+        out["spy"] = {"dist": float(dist * 100), "z": float(dist / (sd * 200 ** .5))}
+    t = _cierre("^TNX", hasta)
+    if len(t) > 21:
+        out["tasa"] = {"nivel": float(t.iloc[-1]), "cambio": float(t.iloc[-1] - t.iloc[-22])}
+    if clase in ("oro", "cripto"):
+        x = _cierre("DX-Y.NYB", hasta)
+        if len(x) > 63:
+            out["dxy"] = float(_ret(x, 63))
+    if clase in ("empresa", "argentina"):
+        sim = serie_de_fondo(inst)[0]
+        etf = ETF_SECTOR.get(sector_de(sim) or "") if sim and clase == "empresa" else None
+        a = _cierre(sim, hasta) if sim else pd.Series(dtype=float)
+        b = _cierre(etf or "SPY", hasta)
+        j = pd.concat([a, b], axis=1, keys=["a", "b"], sort=True).dropna() if len(a) and len(b) else pd.DataFrame()
+        if clase == "empresa" and len(j) > 70:
+            r = np.log(j).diff()
+            sd = float((r["a"] - r["b"]).ewm(span=60).std().iloc[-1]) * 63 ** .5 * 100
+            out["sector"] = {"nombre": f"su sector ({etf})" if etf else "la bolsa de EE.UU.", "dif": float(_ret(j["a"], 63) - _ret(j["b"], 63)),
+                             "escala": max(sd, 3.0)}
+    if clase == "argentina":
+        try:
+            from . import macro
+            rp, h = macro.riesgo_pais(), pd.Timestamp(hasta)
+            hoy, antes = macro._ultimo(rp, h), macro._ultimo(rp, h, 30)
+            if hoy and antes:
+                out["riesgo_pais"] = {"nivel": hoy, "cambio": (hoy / antes - 1) * 100}
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def balance_en_dias(simbolo: str | None, hasta: str) -> tuple[int, str] | None:
+    """(días que faltan, fecha) del próximo balance, si se conoce."""
+    if not simbolo or simbolo.endswith("-USD"):
+        return None
+    try:
+        from .balances_nasdaq import balances
+        f, _ = balances().get(simbolo, (None, None))
+    except Exception:  # noqa: BLE001
+        return None
+    return ((pd.Timestamp(f) - pd.Timestamp(hasta)).days, f"{pd.Timestamp(f):%d/%m/%Y}") if f and f >= hasta else None

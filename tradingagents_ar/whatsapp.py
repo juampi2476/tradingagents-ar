@@ -39,7 +39,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from . import db
-from .agentes.decision import texto_niveles, titulo
+from .agentes.decision import linea_corta, texto_niveles, titulo
 
 LOG = logging.getLogger(__name__)
 GRAPH = "https://graph.facebook.com"
@@ -418,8 +418,7 @@ def aviso_semanal(email: str, resultados: list, url: str) -> tuple[bool, str] | 
     for r in resultados:
         if "decision" in r:
             d = r["decision"]
-            largo.append(f"• *{r['ticker']}*: {titulo(d)} · exposición {d['exposicion']:.0%} · "
-                         f"stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]}")
+            largo.append(f"• *{r['ticker']}*: {titulo(d)} · {linea_corta(d)}")
     largo += ["", f"Informe completo: {url}", "No es asesoramiento financiero."]
     return avisar(email, "semanal", "ta_semanal", [hoy, " · ".join(partes), url], "\n".join(largo))
 
@@ -433,6 +432,13 @@ def aviso_analisis(email: str | None, res: dict, url: str) -> tuple[bool, str] |
     if not email or "decision" not in res or not vinculado(email):
         return None
     d = res["decision"]
+    if d.get("plazos"):
+        otros = " · ".join(f"{p['nombre']}: {p['decision']}" for k, p in d["plazos"].items() if k != d["plazo"])
+        corto = f"{titulo(d)}, puntaje {d['puntaje']} de 100, riesgo {d['riesgo']['nivel'].lower()}."
+        largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n*{titulo(d)}*\n{linea_corta(d)}\n\n{str(d.get('resumen', ''))[:700]}\n\n"
+                 f"En otros plazos: {otros}\n\nInforme completo: {url}\nEs una evaluación de la página, no una predicción. No es "
+                 "asesoramiento financiero.")
+        return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)
     corto = f"{d['decision']}, exposición {d['exposicion']:.0%}, confianza {d['confianza']:.0%}."
     largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n{titulo(d)} · exposición {d['exposicion']:.0%} · "
              f"confianza {d['confianza']:.0%}\n{_largo_plazo(d)}Stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · "

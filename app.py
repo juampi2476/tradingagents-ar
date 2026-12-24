@@ -42,6 +42,7 @@ class PedidoBase(BaseModel):
     límites (max/min con NaN no acotan) o conversiones a entero (int(inf) → error 500)."""
     model_config = ConfigDict(allow_inf_nan=False)
 
+from tradingagents_ar.agentes import puntaje
 from tradingagents_ar import CONFIG
 from tradingagents_ar.agentes.grafo import TradingAgentsAR
 from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver, resolver_analisis
@@ -116,6 +117,7 @@ class Pedido(PedidoBase):
     tipo: Optional[str] = None
     clave: Optional[str] = ""
     ia: Optional[str] = "auto"
+    plazo: Optional[str] = None      # 1d, 1s, 1m, 3m, 6m o 1a (ver agentes/puntaje.py)
     modo: Optional[str] = "rapido"   # "rapido" o "completo" (como el paper)
 
 
@@ -136,7 +138,7 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
     try:
         res = seguimiento.analizar_para(email_usuario, ped.ticker, ped.tipo or None, _hoy(), progreso=progreso,
                                         proveedor=ped.ia or None,
-                                        modo="completo" if ped.modo == "completo" else "rapido")
+                                        modo="completo" if ped.modo == "completo" else "rapido", plazo=ped.plazo)
         res["duracion_seg"] = round(time.time() - t["inicio"], 1)
         id_ = res["id"]
         t["id_reporte"] = id_
@@ -321,6 +323,8 @@ def analizar(ped: Pedido, request: Request):
         raise HTTPException(400, "Ticker inválido.")
     if ped.tipo not in (None, "", "cedear", "local", "futuro", "exterior", "bono"):
         raise HTTPException(400, "Tipo inválido.")
+    if ped.plazo not in (None, "", *puntaje.PLAZOS):
+        raise HTTPException(400, "Plazo inválido.")
     if not ped.tipo:
         ped.tipo = _detectar_tipo(ped.ticker)
     url_base = os.getenv("PUBLIC_URL") or str(request.base_url)

@@ -252,3 +252,55 @@ def version(exterior):
         return SimpleNamespace(**{k: globals()[k] for k in _EXT}, RIESGO=RIESGO, CONTEXTO_AR=CONTEXTO_AR)
     return SimpleNamespace(**{k: v + CONTEXTO_EXT for k, v in _EXT.items()}, RIESGO=_RIESGO_EXT,
                            CONTEXTO_AR=CONTEXTO_EXT)
+
+
+# ---------------------------------------------------------------- acciones, CEDEARs, ETF y cripto: la IA explica, no decide
+EXPLICA = (
+    " IMPORTANTE, ESTO MANDA SOBRE LO ANTERIOR: la evaluación (el cartel y el puntaje) ya la calculó la página con una regla fija y está en "
+    "el pedido. No la cambies, no propongas otra y no inventes probabilidades, porcentajes de acierto ni precios objetivo. Tu trabajo es "
+    "explicarle el PORQUÉ a alguien que recién empieza a invertir. Por cada dato importante seguí esta cadena: qué dato es, qué significa en "
+    "palabras simples, y por qué ayuda o perjudica en el plazo elegido. Explicá las siglas la primera vez. Si tu lectura va en contra del "
+    "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado."
+)
+FORMATO_ANALISTA = (
+    " Escribí entre 220 y 320 palabras con estos subtítulos en negrita: **Qué muestran los datos**, **Por qué importa en este plazo**, "
+    "**Qué puede salir mal** y **Qué mirar**. Cerrá con una tabla markdown 'Dato | Qué significa' de hasta 6 filas."
+)
+DEBATE = " Máximo 170 palabras. Dá tus tres mejores razones, cada una con su dato y con el porqué. El debate no decide el cartel: sirve para pensar."
+SINTESIS = (
+    "Sos el MODERADOR del debate. Con los informes y el debate escribí, en no más de 220 palabras, estos subtítulos en negrita: **En qué "
+    "coinciden**, **Qué discuten** (y qué dato lo resolvería) y **Qué cambiaría la evaluación** (de dos a cuatro hechos concretos, con su "
+    "número cuando lo haya). "
+)
+PERFIL = (
+    " En no más de 100 palabras decí cómo leería esta evaluación un inversor con tu perfil: qué parte del riesgo le importa más, por qué, y "
+    "cómo cambiaría el tamaño o la espera. No propongas otros precios."
+)
+RESUMEN = (
+    "Sos el REDACTOR del informe. Con los informes, el debate y la evaluación calculada, explicá en palabras simples por qué dio ese cartel. "
+    "Devolvé SOLO un bloque ```json``` con estas claves:\n"
+    '{"resumen": "<2 o 3 oraciones: el cartel, el plazo, lo que más pesa a favor y lo que más pesa en contra>", '
+    '"porque": {"tendencia": "<3 a 5 oraciones>", "empresa": "<3 a 5 oraciones>", "precio": "<3 a 5 oraciones>", "contexto": "<3 a 5 '
+    'oraciones>", "riesgo": "<3 a 5 oraciones: cuánto se puede perder y por qué>"}, '
+    '"contexto": {"global": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
+    '"argentina": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
+    '"activo": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones>"}}, '
+    '"mirar": ["<de 2 a 4 hechos concretos para seguir, con fecha o número si están en los datos>"]}\n'
+    "En 'porque' relacioná los datos entre sí (no los repitas en lista): qué causa qué, y por qué pesa eso en este plazo. Si una parte no "
+    "tiene puntaje, dejala en \"\". No uses markdown adentro del json. "
+)
+
+
+def explicar(P):
+    """Los mismos roles, con la consigna de explicar una evaluación ya calculada."""
+    from types import SimpleNamespace
+    n = SimpleNamespace(**vars(P))
+    for k in ("ANALISTA_TECNICO", "ANALISTA_FUNDAMENTOS", "ANALISTA_NOTICIAS", "ANALISTA_MACRO"):
+        setattr(n, k, getattr(P, k) + EXPLICA + FORMATO_ANALISTA)
+    for k in ("INVESTIGADOR_ALCISTA", "INVESTIGADOR_BAJISTA"):
+        setattr(n, k, getattr(P, k) + EXPLICA + DEBATE)
+    n.FACILITADOR = SINTESIS + P.CONTEXTO_AR + EXPLICA
+    n.RIESGO = {k: v + PERFIL for k, v in P.RIESGO.items()}
+    n.CONTEXTO_AR = P.CONTEXTO_AR + EXPLICA
+    n.RESUMEN = RESUMEN + P.CONTEXTO_AR + EXPLICA
+    return n

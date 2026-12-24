@@ -547,7 +547,7 @@ class SinCartera(unittest.TestCase):
         for x in ("BTC-USD", "Papel en BYMA", "Largo plazo", "REM", "Mercados del mundo", "Precio de referencia"):
             self.assertIn(x, todo)
         self.assertNotIn("Posición actual", todo)
-        self.assertTrue(r["decision"]["largo_plazo"]["decision"])
+        self.assertEqual(list(r["decision"]["plazos"]), ["1d", "1s", "1m", "3m", "6m", "1a"])
 
     def test_consignas(self):
         for v in (False, True, "bono", "cedear"):

@@ -538,7 +538,7 @@ def extraer_json(texto: str) -> dict:
     if not m:
         return {}
     try:
-        return json.loads(m.group(1))
+        return json.loads(m.group(1), strict=False)       # algunos modelos cortan renglones dentro de un texto
     except json.JSONDecodeError:
         return {}
 
