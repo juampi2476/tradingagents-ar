@@ -129,7 +129,7 @@ def _llano(t: str) -> str:
 
 
 _ACCION = {"GGAL": BUSQUEDA["GGAL"], "YPFD": ("YPF",), "PAMP": ("Pampa Energía",), "TXAR": ("Ternium",)}
-BUSQUEDA_FUTUROS = {**_ACCION, "DLR": ("dólar futuro", "futuros de dólar", "dólar mayorista", "dólar oficial"), "ORO": ("oro",), "WTI": ("petróleo", "WTI"),
+BUSQUEDA_FUTUROS = {**_ACCION, "DLR": ("dólar futuro", "futuros de dólar", "dólar mayorista", "BCRA"), "ORO": ("oro",), "WTI": ("petróleo", "WTI"),
                     "BTC": ("bitcoin",), "RFX20": ("Merval", "acciones argentinas"), "SOJ": ("soja",), "SOY": ("soja",), "MAI": ("maíz",), "CRN": ("maíz",),
                     "TRI": ("trigo",), "GIR": ("girasol",), "SOR": ("sorgo",), "AL30": ("AL30", "bonos en dólares"), "AL30D": ("AL30", "bonos en dólares")}
 
