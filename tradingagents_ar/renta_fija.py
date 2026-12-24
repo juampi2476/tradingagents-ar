@@ -56,6 +56,21 @@ def clasificar(ticker: str) -> str | None:
     return None
 
 
+def _ajustar_pagos(df, serie: str):
+    """Baja los precios anteriores a cada pago en la misma proporción, como se hace con los dividendos: el día que paga, el
+    bono baja casi lo mismo que se cobra, y sin esto parecía una caída del 15 %."""
+    df = df.copy()
+    liq = [bonos._habil_siguiente(d.date()) for d in df.index]          # quien compra ese día cobra los pagos posteriores
+    for f in bonos.flujos(serie):
+        antes = [k for k, x in enumerate(liq) if x < f["fecha"]]
+        if antes and len(antes) < len(df) and f["total"] > 0:
+            n = len(antes)
+            k = 1 - f["total"] / float(df["Close"].iloc[n - 1])
+            if 0 < k < 1:
+                df.iloc[:n, [df.columns.get_loc(c) for c in ("Open", "High", "Low", "Close")]] *= k
+    return df
+
+
 def historia(ticker: str):
     """Serie diaria (OHLC) en dólares MEP de un soberano, de data912 (especie D). Vacía si no hay."""
     import pandas as pd
@@ -73,6 +88,7 @@ def historia(ticker: str):
         df["Volume"] = 0.0
     df = df[["Open", "High", "Low", "Close", "Volume"]].astype(float)
     df = df[df["Close"] > 0]
+    df = _ajustar_pagos(df, bonos.SOBERANOS[t][0])
     r = df["Close"].pct_change().abs()
     return df[~(r > 0.15)].tail(500)          # saltos de más de 15 % en un día son errores de carga
 
@@ -229,16 +245,18 @@ def ficha(ticker: str) -> dict | None:
         return {"ticker": t, "tipo": tipo, "nombre": m["nombre"], "moneda": "USD", "precio": m["precio_usd"],
                 "var_dia": m.get("var_dia"), "metricas": m, "par_ley": par, "riesgo_pais": p.get("riesgo_pais"),
                 "curva": [{"ticker": x["ticker"], "ley": x["ley"], "tir": x["tir"], "duration": x["duration"]}
-                          for x in p["soberanos"]]}
+                          for x in p["soberanos"]], "pares": p["soberanos"]}
     if tipo == "cer":
         cer = bonos._cer(hoy)
         b = next(x for x in cer if x["ticker"] == t)
         lecap = _mas_cercano(letras(), b["dias"])
         infl = _inflacion_esperada()
-        out = {"ticker": t, "tipo": tipo, "nombre": f"Bono CER {t}", "moneda": "ARS", "precio": b["precio"],
+        out = {"ticker": t, "tipo": tipo, "nombre": f"Bono CER {t}", "moneda": "ARS", "pares": cer, "precio": b["precio"],
                "var_dia": None, "metricas": b, "curva": [{"ticker": x["ticker"], "tir": x["tir"], "dias": x["dias"]}
                                                           for x in cer],
                "inflacion_rem_12m": round(infl * 100, 1) if infl is not None else None}
+        pf = mercado_ar.tasas_hoy().get("pf_tna")
+        out["plazo_fijo_tna"] = round(pf * 100, 2) if pf else None
         if lecap:   # inflación que hace empatar al bono CER con la tasa fija del mismo plazo
             out["tasa_fija_comparable"] = lecap
             out["inflacion_breakeven"] = round(((1 + lecap["tea"] / 100) / (1 + b["tir"] / 100) - 1) * 100, 1)
@@ -250,7 +268,7 @@ def ficha(ticker: str) -> dict | None:
         cer = bonos._cer(hoy)
         c = _mas_cercano([b for b in cer if b["dias"] > 20], x["dias"])
         infl = _inflacion_esperada()
-        out = {"ticker": t, "tipo": tipo, "nombre": f"Letra / bono a tasa fija {t}", "moneda": "ARS",
+        out = {"ticker": t, "tipo": tipo, "nombre": f"Letra / bono a tasa fija {t}", "moneda": "ARS", "pares": ls,
                "precio": x["precio"], "var_dia": x.get("var_dia"), "metricas": x,
                "curva": [{"ticker": y["ticker"], "tea": y["tea"], "dias": y["dias"]} for y in ls],
                "plazo_fijo_tna": round(tasas["pf_tna"] * 100, 2) if tasas.get("pf_tna") else None,

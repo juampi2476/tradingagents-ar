@@ -240,7 +240,7 @@ def _contexto(x: dict) -> list:
 
 # ------------------------------------------------------------------ evaluación
 
-def _parte(id_: str, datos: list, peso: float) -> dict | None:
+def _parte(id_: str, datos: list, peso: float, nombre: str | None = None) -> dict | None:
     w = sum(x["peso"] for x in datos)
     if not datos or not w:
         return None
@@ -250,7 +250,7 @@ def _parte(id_: str, datos: list, peso: float) -> dict | None:
     def lista(xs):
         return " y ".join(f"{x['nombre'][0].lower() + x['nombre'][1:] if x['nombre'][1:2].islower() else x['nombre']} ({x['valor']})" for x in xs[:2])
     razon = ". ".join(t for t in (f"A favor: {lista(buenos)}" if buenos else "", f"En contra: {lista(malos)}" if malos else "") if t) or "Nada se destaca: los datos están en valores normales"
-    return {"id": id_, "nombre": PARTES[id_], "puntos": round(pts), "exacto": pts, "peso": peso, "razon": razon + ".",
+    return {"id": id_, "nombre": nombre or PARTES[id_], "puntos": round(pts), "exacto": pts, "peso": peso, "razon": razon + ".",
             "datos": [{**x, "peso": round(x["peso"] / w * 100)} for x in datos]}
 
 
@@ -385,6 +385,8 @@ SIMPLE = {  # dato: (si juega a favor, si juega en contra), sin siglas ni palabr
 
 
 def _simple(x: dict) -> str:
+    if x.get("simple"):          # los bonos traen su propia frase
+        return x["simple"]
     bien, v = x["lectura"] == "a favor", x["valor"]
     menos = v.startswith("-")
     num = v.lstrip("+-")
@@ -427,6 +429,8 @@ IMPORTA = {  # dato: (por qué importa si juega a favor, si juega en contra)
 
 
 def _importa(x: dict) -> str:
+    if x.get("importa"):
+        return x["importa"]
     if x["id"] == "pe":
         if "pierde" in x["valor"]:
             return "Se paga por lo que podría ganar más adelante."
@@ -438,10 +442,10 @@ def _y(xs: list) -> str:
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " y " + xs[-1]
 
 
-def en_simple(d: dict) -> dict:
+def en_simple(d: dict, frases: dict | None = None, aviso: str = "") -> dict:
     """Lo primero que se ve: por qué salió ese cartel, en criollo, y hasta tres motivos de cada lado."""
     partes = [p for p in d["partes"] if p["peso"] >= 10] or d["partes"]
-    frases = {"empresa": ("la empresa anda bien", "la empresa no pasa un buen momento"), "precio": ("la acción está barata", "la acción está cara"),
+    frases = frases or {"empresa": ("la empresa anda bien", "la empresa no pasa un buen momento"), "precio": ("la acción está barata", "la acción está cara"),
               "tendencia": ("el precio viene en suba", "el precio viene en baja"), "contexto": ("el mercado acompaña", "el mercado juega en contra")}
     orden = sorted(partes, key=lambda p: -abs(p["puntos"] - 50) * p["peso"])
     bien, mal = [frases[p["id"]][0] for p in orden if p["puntos"] >= 60], [frases[p["id"]][1] for p in orden if p["puntos"] <= 40]
@@ -452,7 +456,9 @@ def en_simple(d: dict) -> dict:
     else:
         t = "no hay nada que se destaque, ni para bien ni para mal."
     c = d["decision"]
-    if d["aviso"]:
+    if aviso:
+        t += f" {aviso} Por eso el cartel es MANTENER."
+    elif d["aviso"]:
         t += f" Los datos alcanzarían para COMPRAR, pero en {d['nombre']} se mueve tan poco que la comisión se llevaría buena parte de la ganancia. Por eso el cartel es MANTENER."
     else:
         t += {"COMPRAR": " Sumando todo, lo bueno pesa más que lo malo: por eso el cartel es COMPRAR.",

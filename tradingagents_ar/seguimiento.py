@@ -119,14 +119,15 @@ def _avance_puntaje(out: dict, previo: dict, d: dict, v, mon: str) -> dict:
     from .instrumentos import NOMBRE_MONEDA
     k, p = d["plazo"], d["plazos"][d["plazo"]]
     try:
-        antes = (db.leer_analisis(previo["id"])["decision"].get("plazos") or {}).get(k)
+        viejos = db.leer_analisis(previo["id"])["decision"].get("plazos") or {}
+        antes = viejos.get(k)
     except Exception:  # noqa: BLE001
-        antes = None
+        viejos, antes = {}, None
     pct = f"{abs(v):.1f}".replace(".", ",") if v is not None else ""
     mov = f" El precio {'subió' if v >= 0 else 'bajó'} {pct}% en {NOMBRE_MONEDA.get(mon, mon)} desde entonces." if pct else ""
     desde = _fecha_corta(out["desde"])
     if not antes:
-        out["texto"] = f"El análisis del {desde} usaba otro método, así que los carteles no se comparan.{mov}"
+        out["texto"] = f"El análisis del {desde} {'era a otro plazo' if viejos else 'usaba otro método'}, así que los carteles no se comparan.{mov}"
         out["decision_anterior"] = out["decision_nueva"]        # para no marcar un cambio que no hubo
         return out
     out.update(decision_anterior=antes["decision"], decision_nueva=p["decision"], puntaje_anterior=antes["puntaje"], puntaje=p["puntaje"])
@@ -134,7 +135,7 @@ def _avance_puntaje(out: dict, previo: dict, d: dict, v, mon: str) -> dict:
     difs = sorted(((x["puntos"] - a[x["id"]]["puntos"], x, a[x["id"]]["puntos"]) for x in p["partes"] if x["id"] in a), key=lambda t: -abs(t[0]) * t[1]["peso"])
     porque = "; ".join(f"{x['nombre'].lower()} pasó de {b} a {x['puntos']}" for dif, x, b in difs[:2] if abs(dif) >= 3)
     cartel = (f"sigue en {p['decision']}" if antes["decision"] == p["decision"] else f"cambió de {antes['decision']} a {p['decision']}")
-    out["texto"] = (f"A {p['nombre']}, desde el {desde} {cartel}: el puntaje fue de {antes['puntaje']} a {p['puntaje']}"
+    out["texto"] = (f"{'Hasta que vence' if k == 'venc' else 'A ' + p['nombre']}, desde el {desde} {cartel}: el puntaje fue de {antes['puntaje']} a {p['puntaje']}"
                     + (f" ({porque})" if porque else "") + "." + mov)
     if out.get("stop_tocado"):
         out["texto"] += " ⚠️ Tocó el stop que se había mostrado."
@@ -181,7 +182,7 @@ def analizar_para(email: str | None, ticker: str, tipo: str | None, hoy: str, pr
     """Corre los agentes con el contexto del usuario y guarda el resultado en su memoria."""
     from .agentes import puntaje
     previo = db.ultimo_analisis(email, ticker) if email else None
-    if plazo not in puntaje.PLAZOS:       # el seguimiento usa el plazo que la persona eligió la última vez para ese activo
+    if plazo not in (*puntaje.PLAZOS, "venc"):       # el seguimiento usa el plazo que la persona eligió la última vez para ese activo
         try:
             plazo = ((db.leer_analisis(previo["id"]) or {}).get("decision") or {}).get("plazo") if previo else None
         except Exception:  # noqa: BLE001
