@@ -325,6 +325,14 @@ textarea:focus{border-color:var(--ind)}
 .hm-ley i{flex:1;display:flex;align-items:center;justify-content:center;font-style:normal;color:#e6e9f5}
 .hm-tip{position:fixed;z-index:60;pointer-events:none;background:#0b111c;border:1px solid #2c3648;color:#e6e9f5;padding:8px 10px;font:12px/1.45 JetBrains Mono,monospace;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:280px}
 #tvBox{height:520px}
+#tvInd{margin:0 0 12px;border:1px solid var(--borde);border-radius:12px;padding:10px 14px}
+#tvInd summary{cursor:pointer;font-weight:600;font-size:13.5px}
+#tvInd summary span{font-weight:400;color:var(--mut)}
+#tvLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px;margin-top:12px}
+#tvLista label{display:flex;align-items:center;gap:8px;margin:0;min-height:36px;font-size:13px;cursor:pointer}
+#tvLista input[type=checkbox]{width:auto;margin:0}
+#tvLista input[type=number]{width:64px;padding:4px 6px;margin:0 0 0 auto;font-size:13px}
+#tvLista input:disabled{opacity:.4}
 .bd{font-size:12px;font-weight:800;padding:4px 10px;border-radius:8px;color:#fff;letter-spacing:.5px}
 .bd.COMPRAR,.bd.LARGO{background:#16a34a}.bd.VENDER,.bd.CORTO{background:#e11d48}.bd.MANTENER,.bd.NEUTRAL{background:#b45309}
 .linea{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -1464,8 +1472,13 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         </div>
         <div class="alto" id="altoPrecio"><canvas id="cPrecio"></canvas></div>
         <div class="bajo" id="bajoVol" style="margin-top:6px"><canvas id="cVol"></canvas></div>
+        <details id="tvInd" class="oculto"><summary>📌 Mis indicadores <span id="tvCuantos"></span></summary>
+          <div class="sub" style="margin-top:8px">Elegí hasta 5. Quedan guardados en este navegador y aparecen solos en todos los activos. El número es la cantidad de velas que usa cada uno.</div>
+          <div id="tvLista"></div>
+          <div class="sub" id="tvTope" role="status" style="margin-top:8px"></div>
+        </details>
         <div id="tvBox" class="oculto"></div>
-        <div class="nota oculto" id="tvNota">Gráfico de TradingView: elegí velas o línea, temporalidad e indicadores desde su barra. Los precios de BYMA llegan con demora.</div>
+        <div class="nota oculto" id="tvNota">Los indicadores que agregues desde la barra del gráfico se borran al salir: para que queden, usá «Mis indicadores». ¿Tenés cuenta en TradingView? <a id="tvAbrir" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener nofollow">Abrí este activo en TradingView</a> e iniciá sesión ahí para usar tus propios indicadores y dibujos. Los precios de BYMA llegan con demora.</div>
       </div>
       <div class="g2">
         <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub" id="rsiSub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
@@ -2825,24 +2838,62 @@ function nivelesDe(d){
 function MON_NOMBRE(I){ return I && I.moneda && I.moneda !== "ARS" ? "en " + ({USD:"dólares", BRL:"reales", EUR:"euros", JPY:"yenes", GBP:"libras"}[I.moneda] || I.moneda || "dólares") : "en pesos"; }
 function MON_RES(m){ return ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥", GBP:"£", CHF:"CHF", CAD:"C$", MXN:"MX$"}[m] || "US$"); }
 var TV_SIMBOLO = null;
+// Los indicadores que elige cada persona. TradingView no deja leer lo que se agrega dentro de su gráfico: por eso se eligen acá.
+// [clave, nombre, id de TradingView, velas por defecto (si se pueden cambiar), nombre del parámetro]
+const TV_IND = [
+  ["ma1", "Media móvil (SMA) 1", "STD;SMA", 50, "in_0"], ["ma2", "Media móvil (SMA) 2", "STD;SMA", 200, "in_0"],
+  ["ema", "Media exponencial (EMA)", "STD;EMA", 21, "in_0"], ["hma", "Media de Hull (HMA)", "hullMA@tv-basicstudies", 55, "length"],
+  ["bb", "Bandas de Bollinger", "STD;Bollinger_Bands", 20, "in_0"], ["rsi", "RSI", "STD;RSI", 14, "in_0"],
+  ["macd", "MACD", "STD;MACD"], ["est", "Estocástico", "Stochastic@tv-basicstudies"], ["srsi", "RSI estocástico", "STD;Stochastic_RSI"],
+  ["super", "Supertrend", "STD;Supertrend", 10, "in_0"], ["ichi", "Ichimoku", "STD;Ichimoku_Cloud"], ["adx", "ADX / DMI", "STD;DMI"],
+  ["atr", "ATR", "ATR@tv-basicstudies", 14, "length"], ["cci", "CCI", "CCI@tv-basicstudies", 20, "length"],
+  ["mfi", "Flujo de dinero (MFI)", "MF@tv-basicstudies", 14, "length"], ["obv", "OBV (volumen)", "OBV@tv-basicstudies"],
+  ["vwap", "VWAP", "VWAP@tv-basicstudies"], ["sar", "SAR parabólico", "PSAR@tv-basicstudies"], ["piv", "Puntos pivote", "STD;Pivot_Points_Standard"]];
+const TV_MAX = 5;                                        // el gráfico gratuito muestra hasta 5
+const tvVelas = (x, n) => Number.isInteger(+n) && +n >= 2 && +n <= 500 ? +n : x[3];
+function tvElegidos(){                                   // {clave: velas}
+  let g; try { g = JSON.parse(store.get("ta_tv_ind") || "{}"); } catch(e){ g = {}; }
+  const o = {}; if(!g || typeof g !== "object") return o;
+  TV_IND.filter(x => Object.prototype.hasOwnProperty.call(g, x[0])).slice(0, TV_MAX).forEach(x => o[x[0]] = x[3] ? tvVelas(x, g[x[0]]) : 0);
+  return o;
+}
+function tvEstudios(){ const g = tvElegidos(); return TV_IND.filter(x => x[0] in g).map(x => x[3] ? {id: x[2], inputs: {[x[4]]: g[x[0]]}} : x[2]); }
+function tvLista(){
+  const g = tvElegidos(), n = Object.keys(g).length;
+  if(!$("#tvLista").childElementCount) $("#tvLista").innerHTML = TV_IND.map(x => `<label><input type="checkbox" data-i="${x[0]}">${esc(x[1])}${x[3] ? `<input type="number" data-v="${x[0]}" min="2" max="500" step="1" inputmode="numeric" aria-label="Velas de ${esc(x[1])}">` : ""}</label>`).join("");
+  document.querySelectorAll("#tvLista [data-i]").forEach(i => { i.checked = i.dataset.i in g; i.disabled = !i.checked && n >= TV_MAX; });
+  document.querySelectorAll("#tvLista [data-v]").forEach(i => { i.disabled = !(i.dataset.v in g); i.value = g[i.dataset.v] || TV_IND.find(x => x[0] === i.dataset.v)[3]; });
+  $("#tvCuantos").textContent = n ? "· " + TV_IND.filter(x => x[0] in g).map(x => x[1].replace(/ \(.*$/, "") + (x[3] ? " " + g[x[0]] : "")).join(", ") : "· elegí los tuyos y quedan guardados para todos los activos";
+  $("#tvTope").textContent = n >= TV_MAX ? "Llegaste a 5, el máximo de este gráfico. Para sumar otro, sacá uno." : "";
+}
+document.addEventListener("change", ev => {
+  const i = ev.target.closest && ev.target.closest("#tvLista input"); if(!i) return;
+  const g = tvElegidos(), k = i.dataset.i || i.dataset.v, x = TV_IND.find(y => y[0] === k);
+  if(i.dataset.i){ if(i.checked) g[k] = x[3] || 0; else delete g[k]; } else g[k] = tvVelas(x, i.value);
+  store.set("ta_tv_ind", JSON.stringify(g)); tvLista(); if(RES) fuenteGrafico("tv");
+});
 function fuenteGrafico(f){
   const tv = f === "tv";
   document.querySelectorAll("#segFuente button").forEach(b => b.classList.toggle("on", b.dataset.f === f));
   ["altoPrecio", "bajoVol", "chkOv", "segRango"].forEach(id => $("#" + id).classList.toggle("oculto", tv));
-  $("#tvBox").classList.toggle("oculto", !tv); $("#tvNota").classList.toggle("oculto", !tv);
+  $("#tvBox").classList.toggle("oculto", !tv); $("#tvNota").classList.toggle("oculto", !tv); $("#tvInd").classList.toggle("oculto", !tv);
   if(!tv){ TV_SIMBOLO = null; $("#tvBox").replaceChildren(); return; }
   const simbolo = simboloTV();
   $("#gTit").textContent = simbolo.replace(":", " · ");
   const vela = {"1d":"60", "1s":"240", "1a":"W"}[PLZ] || "D";       // la vela acompaña al plazo elegido
-  if(TV_SIMBOLO === simbolo + vela && $("#tvBox").childElementCount) return;
-  TV_SIMBOLO = simbolo + vela;
+  const studies = tvEstudios(), clave = simbolo + vela + JSON.stringify(studies);
+  tvLista(); $("#tvAbrir").href = "https://es.tradingview.com/chart/?symbol=" + encodeURIComponent(simbolo);
+  if(TV_SIMBOLO === clave && $("#tvBox").childElementCount) return;
+  TV_SIMBOLO = clave;
+  const abajo = ["rsi", "macd", "est", "srsi", "adx", "atr", "cci", "mfi", "obv"].filter(k => k in tvElegidos()).length;
+  $("#tvBox").style.height = 520 + Math.max(0, abajo - 1) * 110 + "px";       // los que van en su propio panel necesitan lugar
   const caja = document.createElement("div"); caja.className = "tradingview-widget-container"; caja.style.height = "100%";
   const w = document.createElement("div"); w.className = "tradingview-widget-container__widget"; w.style.height = "calc(100% - 26px)";
   const cr = document.createElement("div"); cr.className = "tradingview-widget-copyright sub"; cr.style.marginTop = "6px";
   const a = document.createElement("a"); a.href = "https://es.tradingview.com/"; a.target = "_blank"; a.rel = "noopener nofollow"; a.textContent = "Gráfico de TradingView"; cr.appendChild(a);
   const sc = document.createElement("script"); sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"; sc.async = true;
   sc.textContent = JSON.stringify({autosize:true, symbol: simbolo, interval: vela, timezone:"America/Argentina/Buenos_Aires", theme:"dark", style:"1",
-    locale:"es", allow_symbol_change:true, calendar:false, hide_volume:false, support_host:"https://www.tradingview.com"});
+    locale:"es", allow_symbol_change:true, calendar:false, hide_volume:false, support_host:"https://www.tradingview.com", ...(studies.length ? {studies} : {})});
   caja.append(w, cr, sc); $("#tvBox").replaceChildren(caja);
 }
 document.addEventListener("click", ev => { const b = ev.target.closest("#segFuente button"); if(b && RES){ store.set("ta_grafico", b.dataset.f); fuenteGrafico(b.dataset.f); } });
