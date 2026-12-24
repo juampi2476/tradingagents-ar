@@ -2839,16 +2839,13 @@ function MON_NOMBRE(I){ return I && I.moneda && I.moneda !== "ARS" ? "en " + ({U
 function MON_RES(m){ return ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥", GBP:"£", CHF:"CHF", CAD:"C$", MXN:"MX$"}[m] || "US$"); }
 var TV_SIMBOLO = null;
 // Los indicadores que elige cada persona. TradingView no deja leer lo que se agrega dentro de su gráfico: por eso se eligen acá.
-// [clave, nombre, id de TradingView, velas por defecto (si se pueden cambiar), nombre del parámetro]
+// [clave, nombre, id de TradingView (@tv-basicstudies: con los "STD;" no siempre aparecen los 5), velas por defecto si se pueden cambiar]
 const TV_IND = [
-  ["ma1", "Media móvil (SMA) 1", "STD;SMA", 50, "in_0"], ["ma2", "Media móvil (SMA) 2", "STD;SMA", 200, "in_0"],
-  ["ema", "Media exponencial (EMA)", "STD;EMA", 21, "in_0"], ["hma", "Media de Hull (HMA)", "hullMA@tv-basicstudies", 55, "length"],
-  ["bb", "Bandas de Bollinger", "STD;Bollinger_Bands", 20, "in_0"], ["rsi", "RSI", "STD;RSI", 14, "in_0"],
-  ["macd", "MACD", "STD;MACD"], ["est", "Estocástico", "Stochastic@tv-basicstudies"], ["srsi", "RSI estocástico", "STD;Stochastic_RSI"],
-  ["super", "Supertrend", "STD;Supertrend", 10, "in_0"], ["ichi", "Ichimoku", "STD;Ichimoku_Cloud"], ["adx", "ADX / DMI", "STD;DMI"],
-  ["atr", "ATR", "ATR@tv-basicstudies", 14, "length"], ["cci", "CCI", "CCI@tv-basicstudies", 20, "length"],
-  ["mfi", "Flujo de dinero (MFI)", "MF@tv-basicstudies", 14, "length"], ["obv", "OBV (volumen)", "OBV@tv-basicstudies"],
-  ["vwap", "VWAP", "VWAP@tv-basicstudies"], ["sar", "SAR parabólico", "PSAR@tv-basicstudies"], ["piv", "Puntos pivote", "STD;Pivot_Points_Standard"]];
+  ["ma1", "Media móvil (SMA) 1", "MASimple", 50], ["ma2", "Media móvil (SMA) 2", "MASimple", 200], ["ema", "Media exponencial (EMA)", "MAExp", 21],
+  ["hma", "Media de Hull (HMA)", "hullMA", 55], ["bb", "Bandas de Bollinger", "BB", 20], ["rsi", "RSI", "RSI", 14], ["macd", "MACD", "MACD"],
+  ["est", "Estocástico", "Stochastic"], ["srsi", "RSI estocástico", "StochasticRSI"], ["ichi", "Ichimoku", "IchimokuCloud"], ["adx", "ADX / DMI", "DM"],
+  ["atr", "ATR", "ATR", 14], ["cci", "CCI", "CCI", 20], ["mfi", "Flujo de dinero (MFI)", "MF", 14], ["obv", "OBV (volumen)", "OBV"],
+  ["vwap", "VWAP", "VWAP"], ["sar", "SAR parabólico", "PSAR"], ["piv", "Puntos pivote", "PivotPointsStandard"]];
 const TV_MAX = 5;                                        // el gráfico gratuito muestra hasta 5
 const tvVelas = (x, n) => Number.isInteger(+n) && +n >= 2 && +n <= 500 ? +n : x[3];
 function tvElegidos(){                                   // {clave: velas}
@@ -2857,7 +2854,7 @@ function tvElegidos(){                                   // {clave: velas}
   TV_IND.filter(x => Object.prototype.hasOwnProperty.call(g, x[0])).slice(0, TV_MAX).forEach(x => o[x[0]] = x[3] ? tvVelas(x, g[x[0]]) : 0);
   return o;
 }
-function tvEstudios(){ const g = tvElegidos(); return TV_IND.filter(x => x[0] in g).map(x => x[3] ? {id: x[2], inputs: {[x[4]]: g[x[0]]}} : x[2]); }
+function tvEstudios(){ const g = tvElegidos(); return TV_IND.filter(x => x[0] in g).map(x => ({id: x[2] + "@tv-basicstudies", inputs: x[3] ? {length: g[x[0]]} : {}})); }
 function tvLista(){
   const g = tvElegidos(), n = Object.keys(g).length;
   if(!$("#tvLista").childElementCount) $("#tvLista").innerHTML = TV_IND.map(x => `<label><input type="checkbox" data-i="${x[0]}">${esc(x[1])}${x[3] ? `<input type="number" data-v="${x[0]}" min="2" max="500" step="1" inputmode="numeric" aria-label="Velas de ${esc(x[1])}">` : ""}</label>`).join("");
