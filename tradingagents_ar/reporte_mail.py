@@ -109,7 +109,16 @@ def _evaluacion(d: dict) -> list:
     gris = "font-size:12px;color:#6b7280"
     r = p["rango"]
     nivel = lambda x: f"{m} {_num(x)}" + (f" <span style='{gris}'>(aprox. $ {_num(x * f, 0)} en BYMA)</span>" if f else "")  # noqa: E731
-    out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción.</p>',
+    s = p.get("simple") or {"texto": p["resumen"], "favor": [], "contra": []}
+    lado = lambda t, xs, c: (f'<td valign="top" width="50%" style="padding:12px;background:{c};border-radius:12px;font-size:14px"><b>{t}</b>'  # noqa: E731
+                             + ("".join(f'<p style="margin:9px 0 0"><b>{e(x["que"])}</b><br><span style="font-size:13px;color:#4b5563">{e(x["porque"])}</span></p>' for x in xs) or '<p style="margin:7px 0 0;color:#6b7280">Nada fuerte por ahora.</p>') + "</td>")
+    out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción ni un consejo.</p>',
+           f'<p style="font-size:17px;line-height:1.6;margin:14px 0">{e(s["texto"])}</p>',
+           f'<table width="100%" cellspacing="6"><tr>{lado("👍 A favor", s["favor"], "#f0fdf4")}{lado("👎 En contra", s["contra"], "#fff1f2")}</tr></table>',
+           f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. {r["acierto"]}, $ 100.000 terminarían entre '
+           f'<b>$ {_num(100000 * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>$ {_num(100000 * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
+           + (", si el dólar no cambia" if f else "") + ". También puede ser peor.</p>",
+           '<h2 style="font-size:18px;margin:26px 0 8px;border-top:1px solid #e5e7eb;padding-top:18px">Si querés profundizar</h2>',
            f'<div style="background:#f9fafb;padding:14px;border-radius:12px"><b style="font-size:18px">Puntaje: {p["puntaje"]} de 100</b>'
            f'<p style="font-size:14px;margin:8px 0 0">{e(d["resumen"])}</p>'
            + (f'<p style="font-size:13px;color:#92400e;margin:8px 0 0">{e(p["aviso"])}</p>' if p["aviso"] else "")

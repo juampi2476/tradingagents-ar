@@ -91,6 +91,16 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .resumen{font-size:14.5px;line-height:1.6;color:#cfd4ea;margin-top:14px;background:rgba(255,255,255,.03);border:1px solid var(--borde);padding:12px 14px;border-radius:12px}
 .params{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 #resultado .top,#p-rie .g2,#p-como .g2{align-items:start}
+#resultado.uno>.top:first-child{grid-template-columns:1fr}
+#resultado.corto #evDet,#resultado.corto #kpis,#resultado.corto #tabs,#resultado.corto .panel,#resultado.corto #rIA{display:none}
+.ev-s{font-size:18px;line-height:1.6;margin:18px 0 20px;max-width:760px}
+.ev-m{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ev-m>div{border-radius:14px;padding:16px 18px;border:1px solid rgba(74,222,128,.28);background:rgba(74,222,128,.06)}.ev-m>div+div{border-color:rgba(251,113,133,.28);background:rgba(251,113,133,.06)}
+.ev-m h4{margin:0 0 10px;font-size:15px}.ev-m p{margin:0;padding:7px 0;font-size:15.5px;font-weight:600;line-height:1.4}.ev-m p.sub{font-weight:400}.ev-m small{display:block;font-weight:400;font-size:13.5px;color:var(--mut);margin-top:2px}
+.ev-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:14px}.ev-f>div{border:1px solid var(--borde);border-radius:14px;padding:15px 18px}.ev-f h4{margin:0 0 5px;font-size:14px;color:var(--mut);font-weight:600}.ev-f b{font-size:17px}.ev-f p{margin:5px 0 0;color:var(--mut);font-size:13.5px;line-height:1.5}
+.ev-mas{display:block;width:100%;margin:0 0 16px;padding:15px;border-radius:14px;border:1px solid var(--cian);background:rgba(120,215,201,.1);color:var(--txt);font:700 15px Inter,system-ui,sans-serif;cursor:pointer}.ev-mas:hover{background:rgba(120,215,201,.17)}.ev-mas:focus-visible{outline:2px solid var(--cian);outline-offset:2px}
+.ev-ir{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.ev-lee{margin-top:16px}.ev-lee summary{cursor:pointer;font-weight:700;font-size:15px;padding:2px 0}.ev-lee[open] summary{margin-bottom:12px}
+@media(max-width:600px){.ev-m{grid-template-columns:1fr}.ev-s{font-size:16.5px}}
 .ev-pl{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:16px 0 4px}
 .ev-pl button{background:rgba(255,255,255,.03);border:1px solid var(--borde);border-radius:10px;color:var(--txt);padding:8px 4px 7px;cursor:pointer;font:600 13px Inter,system-ui,sans-serif;min-height:52px}
 .ev-pl button small{display:block;font-size:10.5px;font-weight:700;margin-top:3px;letter-spacing:.2px}
@@ -1400,14 +1410,13 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div id="evPlazos"></div>
         <div class="dec"><div class="badge" id="rBadge"></div><div class="sub" id="rFecha"></div></div>
         <div class="resumen" id="rResumen"></div>
-        <div id="evPuntaje"></div>
+        <div id="evSimple"></div>
         <div id="rContexto"></div>
         <div class="params" id="rPlazos" style="margin-top:12px"></div>
         <div id="rAvance"></div>
         <div class="sub" id="rIA" style="margin-top:10px;font-size:12px"></div>
         <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button><button class="btn2" onclick="compartirAnalisis()">📤 Compartir como imagen</button></div>
       </div>
-      <div class="card oculto" id="evPrecios"></div>
       <div class="card" id="opVieja">
         <div class="ctit"><h4>Operación sugerida</h4><span class="sub" id="rProv"></span></div>
         <div class="params">
@@ -1422,6 +1431,8 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     </div>
 
     <div id="rSeguir" style="margin:-4px 0 14px"></div>
+    <button class="ev-mas oculto" id="evMas" onclick="verDetalle()"></button>
+    <div class="top oculto" id="evDet"><div class="card" id="evPuntaje"></div><div class="card" id="evPrecios"></div></div>
     <div class="kpis" id="kpis"></div>
 
     <div class="tabs" id="tabs">
@@ -2689,6 +2700,15 @@ function mostrar(res, mail){
   window.scrollTo({top:0, behavior:"smooth"});
 }
 
+// ---------- primero el resumen; el resto, si la persona lo pide
+function verDetalle(abrir, callado){
+  const r = $("#resultado"); if(abrir === undefined) abrir = r.classList.contains("corto");
+  r.classList.toggle("corto", !abrir);
+  $("#evMas").textContent = abrir ? "▲ Ver solo el resumen" : "▼ Ver el análisis completo"; $("#evMas").setAttribute("aria-expanded", abrir);
+  if(!callado) store.set("ta_detalle", abrir ? "si" : "no");
+  if(abrir) Object.values(charts).forEach(c => c.resize());
+}
+function irDetalle(t){ verDetalle(true, true); tab(t); $("#tabs").scrollIntoView({behavior:"smooth"}); }
 // ---------- evaluación por plazos (puntaje fijo; la IA lo explica)
 var PLZ = null;
 const evCol = x => x >= 60 ? "#4ade80" : x > 40 ? "#fbbf24" : "#fb7185", evLec = t => `<em style="color:${{"a favor":"#4ade80","en contra":"#fb7185"}[t] || "#fbbf24"}">${esc(t)}</em>`;
@@ -2700,20 +2720,29 @@ function evaluacion(k){
   const d = RES.decision, nuevo = !!d.plazos;
   document.querySelectorAll(".ev-si").forEach(x => x.classList.toggle("oculto", !nuevo));
   document.querySelectorAll(".ev-no").forEach(x => x.classList.toggle("oculto", nuevo));
-  $("#opVieja").classList.toggle("oculto", nuevo); $("#evPrecios").classList.toggle("oculto", !nuevo);
-  ["evPlazos","evPuntaje","evPrecios","p-pq","p-rie","p-como","evTec","evDeb","evMac","evNot","evFun"].forEach(x => $("#" + x).innerHTML = "");
+  $("#opVieja").classList.toggle("oculto", nuevo); $("#rResumen").classList.toggle("oculto", nuevo);
+  ["evDet", "evMas"].forEach(x => $("#" + x).classList.toggle("oculto", !nuevo)); $("#resultado").classList.toggle("uno", nuevo);
+  verDetalle(nuevo ? store.get("ta_detalle") === "si" : true, true);
+  ["evSimple","evPlazos","evPuntaje","evPrecios","p-pq","p-rie","p-como","evTec","evDeb","evMac","evNot","evFun"].forEach(x => $("#" + x).innerHTML = "");
   $("#dRiesgo").previousElementSibling.textContent = nuevo ? "🛡️ Cómo lo leería cada perfil de inversor" : "🛡️ Equipo de riesgo";
   if(!nuevo) return;
   const antes = PLZ; PLZ = k;
   const p = d.plazos[k], deIA = k === d.plazo, M = d.moneda, f = d.factor_pesos, dec = d.precio < 5 ? 4 : 2;
   const pr = x => `${M} ${nf(x, dec)}`, ars = x => f ? `<small>aprox. $ ${nf(x * f, 0)} en BYMA</small>` : "", parte = id => p.partes.find(x => x.id === id);
   $("#evPlazos").innerHTML = `<div class="ev-pl" role="group" aria-label="Plazo del análisis">${Object.values(d.plazos).map(x => `<button data-k="${x.plazo}" class="${x.plazo === k ? "on" : ""}" aria-pressed="${x.plazo === k}">${esc(x.nombre)}<small class="c-${x.decision}">${x.decision}</small></button>`).join("")}</div>`;
-  document.querySelectorAll("#evPlazos button").forEach(b => b.onclick = () => evaluacion(b.dataset.k));
+  document.querySelectorAll("#evPlazos button").forEach(b => b.onclick = () => { const ab = !$("#resultado").classList.contains("corto"); evaluacion(b.dataset.k); verDetalle(ab, true); });
   $("#rBadge").className = "badge b-" + p.decision; $("#rBadge").textContent = p.decision;
   $("#rFecha").innerHTML = `a <b style="color:var(--txt);font-size:16px">${esc(p.nombre)}</b><br>${esc(RES.fecha)}${RES.hora_analisis ? " " + esc(RES.hora_analisis) : ""}`;
-  $("#rResumen").textContent = deIA ? d.resumen : p.resumen;
-  $("#evPuntaje").innerHTML = `<div class="sub" style="margin-top:12px">Es una evaluación de la página, no una predicción.</div>
-    <div class="ev-t"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
+  const S = p.simple || {texto: p.resumen, favor: [], contra: []}, plata = x => "$ " + nf(100000 * (1 + x / 100), 0), balance = d.riesgo.datos.find(x => x.nombre === "Próximo balance");
+  $("#evSimple").innerHTML = `<p class="ev-s">${esc(S.texto)}</p>
+    <div class="ev-m"><div><h4>👍 A favor</h4>${S.favor.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div><div><h4>👎 En contra</h4>${S.contra.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div></div>
+    <div class="ev-f"><div><h4>Si ponés $ 100.000 a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
+      <div><h4>Riesgo</h4><b>${esc(d.riesgo.nivel[0] + d.riesgo.nivel.slice(1).toLowerCase())}</b><p>${{BAJO:"Se mueve poco. Igual podés perder plata.", MEDIO:"Se mueve como una empresa grande y conocida.", ALTO:"Sube y baja fuerte. Solo plata que no necesites pronto.", "MUY ALTO":"Se mueve muchísimo. Podés perder una parte grande."}[d.riesgo.nivel]}</p></div>
+      ${p.stop ? `<div><h4>Si decidís comprar</h4><b>Salir si baja a ${pr(p.stop)}</b><p>Sirve para cortar la pérdida en ${nf(p.stop_pct, 0)}%. La página pone el objetivo en ${pr(p.objetivo)}.</p></div>` : p.decision === "VENDER" ? `<div><h4>Qué significa VENDER</h4><b>Si ya la tenés</b><p>Es para evaluar si salir. Si no la tenés, es una señal para esperar.</p></div>` : `<div><h4>Qué significa MANTENER</h4><b>No hacer nada por ahora</b><p>Si ya la tenés, no hay motivo claro para salir. Si no la tenés, no hay apuro.</p></div>`}
+      ${balance ? `<div><h4>Fecha para agendar</h4><b>Balance ${esc(balance.valor)}</b><p>Ese día la empresa muestra sus números y el precio puede saltar.</p></div>` : ""}</div>
+    <div class="ev-ir"><span class="sub">Ver más de:</span>${[["graf","📈 Gráficos"],["pq","🧠 El porqué"],["rie","🛡️ Riesgo"],["fun","🏢 Fundamentos"],["not","📰 Noticias"]].map(([t, n]) => `<button class="btn2" onclick="irDetalle('${t}')">${n}</button>`).join("")}</div>
+    <div class="sub" style="margin-top:14px">Es una evaluación de la página, no una predicción ni un consejo.</div>`;
+  $("#evPuntaje").innerHTML = `<div class="ctit"><h4>El puntaje, a ${esc(p.nombre)}</h4></div><div class="ev-t" style="margin-top:0"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
     ${p.partes.map(x => `<div class="ev-b"><span>${esc(x.nombre)}</span><i><u style="width:${x.puntos}%;background:${evCol(x.puntos)}"></u></i><b>${x.puntos}</b><span>${esc(x.razon)}</span></div>`).join("")}
     ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
   $("#rContexto").innerHTML = ""; $("#rPlazos").innerHTML = "";
@@ -2757,7 +2786,7 @@ function evaluacion(k){
       <div class="ev-d"><div class="l"><span><b>⚠️ COMPRAR, MANTENER o VENDER</b></span></div><p>Es una forma ordenada de mirar los datos, no una predicción. En nuestras pruebas no pudimos demostrar que reglas de este tipo elijan mejor que el azar. Usalo para entender el activo y no como única razón para operar.</p></div>
       <div class="ev-d"><div class="l"><span><b>De dónde salen los datos</b></span></div><p>Precios y balances de Yahoo Finance, completados con la SEC (el organismo que controla la bolsa de EE.UU.). Dólar y riesgo país de ArgentinaDatos. Se analiza siempre el activo original, no el volumen de BYMA.</p></div></div></div>`;
   // cada pestaña, con su porqué
-  const I = RES.informes || {}, inf = (t, tit) => t ? `<div class="card analista" style="margin-top:16px"><div class="ctit"><h4>🤖 ${tit}</h4><span class="sub">${deIA ? "" : "escrito para " + esc(d.plazo_nombre)}</span></div><div class="md">${md(t)}</div></div>` : "";
+  const I = RES.informes || {}, inf = (t, tit) => t ? `<details class="card analista ev-lee"><summary>🤖 ${tit}, explicado por la IA${deIA ? "" : " (a " + esc(d.plazo_nombre) + ")"}</summary><div class="md">${md(t)}</div></details>` : "";
   const caja = ids => { const xs = ids.map(parte).filter(Boolean); return xs.length ? `<div class="${xs.length > 1 ? "g2" : ""}" style="margin-bottom:16px">${xs.map(x => `<div class="card">${evCab(x)}${evDatos(x.datos)}</div>`).join("")}</div>` : ""; };
   const poner = (id, a, b) => $("#" + id).innerHTML = a + b;
   poner("evTec", "", `<div style="margin-top:16px">${caja(["tendencia"])}</div>` + inf(I.tecnico, "El porqué del gráfico"));

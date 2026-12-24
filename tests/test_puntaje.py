@@ -109,6 +109,24 @@ class Puntaje(unittest.TestCase):
             dentro.append(q[0] <= c.iloc[-1] <= q[4])
         self.assertGreater(np.mean(dentro), .82)
 
+    def test_resumen_simple(self):
+        siglas = ("P/E", "ROE", "RSI", "SMA", "VIX", "MACD", "margen", "media de")
+        for d, f, x in ((.0015, BUENA, BIEN), (-.0015, MALA, MAL), (0, BUENA, MAL), (.001, MALA, BIEN), (0, {}, {}), (.004, {}, {"clase": "cripto", "vix": 15.0})):
+            for k in S.PLAZOS:
+                p = S.un_plazo(ins(d, f, x), k, 1.2)
+                s = p["simple"]
+                self.assertIn(p["decision"], s["texto"])
+                self.assertLess(len(s["texto"].split()), 60)
+                self.assertTrue(len(s["favor"]) <= 3 and len(s["contra"]) <= 3)
+                for t in [s["texto"], *(y for x in s["favor"] + s["contra"] for y in x.values())]:
+                    self.assertFalse([y for y in siglas if y in t], t)
+                self.assertTrue(all(len(y) < 62 for x in s["favor"] + s["contra"] for y in x.values()))
+        todos = {x for v in S.TENDENCIA.values() for x in v} | {"ventas", "margen", "roe", "deuda", "pe", "pe_tipico", "caja", "vix", "spy", "tasa", "dxy", "sector", "riesgo_pais"}
+        for i in todos:
+            for lec, val in (("a favor", "+20,0%"), ("en contra", "-20,0%")):
+                x = {"id": i, "lectura": lec, "valor": val}
+                self.assertTrue(S._simple(x) and S._importa(x))
+
     def test_que_lo_cambiaria(self):
         x = ins()
         p = S.un_plazo(x, "1a", 1.2)

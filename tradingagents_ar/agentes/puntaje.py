@@ -352,6 +352,7 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     d["a_favor"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: -(t[0] - 50) * t[1]) if pt >= 60][:3]
     d["en_contra"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: (t[0] - 50) * t[1]) if pt <= 40][:3]
     d["resumen"] = _resumen(d)
+    d["simple"] = en_simple(d)
     return d
 
 
@@ -365,6 +366,106 @@ def _resumen(d: dict) -> str:
     cosas = [f"lo que más empuja a favor es {x['nombre'].lower()} ({x['puntos']})" for x in suma] + [f"lo que más frena es {x['nombre'].lower()} ({x['puntos']})" for x in frena]
     q = " y ".join(cosas) or "ninguna parte se destaca, ni a favor ni en contra"
     return t + q[0].upper() + q[1:] + "." + (" " + d["aviso"] if d["aviso"] else "")
+
+
+# ------------------------------------------------------------------ el resumen para quien no conoce el tema
+
+SIMPLE = {  # dato: (si juega a favor, si juega en contra), sin siglas ni palabras técnicas
+    "d10": ("Viene subiendo en los últimos días", "Viene bajando en los últimos días"), "d50": ("El precio sube hace semanas", "El precio baja hace semanas"),
+    "d200": ("El precio sube hace meses", "El precio baja hace meses"), "rsi": ("Sube con buena fuerza", "Subió demasiado rápido"),
+    "roe": ("Le saca mucho provecho a su plata", "Le saca poco provecho a su plata"), "pe_tipico": ("Está más barata que de costumbre", "Está más cara que de costumbre"),
+    "vix": ("El mercado está tranquilo", "Hay miedo en el mercado"), "spy": ("La bolsa de EE.UU. está en suba", "La bolsa de EE.UU. está en baja"),
+    "tasa": ("Bajan las tasas en EE.UU.", "Suben las tasas en EE.UU."), "dxy": ("El dólar pierde fuerza en el mundo", "El dólar gana fuerza en el mundo"),
+    "sector": ("Le gana a las empresas parecidas", "Rinde menos que las empresas parecidas"), "riesgo_pais": ("El riesgo país ayuda", "El riesgo país preocupa")}
+
+
+def _simple(x: dict) -> str:
+    bien, v = x["lectura"] == "a favor", x["valor"]
+    menos = v.startswith("-")
+    num = v.lstrip("+-")
+    if x["id"] == "r63":
+        return f"{'Subió' if bien else 'Bajó'} {num} en tres meses"
+    if x["id"] == "m12":
+        return f"{'Subió' if bien else 'Bajó'} {num} en un año"
+    if x["id"] == "ventas":
+        return f"Vende {num} {'menos' if menos else 'más'} que hace un año" if bien or menos else "Vende casi lo mismo que hace un año"
+    if x["id"] == "margen":
+        return f"De cada $100 que vende, gana ${num.rstrip('%').split(',')[0]}" if bien else "Pierde plata con lo que vende" if menos else "Gana muy poco con lo que vende"
+    if x["id"] == "deuda":
+        return ("Tiene más plata guardada que deudas" if "caja" in v else "Tiene pocas deudas") if bien else "Tiene muchas deudas"
+    if x["id"] == "pe":
+        return "Está barata para lo que gana" if bien else "Todavía no gana plata" if "pierde" in v else "Está cara para lo que gana"
+    if x["id"] == "caja":
+        return "Le sobra mucha plata cada año" if bien else "Gasta más de lo que le entra" if menos else "Le sobra poca plata cada año"
+    return SIMPLE[x["id"]][0 if bien else 1]
+
+
+IMPORTA = {  # dato: (por qué importa si juega a favor, si juega en contra)
+    "d10": ("Por ahora hay más ganas de comprar que de vender.", "Por ahora hay más ganas de vender que de comprar."),
+    "d50": ("Por ahora hay más ganas de comprar que de vender.", "Por ahora hay más ganas de vender que de comprar."),
+    "d200": ("Los que compraron este año, en general, vienen ganando.", "Los que compraron este año, en general, vienen perdiendo."),
+    "r63": ("Es una suba fuerte para lo que suele moverse.", "Es una caída fuerte para lo que suele moverse."),
+    "m12": ("La suba viene de hace rato, no es de unos días.", "La caída viene de hace rato, no es de unos días."),
+    "rsi": ("La suba es pareja, sin exagerar.", "Después de subir tan rápido suele frenar."),
+    "ventas": ("Un negocio que crece tiene más con qué ganar mañana.", "Si no crece, le cuesta más ganar mañana."),
+    "margen": ("Le queda resto para aguantar un mal año.", "Cualquier problema la deja sin ganancia."),
+    "roe": ("Con poca plata de los dueños genera mucha ganancia.", "La plata de los dueños rinde poco ahí adentro."),
+    "deuda": ("Aguanta mejor un mal momento.", "Si baja la ganancia, la deuda aprieta."),
+    "pe_tipico": ("Se la compara con sus propios últimos años.", "Se la compara con sus propios últimos años."),
+    "caja": ("La puede usar para crecer, pagar deudas o repartir.", "Le cuesta más crecer o pagar deudas."),
+    "vix": ("Con calma, las acciones suelen sufrir menos sustos.", "Con miedo, suele caer casi todo junto."),
+    "spy": ("Cuando la bolsa sube, empuja a la mayoría.", "Cuando la bolsa baja, arrastra a la mayoría."),
+    "tasa": ("Los bonos pagan menos y le compiten menos.", "Los bonos pagan más y le compiten más."),
+    "dxy": ("Eso suele ayudar a este activo.", "Eso suele pesarle a este activo."),
+    "sector": ("El interés es por ella, no solo por su rubro.", "El mercado hoy prefiere a sus competidoras."),
+    "riesgo_pais": ("Hay más confianza en la Argentina.", "Hay menos confianza en la Argentina.")}
+
+
+def _importa(x: dict) -> str:
+    if x["id"] == "pe":
+        if "pierde" in x["valor"]:
+            return "Se paga por lo que podría ganar más adelante."
+        return f"Tardaría unos {x['valor'].split(',')[0]} años en ganar lo que cuesta hoy."
+    return IMPORTA[x["id"]][0 if x["lectura"] == "a favor" else 1]
+
+
+def _y(xs: list) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " y " + xs[-1]
+
+
+def en_simple(d: dict) -> dict:
+    """Lo primero que se ve: por qué salió ese cartel, en criollo, y hasta tres motivos de cada lado."""
+    partes = [p for p in d["partes"] if p["peso"] >= 10] or d["partes"]
+    frases = {"empresa": ("la empresa anda bien", "la empresa no pasa un buen momento"), "precio": ("la acción está barata", "la acción está cara"),
+              "tendencia": ("el precio viene en suba", "el precio viene en baja"), "contexto": ("el mercado acompaña", "el mercado juega en contra")}
+    orden = sorted(partes, key=lambda p: -abs(p["puntos"] - 50) * p["peso"])
+    bien, mal = [frases[p["id"]][0] for p in orden if p["puntos"] >= 60], [frases[p["id"]][1] for p in orden if p["puntos"] <= 40]
+    if bien and mal:
+        t = f"{_y(bien)}, pero {_y(mal)}."
+    elif bien or mal:
+        t = f"{_y(bien or mal)}, y nada juega fuerte {'en contra' if bien else 'a favor'}."
+    else:
+        t = "no hay nada que se destaque, ni para bien ni para mal."
+    c = d["decision"]
+    if d["aviso"]:
+        t += f" Los datos alcanzarían para COMPRAR, pero en {d['nombre']} se mueve tan poco que la comisión se llevaría buena parte de la ganancia. Por eso el cartel es MANTENER."
+    else:
+        t += {"COMPRAR": " Sumando todo, lo bueno pesa más que lo malo: por eso el cartel es COMPRAR.",
+              "VENDER": " Sumando todo, lo malo pesa más que lo bueno: por eso el cartel es VENDER.",
+              "MANTENER": " Lo bueno no alcanza para comprar y lo malo no alcanza para vender: por eso el cartel es MANTENER."}[c]
+
+    def motivos(signo):
+        cual = "a favor" if signo > 0 else "en contra"
+        xs = sorted([((x["puntos"] - 50) * signo * x["peso"] * p["peso"], p["id"], x) for p in partes for x in p["datos"] if x["lectura"] == cual],
+                    key=lambda t: -t[0])
+        elegidos, vistas = [], set()
+        for vuelta in (0, 1):          # primero uno de cada parte, para no repetir tres veces lo mismo
+            for w, pid, x in xs:
+                if len(elegidos) < 3 and x not in elegidos and (vuelta or pid not in vistas):
+                    elegidos.append(x)
+                    vistas.add(pid)
+        return [{"que": _simple(x), "porque": _importa(x)} for x in elegidos]
+    return {"texto": t[0].upper() + t[1:], "favor": motivos(1), "contra": motivos(-1)}
 
 
 def riesgo(larga: pd.Series | None, spy: pd.Series | None, ins: dict, extra: dict | None = None) -> dict:

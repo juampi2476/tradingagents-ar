@@ -435,7 +435,7 @@ def aviso_analisis(email: str | None, res: dict, url: str) -> tuple[bool, str] |
     if d.get("plazos"):
         otros = " · ".join(f"{p['nombre']}: {p['decision']}" for k, p in d["plazos"].items() if k != d["plazo"])
         corto = f"{titulo(d)}, puntaje {d['puntaje']} de 100, riesgo {d['riesgo']['nivel'].lower()}."
-        largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n*{titulo(d)}*\n{linea_corta(d)}\n\n{str(d.get('resumen', ''))[:700]}\n\n"
+        largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n*{titulo(d)}*\n{linea_corta(d)}\n\n{(d['plazos'][d['plazo']].get('simple') or {}).get('texto') or str(d.get('resumen', ''))[:700]}\n\n"
                  f"En otros plazos: {otros}\n\nInforme completo: {url}\nEs una evaluación de la página, no una predicción. No es "
                  "asesoramiento financiero.")
         return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)
