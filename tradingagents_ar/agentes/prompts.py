@@ -260,7 +260,8 @@ EXPLICA = (
     "el pedido. No la cambies, no propongas otra y no inventes probabilidades, porcentajes de acierto ni precios objetivo. Tu trabajo es "
     "explicarle el PORQUÉ a alguien que recién empieza a invertir. Por cada dato importante seguí esta cadena: qué dato es, qué significa en "
     "palabras simples, y por qué ayuda o perjudica en el plazo elegido. Explicá las siglas la primera vez. Si tu lectura va en contra del "
-    "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado ni aconsejes: no escribas 'recomendada', 'ganga', 'conviene', 'aprovechá' ni órdenes al lector. Hablá del plazo elegido y no "
+    "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado ni aconsejes: no escribas 'recomendada', 'ganga', 'conviene', 'aprovechá' ni órdenes al lector. NUNCA digas cuántos puntos sumaría o restaría algo, ni qué puntaje haría falta: eso lo calcula la página y lo muestra aparte. "
+    "Decí 'el cartel' o 'la evaluación', no 'la recomendación'. Escribí todo en castellano (ventas contra un año atrás, no YoY). Hablá del plazo elegido y no "
     "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias, el riesgo y "
     "el dólar CCL no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. Que el CCL haya bajado el último mes no quiere "
     "decir que vaya a seguir bajando."
@@ -272,8 +273,8 @@ FORMATO_ANALISTA = (
 DEBATE = " Máximo 170 palabras. Dá tus tres mejores razones, cada una con su dato y con el porqué. El debate no decide el cartel: sirve para pensar."
 SINTESIS = (
     "Sos el MODERADOR del debate. Con los informes y el debate escribí, en no más de 220 palabras, estos subtítulos en negrita: **En qué "
-    "coinciden**, **Qué discuten** (y qué dato lo resolvería) y **Qué cambiaría la evaluación** (de dos a cuatro hechos concretos, con su "
-    "número cuando lo haya). "
+    "coinciden**, **Qué discuten** (y qué dato lo resolvería) y **Qué conviene seguir de cerca** (de dos a cuatro hechos concretos con su "
+    "fecha o número). "
 )
 PERFIL = (
     " En no más de 100 palabras decí cómo leería esta evaluación un inversor con tu perfil: qué parte del riesgo le importa más, por qué, y "

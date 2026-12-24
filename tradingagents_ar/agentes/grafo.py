@@ -30,7 +30,7 @@ from . import evaluacion as EV
 from . import prompts as P_BASE
 from . import puntaje as S
 
-VERSION_ANALISIS = "2026-12-23-puntaje-v1"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-23-puntaje-v2"      # cambiarla descarta los análisis del día ya guardados
 
 
 def _nota_exterior(inst: Instrumento) -> str:
@@ -240,6 +240,12 @@ class TradingAgentsAR:
         avisar("debate", "El moderador resume el debate" if cal else "El facilitador decide quién ganó el debate")
         plan = self.llm.chat(P.FACILITADOR, f"{cab}{informes}\n\n## Debate\n{historia}", profundo=True,
                              mock=f"[mock plan] {'alcista' if sc > 0 else 'bajista'}")
+
+        if cal:
+            plan = EV.sin_puntos_inventados(plan)
+            inf = {k: EV.sin_puntos_inventados(v) for k, v in inf.items()}
+            for m in debate:
+                m["texto"] = EV.sin_puntos_inventados(m["texto"])
 
         # 3) Trader (con el puntaje ya calculado, los niveles también son una cuenta: no hace falta otra llamada)
         avisar("trader", "Revisando los niveles de precio" if cal else "El trader arma la operación")

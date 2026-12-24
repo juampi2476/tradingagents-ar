@@ -127,6 +127,8 @@ def _evaluacion(d: dict) -> list:
     filas += [[f"Pasaría a {c}", f"cerca de {nivel(v)}, si todo lo demás sigue igual"] for c, v in p["cambia"].items()]
     out.append(_seccion("Precios", _tabla(filas)))
     out.append(_seccion("En otros plazos", _tabla([[x["nombre"], f"<b style='color:{COLORES[x['decision']]}'>{x['decision']}</b>", f"{x['puntaje']} de 100"] for x in d["plazos"].values()])))
+    if p.get("si_pasa"):
+        out.append(_seccion(f"Qué lo haría cambiar (hoy: {p['puntaje']} puntos)", _tabla([[e(c["que"]), f"{c['puntaje']} puntos", f"<b style='color:{COLORES[c['decision']]}'>{c['decision']}</b>"] for c in p["si_pasa"]])))
     if d.get("mirar"):
         out.append(_seccion("Qué mirar", "<ul style='font-size:14px'>" + "".join(f"<li>{e(x)}</li>" for x in d["mirar"]) + "</ul>"))
     return out
@@ -268,7 +270,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     # ---- decisión razonada
     if d.get("plazos"):
         partes.append(_seccion("Riesgo", _riesgo(d)))
-        partes.append(_seccion("En qué coinciden y qué lo cambiaría", _md2html(res.get("plan", ""))))
+        partes.append(_seccion("El debate en limpio", _md2html(res.get("plan", ""))))
     else:
         partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
         partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))

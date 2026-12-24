@@ -108,6 +108,21 @@ class Puntaje(unittest.TestCase):
             dentro.append(q[0] <= c.iloc[-1] <= q[4])
         self.assertGreater(np.mean(dentro), .82)
 
+    def test_que_lo_cambiaria(self):
+        x = ins()
+        p = S.un_plazo(x, "1a", 1.2)
+        self.assertTrue(p["si_pasa"])
+        for c in p["si_pasa"]:
+            self.assertEqual(c["decision"], S.cartel(c["puntaje"]))
+            self.assertGreaterEqual(abs(c["puntaje"] - p["puntaje"]), 2)
+        peor = next(c for c in p["si_pasa"] if "dejen de crecer" in c["que"])
+        self.assertLess(peor["puntaje"], p["puntaje"])
+        S.un_plazo(ins(f={}, x={}), "1d", 1.2)
+
+    def test_la_ia_no_pone_puntos(self):
+        t = "**Seguir**\n1. MACD positivo → +5 pts (tendencia).\n2. CCL baja → +4 puntos\nEl riesgo país bajó -242 puntos básicos.\nSuma 64 puntos."
+        self.assertEqual(EV.sin_puntos_inventados(t), "**Seguir**\nEl riesgo país bajó -242 puntos básicos.\nSuma 64 puntos.")
+
     def test_acierto_por_tipo(self):
         self.assertEqual(S.acierto("empresa", "1a"), ("Casi 9 de cada 10 veces", 20))
         self.assertEqual(S.acierto("argentina", "1d")[1], 20)

@@ -1,6 +1,8 @@
 """Junta los datos del activo, calcula el puntaje en los seis plazos y arma la decisión que se muestra, se guarda y se manda."""
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from ..datos import contexto, fundamentales, mercado
@@ -98,6 +100,14 @@ def calcular(inst, d: dict, fecha: str) -> dict:
         nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL, para que la inflación no engañe, y se muestran en pesos de hoy."
     return {"plazos": plazos, "riesgo": ins["riesgo"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
             "clase": ins["clase"]}
+
+
+_PUNTOS = re.compile(r"[^\n]*[+\-−‑–]\s?\d+(?:[.,]\d+)?\s?(?:pts?\b|puntos\b(?! b[áa]sicos| porcentuales))[^\n]*\n?", re.I)
+
+
+def sin_puntos_inventados(t: str) -> str:
+    """Saca los renglones donde la IA le pone puntos a un hecho ('MACD positivo: +5 pts'): esa cuenta la hace solo la página."""
+    return _PUNTOS.sub("", t or "").strip()
 
 
 def _lista(x, n=4) -> list:

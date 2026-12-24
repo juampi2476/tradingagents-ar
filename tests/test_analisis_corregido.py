@@ -359,6 +359,19 @@ class Integral(unittest.TestCase):
             r = mercado._completar_huecos("AAPL", d.drop(falta), "")
         self.assertAlmostEqual(r.Volume[falta], 30e6)
 
+    def test_completa_el_cierre_de_hoy(self):
+        """23/12/2026 a la noche: Yahoo no traía el cierre del día y Apple quedaba con el precio del 22."""
+        hoy = pd.bdate_range(end=pd.Timestamp.now("America/New_York").tz_localize(None).normalize(), periods=6)
+        d = pd.DataFrame({c: 100.0 for c in ("Open", "High", "Low", "Close")}, index=hoy).assign(Volume=30e6)
+        hs = pd.DatetimeIndex([x + pd.Timedelta(hours=k) for x in hoy for k in (10, 11)]).tz_localize("America/New_York")
+        h = pd.DataFrame({c: 105.0 for c in ("Open", "High", "Low", "Close")}, index=hs).assign(Volume=10e6)
+        fin = (hoy[-1] + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        with patch("yfinance.Ticker") as t:
+            t.return_value.history.return_value = h
+            self.assertEqual(mercado._completar_huecos("AAPL", d.iloc[:-1], fin).Close.iloc[-1], 105.0)
+            self.assertEqual(len(mercado._completar_huecos("AAPL", d.iloc[:-1], hoy[-1].strftime("%Y-%m-%d"))), 5)     # hacia atrás no agrega
+            self.assertEqual(len(mercado._completar_huecos("GGAL.BA", d.iloc[:-1], fin)), 5)
+
     def test_balance_atrasado_y_bancos(self):
         q = lambda f: pd.DataFrame([[1.0]], index=["Net Income"], columns=pd.to_datetime([f]))
         with patch.object(fundamentales, "_trimestrales", return_value=q("2026-08-31")):

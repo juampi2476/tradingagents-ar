@@ -54,7 +54,11 @@ def _completar_huecos(ticker: str, df: pd.DataFrame, fin: str) -> pd.DataFrame:
     los datos por hora (si fue feriado, tampoco hay datos por hora y no se agrega nada)."""
     if df.empty or ticker.endswith("-USD") or (pd.Timestamp.today() - df.index[-1]).days > 5:
         return df
-    faltan = [d for d in pd.bdate_range(df.index[-1] - pd.Timedelta(days=7), df.index[-1]) if d not in df.index]
+    # en los papeles de afuera, también el de hoy: a la noche Yahoo suele dejarlo vacío y el análisis usaba el cierre anterior
+    ultimo = df.index[-1]
+    if not ticker.endswith(".BA"):
+        ultimo = max(ultimo, min(pd.Timestamp.now("America/New_York").tz_localize(None).normalize(), pd.Timestamp(fin or "2100-01-01") - pd.Timedelta(days=1)))
+    faltan = [d for d in pd.bdate_range(df.index[-1] - pd.Timedelta(days=7), ultimo) if d not in df.index]
     if not faltan:
         return df
     try:

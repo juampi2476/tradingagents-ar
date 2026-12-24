@@ -290,6 +290,38 @@ def _precios_de_cambio(ins: dict, plazo: str, sh: float) -> dict:
     return out
 
 
+def que_lo_cambiaria(ins: dict, plazo: str) -> list:
+    """Cuánto cambiaría el puntaje si pasara cada cosa, rehaciendo la cuenta entera (nunca lo estima la IA)."""
+    f, x, u = ins.get("fundamentos") or {}, ins.get("contexto") or {}, ins["serie"]["ultimo"]
+    hoy, casos = evaluar(ins, plazo)["puntaje"], []
+
+    def caso(que, fun=None, ctx=None, precio=None):
+        n = evaluar({**ins, "fundamentos": {**f, **(fun or {})}, "contexto": {**x, **(ctx or {})}}, plazo, precio)["puntaje"]
+        if abs(n - hoy) >= 2:
+            casos.append({"que": que, "puntaje": n, "decision": cartel(n)})
+    v = f.get("Ventas vs. un año atrás")
+    if v is not None and not f.get("_pesos"):
+        caso("Que las ventas dejen de crecer", {"Ventas vs. un año atrás": 0.0}) if v > .02 else caso("Que las ventas vuelvan a crecer 10%", {"Ventas vs. un año atrás": .1})
+    m = f.get("Margen neto")
+    if m is not None and m > 0:
+        caso("Que gane la mitad por cada venta (y suba el P/E)", {"Margen neto": m / 2, "ROE": f["ROE"] / 2 if f.get("ROE") else None,
+                                                                  "P/E (12 meses)": f["P/E (12 meses)"] * 2 if f.get("P/E (12 meses)") else None})
+    if x.get("vix") is not None and x.get("clase") != "oro":
+        caso("Que vuelva el miedo a Wall Street (VIX en 30)", ctx={"vix": 30.0}) if x["vix"] < 24 else caso("Que se calme Wall Street (VIX en 16)", ctx={"vix": 16.0})
+    if x.get("riesgo_pais") and x.get("clase") == "argentina":
+        n = x["riesgo_pais"]["nivel"]
+        caso(f"Que el riesgo país suba a {_d(n * 1.4, 0)}", ctx={"riesgo_pais": {"nivel": n * 1.4, "cambio": 40.0}})
+        caso(f"Que el riesgo país baje a {_d(n * .7, 0)}", ctx={"riesgo_pais": {"nivel": n * .7, "cambio": -30.0}})
+    if x.get("tasa"):
+        caso("Que la tasa de EE.UU. suba medio punto en un mes", ctx={"tasa": {"nivel": x["tasa"]["nivel"] + .5, "cambio": .5}})
+        caso("Que la tasa de EE.UU. baje medio punto en un mes", ctx={"tasa": {"nivel": x["tasa"]["nivel"] - .5, "cambio": -.5}})
+    p = max(.05, round(1.0 * desvio(ins["serie"], plazo) * 20) / 20) if plazo not in ("1d", "1s") else round(desvio(ins["serie"], plazo), 2) or .01
+    p = min(p, .4)
+    caso(f"Que el precio suba {_p(p * 100, 0, False)}", precio=u * (1 + p))
+    caso(f"Que el precio baje {_p(p * 100, 0, False)}", precio=u * (1 - p))
+    return sorted(casos, key=lambda c: -abs(c["puntaje"] - hoy))[:6]
+
+
 def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     nombre, _, dias = PLAZOS[plazo]
     m, u = ins["serie"], ins["serie"]["ultimo"]
@@ -312,6 +344,7 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     if dec == "COMPRAR":
         d.update(entrada=round(u, 4), stop=round(u * (1 - st), 4), objetivo=round(u * (1 + ob), 4), stop_pct=round(st * 100, 1),
                  objetivo_pct=round(ob * 100, 1), ratio=round(ratio, 1))
+    d["si_pasa"] = que_lo_cambiaria(ins, plazo)
     d["cambia"] = _precios_de_cambio(ins, plazo, sh)
     todos = [(x["puntos"], x["peso"] * p["peso"], x, p["nombre"]) for p in ev["partes"] for x in p["datos"]]
     d["a_favor"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: -(t[0] - 50) * t[1]) if pt >= 60][:3]
@@ -389,5 +422,6 @@ def texto(p: dict, rg: dict, sim: str = "US$") -> str:
         t.append(f"- Niveles: entrada {sim} {p['entrada']:,.2f}, stop {sim} {p['stop']:,.2f} (-{p['stop_pct']}%), objetivo {sim} {p['objetivo']:,.2f} (+{p['objetivo_pct']}%).")
     for c, v in p["cambia"].items():
         t.append(f"- Con el resto igual, pasaría a {c} cerca de {sim} {v:,.2f}.")
+    t += [f"- Cuenta hecha por la página: {c['que'][0].lower() + c['que'][1:]} → {c['puntaje']} puntos ({c['decision']})." for c in p["si_pasa"]]
     t.append(f"- Riesgo {rg['nivel']}: " + "; ".join(f"{x['nombre'].lower()}: {x['valor']}" for x in rg["datos"]) + ".")
     return "\n".join(t) + "\n"
