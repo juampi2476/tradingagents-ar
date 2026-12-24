@@ -193,6 +193,21 @@ class DecisionPorProbabilidades(unittest.TestCase):
         self.assertIn("SUBE si gana más de", contexto.texto_vara(v))
         self.assertIsNone(contexto.vara(None)["historia"])
 
+    def test_pedido_muy_largo_se_acorta(self):
+        """AL30 24/12/2026: Groq rechazó el último paso (límite 8000, pedido 12928) y el análisis entero se perdía."""
+        from tradingagents_ar import llm
+        c, vistos = llm.LLM("mock"), []
+
+        def llamar(prov, modelo, sistema, usuario, profundo):
+            vistos.append(len(usuario))
+            if len(sistema) + len(usuario) > 32000:
+                raise RuntimeError("Error code: 413 - Request too large for model on tokens per minute (TPM): Limit 8000, Requested 12928, please reduce your message size")
+            return usuario
+        with patch.object(c, "_llamar", side_effect=llamar), patch.object(llm.time, "sleep"):
+            r = c._con_reintentos("groq", "x", "s" * 8000, "INICIO" + "m" * 40000 + "FINAL", True)
+        self.assertTrue(r.startswith("INICIO") and r.endswith("FINAL") and len(vistos) == 2)
+        self.assertIsNone(llm._acortar("s", "u" * 9000, "rate limit exceeded"))
+
     def test_para_decidir_usa_un_modelo_grande(self):
         from tradingagents_ar import llm
         def chat(prov, modelo, sis, usr, prof, n=None):

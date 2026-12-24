@@ -2693,8 +2693,8 @@ function mostrar(res, mail){
     ["Volumen" + SS, S.vol_rel != null ? nf(S.vol_rel,2) + "x" : "—", "contra su promedio de 20 ruedas", ""],
     ["Retorno 20 ruedas" + SS, pc(S.ret_20d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_20d)],
     ["Retorno 60 ruedas" + SS, pc(S.ret_60d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_60d)],
-    ...(O ? [["Volatilidad" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""]] : []),
-    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad", nf(R.volat,1)+"%", "anualizada 20d", ""],
+    ...(O ? [["Volatilidad del último mes" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""]] : []),
+    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad del último mes", nf(R.volat,1)+"%", "anualizada 20d", ""],
     ["Rango 52 sem." + SS, nf(S.min_52s, S.max_52s < 100 ? 2 : 0) + " – " + nf(S.max_52s, S.max_52s < 100 ? 2 : 0), O ? "mín – máx (USD)" : I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
   ];
   $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");

@@ -187,7 +187,8 @@ def _precio(f: dict, k: float) -> list:
                              {"a favor": "Está más barata de lo que suele estar.", "en contra": "Está más cara de lo que suele estar.",
                               "neutral": "Está casi al mismo precio de siempre."}[lectura(pt)]))
     y = f.get("Caja libre / precio")
-    if y is not None:
+    # la caja sola no dice si está cara: una empresa que invierte mucho (Pampa, 2026) la tiene negativa y daba 8 de 100
+    if y is not None and out:
         y = y / k * 100
         pt = _tabla(y, (-2, 0, 2, 4, 6, 10), (8, 18, 38, 58, 74, 92))
         out.append(_dato("caja", "Caja libre / precio", _p(y, signo=False), pt, 30,
@@ -348,6 +349,10 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
                  objetivo_pct=round(ob * 100, 1), ratio=round(ratio, 1))
     d["si_pasa"] = que_lo_cambiaria(ins, plazo)
     d["cambia"] = _precios_de_cambio(ins, plazo, sh)
+    if ratio < MIN_RATIO:       # la comisión no deja llegar a COMPRAR en este plazo, con ningún puntaje: Galicia a un día decía "pasaría a MANTENER" y ya lo era
+        for c in d["si_pasa"]:
+            c["decision"] = "MANTENER" if c["decision"] == "COMPRAR" else c["decision"]
+        d["cambia"] = {c: v for c, v in d["cambia"].items() if c not in ("COMPRAR", dec)}
     todos = [(x["puntos"], x["peso"] * p["peso"], x, p["nombre"]) for p in ev["partes"] for x in p["datos"]]
     d["a_favor"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: -(t[0] - 50) * t[1]) if pt >= 60][:3]
     d["en_contra"] = [{"nombre": x["nombre"], "valor": x["valor"], "porque": x["porque"]} for pt, w, x, _ in sorted(todos, key=lambda t: (t[0] - 50) * t[1]) if pt <= 40][:3]

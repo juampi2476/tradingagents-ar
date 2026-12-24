@@ -54,18 +54,21 @@ def ratio_real(cargado: float | None, implicito: float) -> float:
 def _completar_huecos(ticker: str, df: pd.DataFrame, fin: str) -> pd.DataFrame:
     """Yahoo a veces deja vacío el cierre de ayer durante horas. Si en la última semana falta un día hábil, se arma con
     los datos por hora (si fue feriado, tampoco hay datos por hora y no se agrega nada)."""
-    if df.empty or ticker.endswith("-USD") or (pd.Timestamp.today() - df.index[-1]).days > 5:
+    if df.empty or (pd.Timestamp.today() - df.index[-1]).days > 5:
         return df
     # también el último cierre: a la noche Yahoo suele dejarlo vacío y el análisis usaba el anterior. En BYMA, recién cuando
     # terminó la rueda (17 h más la demora): antes, el día quedaría con un precio y un volumen a medias
     hoy = (pd.Timestamp.now("America/Argentina/Buenos_Aires") - pd.Timedelta(hours=17.5)) if ticker.endswith(".BA") else pd.Timestamp.now("America/New_York")
     ultimo = max(df.index[-1], min(hoy.tz_localize(None).normalize(), pd.Timestamp(fin or "2100-01-01") - pd.Timedelta(days=1)))
-    faltan = [d for d in pd.bdate_range(df.index[-1] - pd.Timedelta(days=7), ultimo) if d not in df.index]
+    if ticker.endswith("-USD"):         # opera todos los días y Yahoo siempre trae el de hoy: solo pueden faltar los del medio
+        ultimo = df.index[-1]
+    faltan = [d for d in pd.date_range(df.index[-1] - pd.Timedelta(days=7), ultimo, freq="D" if ticker.endswith("-USD") else "B") if d not in df.index]
     if not faltan:
         return df
     try:
         import yfinance as yf
-        h = yf.Ticker(ticker).history(period="10d", interval="60m", auto_adjust=False, actions=False, prepost=False)
+        h = yf.Ticker(ticker).history(period="10d", interval="60m", auto_adjust=False, actions=False,
+                                      prepost=ticker.endswith(".BA"))        # en BYMA la última operación viene marcada fuera de hora
         h.index = pd.DatetimeIndex(h.index).tz_localize(None).normalize()
         g = h.groupby(level=0).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
         nuevas = g[g.index.isin(faltan)].dropna(subset=["Close"])
@@ -237,18 +240,21 @@ def reporte_tecnico(df: pd.DataFrame, titulo: str, n_filas: int = 10) -> str:
     d = indicadores(df)
     u, v = d.iloc[-1], con_volumen_cerrado(d)
     cols = ["Close", "Volume", "rsi_14", "macd_hist", "sma_50", "sma_200"]
+    nd = 2 if u.Close >= 20 else 3
     tabla = d[cols].tail(n_filas).round(2).to_string()
     return (
         f"### {titulo}\n"
         f"Último cierre {_fmt(u.Close)} ({d.index[-1].date()}). "
-        f"Retorno 20 ruedas {_fmt(u.ret_20d * 100)}%, 60 ruedas {_fmt(d['Close'].pct_change(60).iloc[-1] * 100)}%. Volatilidad anual 20d {_fmt(u.volat_20d_anual * 100)}%.\n"
+        f"Retorno 20 ruedas {_fmt(u.ret_20d * 100)}%, 60 ruedas {_fmt(d['Close'].pct_change(60).iloc[-1] * 100)}%. Movimiento de las últimas 20 ruedas llevado a un año {_fmt(u.volat_20d_anual * 100)}% (es solo de este mes).\n"
         f"SMA50 {_fmt(u.sma_50)} | SMA200 {_fmt(u.sma_200)} | EMA10 {_fmt(u.ema_10)}\n"
-        f"MACD {_fmt(u.macd, 3)} / señal {_fmt(u.macd_senal, 3)} / hist {_fmt(u.macd_hist, 3)}\n"
+        + "".join(f"El precio está {abs(u.Close / x - 1) * 100:.1f}% POR {'ENCIMA' if u.Close > x else 'DEBAJO'} de {n} ({_fmt(x)}).\n"
+                  for n, x in (("la EMA de 10", u.ema_10), ("la media de 50", u.sma_50), ("la media de 200", u.sma_200)) if x == x and x) +
+        f"MACD {_fmt(u.macd, nd)} / señal {_fmt(u.macd_senal, nd)} / hist {_fmt(u.macd_hist, nd)}\n"
         f"RSI14 {_fmt(u.rsi_14)} | MFI14 {_fmt(v.mfi_14)} | Volumen contra su promedio de 20 ruedas {_fmt(v.vol_rel_20)}x (día {v.name.date()})\n"
         + ("(La rueda de hoy está en curso: el volumen y el MFI son los del último día completo.)\n"
            if d.index[-1].date() >= dt.date.today() else "") +
         f"Bollinger {_fmt(u.boll_inf)} / {_fmt(u.boll_med)} / {_fmt(u.boll_sup)} | ATR14 {_fmt(u.atr_14)} "
-        f"({_fmt(u.atr_14 / u.Close * 100)}% del precio: lo que se mueve en un día normal)\n"
+        f"({_fmt(u.atr_14 / u.Close * 100)}% del precio: distancia habitual entre el máximo y el mínimo de un día)\n"
         f"Últimas ruedas:\n{tabla}\n"
     )
 

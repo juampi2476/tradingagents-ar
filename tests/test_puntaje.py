@@ -72,6 +72,11 @@ class Puntaje(unittest.TestCase):
     def test_aviso_descarta_el_pe(self):
         self.assertNotIn("pe", [x["id"] for x in S._precio({"P/E (12 meses)": 6.0, "_aviso": True}, 1)])
 
+    def test_caja_sola_no_dice_si_esta_cara(self):
+        """Pampa 24/12/2026: sin P/E confiable, la caja libre negativa dejaba el precio en 8 de 100."""
+        self.assertEqual(S._precio({"_aviso": True, "P/E (12 meses)": 5.0, "Caja libre / precio": -.117}, 1), [])
+        self.assertEqual(len(S._precio({"P/E (12 meses)": 12.0, "Caja libre / precio": .05}, 1)), 2)
+
     def test_comision(self):
         """En un día un activo tranquilo no paga la comisión de BYMA: nunca COMPRAR, y se explica."""
         x = ins(.004, sd=.008)
@@ -79,6 +84,9 @@ class Puntaje(unittest.TestCase):
         if d["puntaje"] >= S.COMPRAR:
             self.assertEqual(d["decision"], "MANTENER")
             self.assertIn("comisión", d["aviso"])
+            self.assertFalse({"COMPRAR", "MANTENER"} & set(d["cambia"]))      # ya es MANTENER: no puede "pasar a" eso
+            self.assertNotIn("COMPRAR", [c["decision"] for c in d["si_pasa"]])
+        self.assertGreaterEqual(d["puntaje"], S.COMPRAR)        # que el caso se pruebe de verdad
         self.assertNotIn("stop", d)
 
     def test_niveles(self):
@@ -137,6 +145,21 @@ class Puntaje(unittest.TestCase):
         peor = next(c for c in p["si_pasa"] if "dejen de crecer" in c["que"])
         self.assertLess(peor["puntaje"], p["puntaje"])
         S.un_plazo(ins(f={}, x={}), "1d", 1.2)
+
+    def test_numeros_como_se_escriben_aca(self):
+        t = "Cotiza a US$ 37.59 y en BYMA a $6,625 con el CCL en 1,751.30; bajó 18.5%. Ver https://x.com/a/1.25 y 41,2%. RSI 56.48."
+        self.assertEqual(EV.numeros_ar(t), "Cotiza a US$ 37,59 y en BYMA a $6.625 con el CCL en 1.751,30; bajó 18,5%. Ver https://x.com/a/1.25 y 41,2%. RSI 56,48.")
+        self.assertEqual(EV.numeros_ar("US$ 1,234,567.8 y 1.751,30 y 2.008 pesos y 1. Primero"), "US$ 1.234.567,8 y 1.751,30 y 2.008 pesos y 1. Primero")
+        self.assertEqual(EV.numeros_ar("un dólar a 2,008 pesos y objetivo de 1,250 USD, 41,2 pesos"), "un dólar a 2.008 pesos y objetivo de 1.250 USD, 41,2 pesos")
+        self.assertEqual(EV.limpiar("Hola, soy el analista.\n\n**Qué muestran los datos**\nSube.", True), "**Qué muestran los datos**\nSube.")
+        self.assertEqual(EV._sin_ccl("El VIX está bajo. El dólar CCL bajó y frena al CEDEAR."), "El VIX está bajo.")
+
+    def test_un_solo_plazo_en_las_consignas(self):
+        from tradingagents_ar.agentes import prompts as PR
+        for v in (True, False, "cedear"):
+            P = PR.version(v)
+            self.assertIn("CORTO PLAZO", P.ANALISTA_TECNICO)
+            self.assertNotIn("CORTO PLAZO", PR.explicar(P).ANALISTA_TECNICO)
 
     def test_la_ia_no_pone_puntos(self):
         t = "**Seguir**\n1. MACD positivo → +5 pts (tendencia).\n2. CCL baja → +4 puntos\nEl riesgo país bajó -242 puntos básicos.\nSuma 64 puntos."

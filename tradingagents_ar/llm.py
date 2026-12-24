@@ -339,7 +339,8 @@ class LLM:
                 f"Se agotó el cupo gratis de {nombres} por ahora. Los cupos diarios gratis se renuevan "
                 "una vez por día (Gemini: a las 5 de la mañana, hora argentina). Mientras tanto, cargá otra IA "
                 "gratis en ⚙️ IA (por ejemplo Groq) y el análisis va a seguir con esa.")
-        raise RuntimeError("Ninguna IA pudo responder. " + " | ".join(errores))
+        # el detalle técnico queda en el registro del servidor: trae datos internos de la cuenta y a quien usa la página no le dice nada
+        raise RuntimeError("Las IA gratuitas no pudieron responder ahora. Probá de nuevo en unos minutos.")
 
     def _chat_proveedor(self, prov, sistema, usuario, profundo, solo_grandes: bool = False) -> str:
         clave = (prov, profundo)
@@ -383,6 +384,11 @@ class LLM:
             except (ErrorModelo, ErrorProveedor):
                 raise
             except Exception as e:  # noqa: BLE001
+                corto = _acortar(sistema, usuario, _msg(e)) if n < intentos - 1 else None
+                if corto:
+                    print(f"[llm] {prov}/{modelo}: pedido muy largo, de {len(usuario)} a {len(corto)} letras")
+                    usuario = corto
+                    continue
                 tipo, espera = _clasificar(e)
                 if tipo == "proveedor":
                     raise ErrorProveedor(_msg(e))
@@ -494,6 +500,20 @@ LLM._gemini = _gemini_llamar
 
 def _msg(e) -> str:
     return str(getattr(e, "message", None) or e)
+
+
+def _acortar(sistema: str, usuario: str, error: str) -> str | None:
+    """Si el modelo gratis rechazó el pedido por largo (Groq: 8.000 tokens por minuto), el mismo pedido sin una parte del medio: el
+    principio trae el activo y sus números, y el final, lo último que se dijo. None si el error es otro o ya no se puede acortar."""
+    m = error.lower()
+    if not ("too large" in m or "context_length" in m or ("context" in m and "length" in m) or "reduce your message" in m):
+        return None
+    x = re.search(r"limit:? (\d+),? requested:? (\d+)", m)
+    f = min(.8, int(x[1]) / int(x[2]) * .85) if x and int(x[2]) else .6
+    largo = int((len(sistema) + len(usuario)) * f) - len(sistema)
+    if largo < 1500 or largo >= len(usuario):
+        return None
+    return usuario[:int(largo * .45)] + "\n\n[... se recortó una parte para que entre ...]\n\n" + usuario[-int(largo * .5):]
 
 
 def _clasificar(e) -> tuple[str, float | None]:

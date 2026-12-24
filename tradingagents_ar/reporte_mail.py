@@ -273,7 +273,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
             ["RSI 14", _num(rs.get("rsi"), 1)], ["MFI 14", _num(rs.get("mfi"), 1)],
             ["Volumen contra su promedio de 20 ruedas", _num(rs.get("vol_rel"), 2, "x")],
             ["MACD histograma", _num(rs.get("macd_hist"), 3)], ["SMA 50 / SMA 200", f"{_num(rs.get('sma50'))} / {_num(rs.get('sma200'))}"],
-            ["Volatilidad anual", _num(rs.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(rs.get('max_52s'))} / {_num(rs.get('min_52s'))}"],
+            ["Volatilidad del último mes (anualizada)", _num(rs.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(rs.get('max_52s'))} / {_num(rs.get('min_52s'))}"],
         ])))
 
     # ---- decisión razonada

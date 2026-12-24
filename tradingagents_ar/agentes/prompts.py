@@ -1,6 +1,9 @@
 """Prompts de cada rol, adaptados del paper TradingAgents (arXiv:2412.20138)
 al mercado argentino (BYMA + MATba-Rofex)."""
 
+_DOS_PLAZOS = (" Separá siempre el CORTO PLAZO (días o semanas: tendencia, momentum, noticias) del LARGO PLAZO (años: valuación, negocio, "
+               "ciclo): pueden dar conclusiones opuestas y las dos valen. ")
+
 REGLAS = (
     " REGLAS PARA TODOS: el CONTEXTO es la base del análisis y va antes que el gráfico: 1) el mundo (tasas de EE.UU., dólar, "
     "apetito por riesgo), 2) la Argentina (CCL, brecha, riesgo país, inflación y lo que esperan los analistas en el REM), 3) la "
@@ -8,9 +11,7 @@ REGLAS = (
     "siempre si el gráfico va a favor o en contra de ese contexto: una señal técnica que lo contradice necesita más evidencia. "
     "Usá solo los datos que recibís; no reemplaces un dato que falta con lo que recordás, y nombralo solo si cambia la "
     "conclusión. Lo que ya pasó no es un pronóstico: que el dólar o el activo hayan bajado el último mes no dice que vayan a seguir "
-    "bajando; para el futuro mirá lo que esperan los analistas (REM) y los próximos eventos. No sabés si quien lee ya tiene el activo: analizá el activo, no su cartera. Separá siempre el CORTO PLAZO "
-    "(días o semanas: tendencia, momentum, noticias) del LARGO PLAZO (años: valuación, negocio, ciclo): pueden dar "
-    "conclusiones opuestas y las dos valen. Que algo haya caído mucho no alcanza para comprar, y que haya subido mucho no "
+    "bajando; para el futuro mirá lo que esperan los analistas (REM) y los próximos eventos. No sabés si quien lee ya tiene el activo: analizá el activo, no su cartera." + _DOS_PLAZOS + "Que algo haya caído mucho no alcanza para comprar, y que haya subido mucho no "
     "alcanza para vender. Un activo caro o cerca de una resistencia es motivo para esperar, no para vender. Escribí claro, para un inversor común, sin insultos ni gritos. "
 )
 
@@ -132,7 +133,7 @@ CONTEXTO_EXT = (
     "precios, stop y objetivo van en esa moneda, no en pesos ni en dólares CCL. Su precio depende de la "
     "empresa (o del protocolo, si es cripto), de las tasas y la economía del país donde cotiza y del clima "
     "global de riesgo; la macro argentina NO mueve su precio. El inversor es argentino: para comprarlo usa un "
-    "broker del exterior, un exchange (cripto) o el CEDEAR si existe. En una cuenta común no se vende en corto: "
+    "broker del exterior, un exchange (cripto) o el CEDEAR si existe (hay CEDEARs de fondos de bitcoin, IBIT, y de ether, ETHA). En una cuenta común no se vende en corto: "
     "'VENDER' significa salir de la posición. Las criptos operan 24/7 y son mucho más volátiles. "
     "Respondé siempre en español rioplatense, concreto y con números." + REGLAS
 )
@@ -264,7 +265,11 @@ EXPLICA = (
     "Decí 'el cartel' o 'la evaluación', no 'la recomendación'. Escribí todo en castellano (ventas contra un año atrás, no YoY). Hablá del plazo elegido y no "
     "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias, el riesgo y "
     "el dólar CCL no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. Que el CCL haya bajado el último mes no quiere "
-    "decir que vaya a seguir bajando."
+    "decir que vaya a seguir bajando. El CCL es el dólar que sale de comprar un activo en pesos y venderlo en dólares. Si el CCL queda igual, el "
+    "CEDEAR rinde en pesos lo mismo que la acción en dólares; si sube, rinde más; si baja, menos. La entrada, el stop y el objetivo son del "
+    "plazo elegido, no de otro. Para decir cuánto se mueve o cuánto riesgo tiene usá solo los números de la línea 'Riesgo' de la evaluación. "
+    "Escribí los números al estilo argentino (1.751,30 y 37,59). No afirmes nada que no esté en los datos (rankings, historia, productos). "
+    "Empezá directo, sin saludar ni presentarte."
 )
 FORMATO_ANALISTA = (
     " Escribí entre 220 y 320 palabras con estos subtítulos en negrita: **Qué muestran los datos**, **Por qué importa en este plazo**, "
@@ -278,7 +283,8 @@ SINTESIS = (
 )
 PERFIL = (
     " En no más de 100 palabras decí cómo leería esta evaluación un inversor con tu perfil: qué parte del riesgo le importa más, por qué, y "
-    "cómo cambiaría el tamaño o la espera. No propongas otros precios."
+    "cómo cambiaría el tamaño o la espera. No propongas otros precios. Nunca hables de poner todo, de una posición completa ni de comprar más si baja: "
+    "aun un perfil agresivo arriesga una parte chica de su capital."
 )
 RESUMEN = (
     "Sos el REDACTOR del informe. Con los informes, el debate y la evaluación calculada, explicá en palabras simples por qué dio ese cartel. "
@@ -298,6 +304,9 @@ RESUMEN = (
 def explicar(P):
     """Los mismos roles, con la consigna de explicar una evaluación ya calculada."""
     from types import SimpleNamespace
+    # se explica un solo plazo: la regla de separar corto y largo hacía que presentaran el stop a un año como "de corto plazo"
+    P = SimpleNamespace(**{k: {a: b.replace(_DOS_PLAZOS, " ") for a, b in v.items()} if isinstance(v, dict) else v.replace(_DOS_PLAZOS, " ")
+                           for k, v in vars(P).items()})
     n = SimpleNamespace(**vars(P))
     for k in ("ANALISTA_TECNICO", "ANALISTA_FUNDAMENTOS", "ANALISTA_NOTICIAS", "ANALISTA_MACRO"):
         setattr(n, k, getattr(P, k) + EXPLICA + FORMATO_ANALISTA)

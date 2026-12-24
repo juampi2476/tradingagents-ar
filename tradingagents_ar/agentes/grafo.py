@@ -30,7 +30,7 @@ from . import evaluacion as EV
 from . import prompts as P_BASE
 from . import puntaje as S
 
-VERSION_ANALISIS = "2026-12-23-puntaje-v4"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-24-puntaje-v5"      # cambiarla descarta los análisis del día ya guardados
 
 
 def _nota_exterior(inst: Instrumento) -> str:
@@ -190,7 +190,7 @@ class TradingAgentsAR:
         # la posición solo se informa en un backtest; a un usuario se le analiza el activo, no su cartera
         pos = "" if posicion_actual is None else f"Posición actual: {posicion_actual:.0%} del capital. "
         num = (f"Precio de referencia: {ultimo:,.2f} {'USD' if orig else inst.moneda}" + (f"; en un día normal se mueve {atr:,.2f} ({atr / ultimo * 100:.1f}%)"
-               if atr else "") + ". ") if ultimo else ""
+               if atr and not cal else "") + ". ") if ultimo else ""
         cab = f"Activo: {inst.ticker} ({inst.nombre_busqueda}; {inst.tipo}). Fecha de decisión: {fecha}. {pos}{num}\n\n"
         if orig:
             cab = (f"Se analiza el ACTIVO ORIGINAL: {orig['nombre']} ({orig['simbolo']}), en dólares. En BYMA se compra con el ticker "
@@ -242,10 +242,11 @@ class TradingAgentsAR:
                              mock=f"[mock plan] {'alcista' if sc > 0 else 'bajista'}")
 
         if cal:
-            plan = EV.sin_puntos_inventados(plan)
-            inf = {k: EV.sin_puntos_inventados(v) for k, v in inf.items()}
+            plan = EV.limpiar(plan)
+            inf = {k: EV.limpiar(v, informe=True) for k, v in inf.items()}
             for m in debate:
-                m["texto"] = EV.sin_puntos_inventados(m["texto"])
+                m["texto"] = EV.limpiar(m["texto"])
+            historia = EV.numeros_ar(historia)
 
         # 3) Trader (con el puntaje ya calculado, los niveles también son una cuenta: no hace falta otra llamada)
         avisar("trader", "Revisando los niveles de precio" if cal else "El trader arma la operación")
@@ -277,6 +278,10 @@ class TradingAgentsAR:
                                         profundo=True, mock=f"[mock riesgo {perfil}]")
                     hist_r += f"\n**{perfil.upper()}:** {msg}\n"
                     debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
+        if cal:
+            hist_r = EV.numeros_ar(hist_r)
+            for m in debate_r:
+                m["texto"] = EV.limpiar(m["texto"])
         self._log("[riesgo] debate listo")
 
         # 5) Cierre

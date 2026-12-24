@@ -159,6 +159,10 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
         t["estado"] = "listo"
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
+        try:
+            planes.devolver_analisis(email_usuario)       # si falló, no se descuenta del plan
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
         t["estado"] = "error"
         t["error"] = str(e)
 

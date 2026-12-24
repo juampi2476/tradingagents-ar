@@ -94,7 +94,7 @@ def calcular(inst, d: dict, fecha: str) -> dict:
     if falta:
         que = {"cripto": "Una cripto no tiene balances", "oro": "El oro y la plata no tienen balances", "etf": "Un fondo (ETF) no tiene balances propios"}.get(ins["clase"], "No hay datos suficientes y confiables de sus balances")
         if falta == [S.PARTES["precio"]]:
-            que = "No pudimos calcular con confianza si está cara o barata (sus balances están en otra moneda o incompletos)"
+            que = "No pudimos calcular con confianza si está cara o barata (sus balances están en otra moneda, incompletos o con ganancias fuera de lo común)"
         nota = f"{que}: el puntaje sale sin {' ni '.join(x.lower() for x in falta)}. Lo que falta no suma ni resta: su peso se reparte entre lo demás."
     if inst.tipo == "local" and not d.get("original"):
         nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL, para que la inflación no engañe, y se muestran en pesos de hoy."
@@ -108,6 +108,32 @@ _PUNTOS = re.compile(r"[^\n]*[+\-−‑–]\s?\d+(?:[.,]\d+)?\s?(?:pts?\b|puntos
 def sin_puntos_inventados(t: str) -> str:
     """Saca los renglones donde la IA le pone puntos a un hecho ('MACD positivo: +5 pts'): esa cuenta la hace solo la página."""
     return _YOY.sub("contra un año atrás", _PUNTOS.sub("", t or "")).strip()
+
+
+_URL = re.compile(r"(https?://\S+)")
+
+
+def numeros_ar(t: str) -> str:
+    """Los números que la IA copia al estilo inglés (1,751.30 o 37.59) quedan como se escriben acá (1.751,30 y 37,59)."""
+    def uno(x):
+        x = re.sub(r"(?<![\w.,/])(\d{1,3}(?:,\d{3})+)\.(\d+)", lambda m: m[1].replace(",", ".") + "," + m[2], x)
+        x = re.sub(r"(?<=\$)(\s?)(\d{1,3}(?:,\d{3})+)(?!\d|[.,]\d)", lambda m: m[1] + m[2].replace(",", "."), x)
+        x = re.sub(r"(?<![\w.,/])(\d{1,3}(?:,\d{3})+)(?=\s*(?:USD|ARS|pesos|d[óo]lares)\b)", lambda m: m[1].replace(",", "."), x)
+        return re.sub(r"(?<![\w.,/])(\d+)\.(\d{1,2})(?!\d|[.,/]\d)", r"\1,\2", x)
+    return "".join(x if x.startswith("http") else uno(x) for x in _URL.split(t or ""))
+
+
+def limpiar(t: str, informe: bool = False) -> str:
+    """Lo que escribió la IA, sin puntos inventados y con los números al estilo argentino."""
+    t = numeros_ar(sin_puntos_inventados(t))
+    if informe and 0 < t.find("**Qué muestran los datos") < 400:       # saludos y presentaciones ("Como analista de la mesa...")
+        t = t[t.find("**Qué muestran los datos"):]
+    return t
+
+
+def _sin_ccl(t: str) -> str:
+    """En un activo de afuera el dólar CCL no entra en el puntaje: no puede aparecer como el porqué de ninguna parte."""
+    return " ".join(f for f in _frases(t) if not re.search(r"\bCCL\b|contado con liq", f, re.I)).strip()
 
 
 _YOY = re.compile(r"\b(?:YoY|a/a|y/y)\b", re.I)
@@ -126,7 +152,7 @@ def riesgo_sin_puntaje(t: str) -> str:
 
 def _resumen(t, calculado: str) -> str:
     """El resumen de la IA, salvo que le cargue el cartel al riesgo o a la volatilidad: ahí vale el calculado."""
-    t = sin_puntos_inventados(str(t or ""))
+    t = limpiar(str(t or ""))
     return calculado if not t or any(_RIESGO.search(f) and _PESA.search(f) for f in _frases(t)) else t
 
 
@@ -140,8 +166,8 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
     p, f = cal["plazos"][plazo], cal["factor_pesos"]
     pq = j.get("porque") if isinstance(j.get("porque"), dict) else {}
     d = {"decision": p["decision"], "plazo": plazo, "plazo_nombre": p["nombre"], "puntaje": p["puntaje"], "plazos": cal["plazos"], "riesgo": cal["riesgo"], "nota": cal["nota"],
-         "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": D._contexto(j.get("contexto")),
-         "porque": {k: t for k in [x["id"] for x in p["partes"]] + ["riesgo"] if (t := (riesgo_sin_puntaje if k == "riesgo" else sin_puntos_inventados)(str(pq.get(k) or "")))}, "mirar": _lista(j.get("mirar")),
+         "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": {k: {**v, "texto": limpiar(v.get("texto"))} for k, v in (D._contexto(j.get("contexto")) or {}).items()},
+         "porque": {k: t for k in [x["id"] for x in p["partes"]] + ["riesgo"] if (t := limpiar(riesgo_sin_puntaje(pq.get(k)) if k == "riesgo" else _sin_ccl(pq.get(k)) if cal["clase"] != "argentina" else str(pq.get(k) or "")))}, "mirar": [limpiar(x) for x in _lista(j.get("mirar"))],
          "resumen": _resumen(j.get("resumen"), p["resumen"]), "horizonte_dias": p["dias"],
          "confianza": round(max(p["puntaje"], 100 - p["puntaje"]) / 100, 2), "niveles": p["decision"] == "COMPRAR",
          "entrada": p.get("entrada"), "stop": p.get("stop"), "objetivo": p.get("objetivo"), "ratio": p.get("ratio"),
