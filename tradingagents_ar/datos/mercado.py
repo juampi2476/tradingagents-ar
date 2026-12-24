@@ -38,7 +38,9 @@ def _yahoo(ticker: str, desde: str, hasta: str) -> pd.DataFrame:
         df = df[["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
         return _completar_huecos(ticker, df, hasta)
 
-    return cacheado(f"yahoo|{ticker}|{desde}|{hasta}", bajar)
+    # lo que llega hasta hoy cambia durante el día: con 12 horas, a la noche se podía analizar con el precio del mediodía
+    reciente = pd.Timestamp(hasta) >= pd.Timestamp.today().normalize()
+    return cacheado(f"yahoo|{ticker}|{desde}|{hasta}", bajar, ttl_horas=1 if reciente else 12)
 
 
 def ratio_real(cargado: float | None, implicito: float) -> float:
@@ -54,10 +56,10 @@ def _completar_huecos(ticker: str, df: pd.DataFrame, fin: str) -> pd.DataFrame:
     los datos por hora (si fue feriado, tampoco hay datos por hora y no se agrega nada)."""
     if df.empty or ticker.endswith("-USD") or (pd.Timestamp.today() - df.index[-1]).days > 5:
         return df
-    # en los papeles de afuera, también el de hoy: a la noche Yahoo suele dejarlo vacío y el análisis usaba el cierre anterior
-    ultimo = df.index[-1]
-    if not ticker.endswith(".BA"):
-        ultimo = max(ultimo, min(pd.Timestamp.now("America/New_York").tz_localize(None).normalize(), pd.Timestamp(fin or "2100-01-01") - pd.Timedelta(days=1)))
+    # también el último cierre: a la noche Yahoo suele dejarlo vacío y el análisis usaba el anterior. En BYMA, recién cuando
+    # terminó la rueda (17 h más la demora): antes, el día quedaría con un precio y un volumen a medias
+    hoy = (pd.Timestamp.now("America/Argentina/Buenos_Aires") - pd.Timedelta(hours=17.5)) if ticker.endswith(".BA") else pd.Timestamp.now("America/New_York")
+    ultimo = max(df.index[-1], min(hoy.tz_localize(None).normalize(), pd.Timestamp(fin or "2100-01-01") - pd.Timedelta(days=1)))
     faltan = [d for d in pd.bdate_range(df.index[-1] - pd.Timedelta(days=7), ultimo) if d not in df.index]
     if not faltan:
         return df

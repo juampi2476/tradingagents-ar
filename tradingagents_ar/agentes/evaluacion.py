@@ -107,7 +107,27 @@ _PUNTOS = re.compile(r"[^\n]*[+\-−‑–]\s?\d+(?:[.,]\d+)?\s?(?:pts?\b|puntos
 
 def sin_puntos_inventados(t: str) -> str:
     """Saca los renglones donde la IA le pone puntos a un hecho ('MACD positivo: +5 pts'): esa cuenta la hace solo la página."""
-    return _PUNTOS.sub("", t or "").strip()
+    return _YOY.sub("contra un año atrás", _PUNTOS.sub("", t or "")).strip()
+
+
+_YOY = re.compile(r"\b(?:YoY|a/a|y/y)\b", re.I)
+_PESA = re.compile(r"\b(pes[ao]n?|rest[ao]n?|baj[ao]n?|puntaje|puntuaci[oó]n|evaluaci[oó]n|cartel|nota|en contra)\b", re.I)
+_RIESGO = re.compile(r"volatil|\briesgo\b(?! pa[ií]s)", re.I)
+
+
+def _frases(t) -> list:
+    return re.split(r"(?<=[.!?])\s+", str(t or "").strip())
+
+
+def riesgo_sin_puntaje(t: str) -> str:
+    """El riesgo no suma ni resta puntos: se saca la frase donde la IA dice que pesa en el cartel."""
+    return " ".join(f for f in _frases(t) if not re.search(r"\bpes[ao]n?\b|puntaje|puntuaci|evaluaci|cartel", f, re.I)).strip()
+
+
+def _resumen(t, calculado: str) -> str:
+    """El resumen de la IA, salvo que le cargue el cartel al riesgo o a la volatilidad: ahí vale el calculado."""
+    t = sin_puntos_inventados(str(t or ""))
+    return calculado if not t or any(_RIESGO.search(f) and _PESA.search(f) for f in _frases(t)) else t
 
 
 def _lista(x, n=4) -> list:
@@ -121,8 +141,8 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
     pq = j.get("porque") if isinstance(j.get("porque"), dict) else {}
     d = {"decision": p["decision"], "plazo": plazo, "plazo_nombre": p["nombre"], "puntaje": p["puntaje"], "plazos": cal["plazos"], "riesgo": cal["riesgo"], "nota": cal["nota"],
          "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": D._contexto(j.get("contexto")),
-         "porque": {k: str(pq[k]).strip() for k in [x["id"] for x in p["partes"]] + ["riesgo"] if str(pq.get(k) or "").strip()}, "mirar": _lista(j.get("mirar")),
-         "resumen": str(j.get("resumen") or "").strip() or p["resumen"], "horizonte_dias": p["dias"],
+         "porque": {k: t for k in [x["id"] for x in p["partes"]] + ["riesgo"] if (t := (riesgo_sin_puntaje if k == "riesgo" else sin_puntos_inventados)(str(pq.get(k) or "")))}, "mirar": _lista(j.get("mirar")),
+         "resumen": _resumen(j.get("resumen"), p["resumen"]), "horizonte_dias": p["dias"],
          "confianza": round(max(p["puntaje"], 100 - p["puntaje"]) / 100, 2), "niveles": p["decision"] == "COMPRAR",
          "entrada": p.get("entrada"), "stop": p.get("stop"), "objetivo": p.get("objetivo"), "ratio": p.get("ratio"),
          "stop_loss_pct": p.get("stop_pct", 0.0), "take_profit_pct": p.get("objetivo_pct", 0.0), "controles": [],

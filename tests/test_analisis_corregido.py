@@ -379,7 +379,20 @@ class Integral(unittest.TestCase):
             t.return_value.history.return_value = h
             self.assertEqual(mercado._completar_huecos("AAPL", d.iloc[:-1], fin).Close.iloc[-1], 105.0)
             self.assertEqual(len(mercado._completar_huecos("AAPL", d.iloc[:-1], hoy[-1].strftime("%Y-%m-%d"))), 5)     # hacia atrás no agrega
-            self.assertEqual(len(mercado._completar_huecos("GGAL.BA", d.iloc[:-1], fin)), 5)
+            with patch.object(pd.Timestamp, "now", lambda tz=None: (hoy[-1] + pd.Timedelta(hours=14)).tz_localize(tz)):      # rueda abierta
+                self.assertEqual(len(mercado._completar_huecos("GGAL.BA", d.iloc[:-1], fin)), 5)
+            with patch.object(pd.Timestamp, "now", lambda tz=None: (hoy[-1] + pd.Timedelta(hours=20)).tz_localize(tz)):
+                self.assertEqual(mercado._completar_huecos("GGAL.BA", d.iloc[:-1], fin).Close.iloc[-1], 105.0)
+
+    def test_el_riesgo_no_pesa_en_el_cartel(self):
+        """YPF 24/12/2026: la IA escribió que la volatilidad pesaba en contra, y el riesgo no suma ni resta."""
+        from tradingagents_ar.agentes import evaluacion as E
+        t = "La volatilidad anual es de 67%. Por eso el riesgo pesa fuertemente en la evaluación."
+        self.assertEqual(E.riesgo_sin_puntaje(t), "La volatilidad anual es de 67%.")
+        self.assertEqual(E._resumen("Es COMPRAR; la tendencia y la alta volatilidad pesan en contra.", "calculado"), "calculado")
+        bien = "Es COMPRAR: está barata y el riesgo país baja."
+        self.assertEqual(E._resumen(bien, "calculado"), bien)
+        self.assertEqual(E.sin_puntos_inventados("Vende 41% YoY"), "Vende 41% contra un año atrás")
 
     def test_balance_atrasado_y_bancos(self):
         q = lambda f: pd.DataFrame([[1.0]], index=["Net Income"], columns=pd.to_datetime([f]))

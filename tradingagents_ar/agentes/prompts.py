@@ -283,9 +283,9 @@ PERFIL = (
 RESUMEN = (
     "Sos el REDACTOR del informe. Con los informes, el debate y la evaluación calculada, explicá en palabras simples por qué dio ese cartel. "
     "Devolvé SOLO un bloque ```json``` con estas claves:\n"
-    '{"resumen": "<2 o 3 oraciones: el cartel, el plazo, lo que más pesa a favor y lo que más pesa en contra>", '
+    '{"resumen": "<2 o 3 oraciones: el cartel, el plazo, lo que más pesa a favor y lo que más pesa en contra del puntaje; nunca la volatilidad ni el riesgo>", '
     '"porque": {"tendencia": "<3 a 5 oraciones>", "empresa": "<3 a 5 oraciones>", "precio": "<3 a 5 oraciones: si la empresa está cara o barata contra lo que gana, NO el gráfico>", "contexto": "<3 a 5 '
-    'oraciones>", "riesgo": "<3 a 5 oraciones: cuánto se puede perder y por qué>"}, '
+    'oraciones>", "riesgo": "<3 a 5 oraciones: cuánto se puede perder y por qué, sin decir que pesa en el puntaje o en el cartel, porque no suma ni resta>"}, '
     '"contexto": {"global": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
     '"argentina": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
     '"activo": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones>"}}, '

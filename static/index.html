@@ -2658,7 +2658,7 @@ function mostrar(res, mail){
   const A = P.arbitraje;
   const O = P.senales, SR = O?.resumen;       // el activo original: es lo que se analiza
   if(O) $("#rPrecio").innerHTML = `US$ ${nf(SR.ultimo)} <span class="${cls(SR.var_1d)}" style="font-size:16px">${pc(SR.var_1d)}</span>`;
-  $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
+  $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}${R.fecha && SR.fecha && R.fecha !== SR.fecha ? ` (cierre del ${R.fecha.slice(8, 10)}/${R.fecha.slice(5, 7)})` : ""}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
   $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision + (d.sesgo && ["MANTENER","NEUTRAL"].includes(d.decision) ? " · sesgo " + d.sesgo : "");
   $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.hora_analisis ? " " + esc(res.hora_analisis) : ""}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
   $("#rResumen").textContent = d.resumen;
