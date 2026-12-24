@@ -235,5 +235,20 @@ class Informe(unittest.TestCase):
             self.assertIn("otro método", seguimiento.avance(previo, r)["texto"])
 
 
+
+class ContraSuHistoria(unittest.TestCase):
+    def serie(self, xs):
+        import numpy as np
+        return pd.Series(np.interp(range(1300), [0, 700, 1299], xs), index=pd.bdate_range(end="2026-12-24", periods=1300))
+
+    def test_abajo_arriba_y_sin_historia(self):
+        a = S.historia(self.serie([50000, 120000, 48000]), "US$", "Bitcoin")
+        self.assertEqual(a["donde"], "abajo"); self.assertIn("por debajo de su precio histórico", a["titulo"]); self.assertIn("60% más abajo", a["texto"])
+        self.assertIn("puede seguir bajando", a["ojo"]); self.assertIn("No cambia el puntaje", a["ojo"])
+        b = S.historia(self.serie([100, 150, 300]), "US$")
+        self.assertEqual(b["donde"], "arriba"); self.assertIn("precio más alto", b["texto"])
+        self.assertIsNone(S.historia(self.serie([1, 2, 3]).tail(200), "US$")); self.assertIsNone(S.historia(None, "$"))
+
+
 if __name__ == "__main__":
     unittest.main()

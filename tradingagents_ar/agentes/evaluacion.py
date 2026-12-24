@@ -56,6 +56,9 @@ def reunir(inst, d: dict, fecha: str) -> dict:
     ins = {"serie": S.medir(c, sim.endswith("-USD"), larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
            "moneda": moneda, "factor_pesos": factor, "clase": ctx["clase"]}
     ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
+    # la serie larga tiene que ser del mismo precio que se muestra arriba
+    igual = len(larga) and abs(float(larga.iloc[-1]) / float(c.iloc[-1]) - 1) < .1
+    ins["historia"] = S.historia(larga if igual else None, moneda, (orig.get("nombre") or "").split(" en ")[0] if orig else "")
     ins["balance"] = contexto.balance_en_dias(fondo, fecha) if ctx["clase"] in ("empresa", "argentina") else None
     return ins
 
@@ -98,7 +101,7 @@ def calcular(inst, d: dict, fecha: str) -> dict:
         nota = f"{que}: el puntaje sale sin {' ni '.join(x.lower() for x in falta)}. Lo que falta no suma ni resta: su peso se reparte entre lo demás."
     if inst.tipo == "local" and not d.get("original"):
         nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL, para que la inflación no engañe, y se muestran en pesos de hoy."
-    return {"plazos": plazos, "riesgo": ins["riesgo"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
+    return {"plazos": plazos, "riesgo": ins["riesgo"], "historia": ins["historia"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
             "clase": ins["clase"]}
 
 
@@ -176,7 +179,7 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
     j = j if isinstance(j, dict) else {}
     p, f = cal["plazos"][plazo], cal["factor_pesos"]
     pq = j.get("porque") if isinstance(j.get("porque"), dict) else {}
-    d = {"decision": p["decision"], "plazo": plazo, "plazo_nombre": p["nombre"], "puntaje": p["puntaje"], "plazos": cal["plazos"], "riesgo": cal["riesgo"], "nota": cal["nota"],
+    d = {"decision": p["decision"], "plazo": plazo, "plazo_nombre": p["nombre"], "puntaje": p["puntaje"], "plazos": cal["plazos"], "riesgo": cal["riesgo"], "historia": cal.get("historia"), "nota": cal["nota"],
          "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": {k: {**v, "texto": limpiar(v.get("texto"))} for k, v in (D._contexto(j.get("contexto")) or {}).items()},
          "porque": {k: t for k in [x["id"] for x in p["partes"]] + ["riesgo"] if (t := limpiar(riesgo_sin_puntaje(pq.get(k)) if k == "riesgo" else _sin_ccl(pq.get(k)) if cal["clase"] != "argentina" else str(pq.get(k) or "")))}, "mirar": [limpiar(x) for x in _lista(j.get("mirar"))],
          "resumen": _resumen(j.get("resumen"), p["resumen"]), "horizonte_dias": p["dias"],
