@@ -340,7 +340,7 @@ def _encolar(ped: Pedido, email_usuario: Optional[str], url_base: str) -> dict:
         if (ped.ia or "auto") not in validas:
             raise HTTPException(400, "Esa IA no está configurada en el servidor.")
         if len(validas) == 1:
-            raise HTTPException(503, "El servidor no tiene ninguna IA configurada todavía.")
+            raise HTTPException(409, "Esta versión no tiene ninguna IA configurada: no se puede pedir un análisis.")
     planes.consumir_analisis(email_usuario)      # límite mensual del plan (solo con los planes activos)
     try:
         with LOCK:

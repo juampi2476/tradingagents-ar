@@ -108,6 +108,12 @@ class Puntaje(unittest.TestCase):
             dentro.append(q[0] <= c.iloc[-1] <= q[4])
         self.assertGreater(np.mean(dentro), .82)
 
+    def test_acierto_por_tipo(self):
+        self.assertEqual(S.acierto("empresa", "1a"), ("Casi 9 de cada 10 veces", 20))
+        self.assertEqual(S.acierto("argentina", "1d")[1], 20)
+        self.assertEqual(S.acierto("argentina", "1a"), ("Unas 8 de cada 10 veces", 7))
+        self.assertIn("Unas 8", S.un_plazo(ins(x={"clase": "cripto"}, f={}), "1a", 1.2)["rango"]["acierto"])
+
     def test_riesgo(self):
         self.assertEqual(S.riesgo(cierres(.001, 1500, .006), None, ins(sd=.006))["nivel"], "BAJO")
         self.assertEqual(S.riesgo(cierres(.001, 1500, .05), None, ins(sd=.05))["nivel"], "MUY ALTO")

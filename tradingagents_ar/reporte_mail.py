@@ -120,7 +120,7 @@ def _evaluacion(d: dict) -> list:
         + (f'<p style="font-size:13px;margin:4px 0">{e(d["porque"][x["id"]])}</p>' if d["porque"].get(x["id"]) else "")
         + _tabla([[f"{e(y['nombre'])}<br><b>{e(y['valor'])}</b>", f"<b>{y['lectura']}</b>. {e(y['porque'])}"] for y in x["datos"]]) for x in p["partes"])
     out.append(_seccion(f"Por qué {p['decision']} a {p['nombre']}", por))
-    filas = [["Dónde suele terminar (casi 9 de cada 10 veces)", f"de {nivel(r['bajo'])} a {nivel(r['alto'])}<br>{_signo(r['bajo_pct'])} a {_signo(r['alto_pct'])}"]]
+    filas = [[f"Dónde suele terminar ({r['acierto'].lower()})", f"de {nivel(r['bajo'])} a {nivel(r['alto'])}<br>{_signo(r['bajo_pct'])} a {_signo(r['alto_pct'])}"]]
     if p.get("stop"):
         filas += [["Entrada", nivel(p["entrada"])], ["Stop", f"{nivel(p['stop'])} · -{_num(p['stop_pct'], 1)}%"], ["Objetivo", f"{nivel(p['objetivo'])} · +{_num(p['objetivo_pct'], 1)}%"],
                   ["Relación", f"Si llega al objetivo se gana {_num(p['ratio'], 1)} por cada 1 que se arriesga, ya con comisiones"]]

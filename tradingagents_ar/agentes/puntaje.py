@@ -33,6 +33,15 @@ MEZCLA = {"1d": .9, "1s": .8, "1m": .7, "3m": .6, "6m": .5, "1a": .5}
 CUANTILES = {"1d": (-1.599, -.851, 0., .866, 1.568), "1s": (-1.591, -.83, .072, .918, 1.559), "1m": (-1.553, -.811, .118, .977, 1.592),
              "3m": (-1.447, -.732, .194, 1.027, 1.589), "6m": (-1.377, -.643, .26, 1.065, 1.631), "1a": (-1.344, -.592, .363, 1.18, 1.742)}
 
+# Controlado aparte (GGAL, YPF, PAM, BMA, bitcoin, ether, oro y plata, 2015-2026): desde un mes acierta menos. En las argentinas se queda
+# corto hacia abajo. {clase: (en cuántas veces acierta, {plazo: cada cuántas veces termina PEOR que el piso del rango})}
+ACIERTO = {"argentina": ("Unas 8 de cada 10 veces", {"1m": 14, "3m": 10, "6m": 9, "1a": 7}), "cripto": ("Unas 8 de cada 10 veces", {}), "oro": ("Unas 8 de cada 10 veces", {})}
+
+
+def acierto(clase: str, plazo: str) -> tuple[str, int]:
+    t, colas = ACIERTO.get(clase, ("", {}))
+    return ("Casi 9 de cada 10 veces", 20) if not t or plazo in ("1d", "1s") else (t, colas.get(plazo, 20))
+
 
 def _n(x: float) -> float:
     return 50 * (1 + math.erf(x / math.sqrt(2)))
@@ -290,6 +299,7 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     d = {"plazo": plazo, "nombre": nombre, "dias": dias, "puntaje": ev["puntaje"], "partes": [{k: v for k, v in p.items() if k != "exacto"} for p in ev["partes"]],
          "rango": {"bajo": round(q[0], 4), "alto": round(q[4], 4), "bajo_pct": round((q[0] / u - 1) * 100, 1), "alto_pct": round((q[4] / u - 1) * 100, 1)},
          "normal_pct": round((math.exp(sh) - 1) * 100, 1), "costo_pct": costo, "aviso": ""}
+    d["rango"]["acierto"], d["rango"]["cola"] = acierto(ins.get("clase") or (ins.get("contexto") or {}).get("clase", ""), plazo)
     dec = cartel(ev["puntaje"])
     stop, obj = max(.6 * sh, m["s1"]), 1.5 * sh
     st, ob = 1 - math.exp(-stop), math.exp(obj) - 1
@@ -374,7 +384,7 @@ def texto(p: dict, rg: dict, sim: str = "US$") -> str:
     if p["aviso"]:
         t.append("- " + p["aviso"])
     r = p["rango"]
-    t.append(f"- Rango en el que suele terminar casi 9 de cada 10 veces: de {sim} {r['bajo']:,.2f} ({r['bajo_pct']:+.1f}%) a {sim} {r['alto']:,.2f} ({r['alto_pct']:+.1f}%).")
+    t.append(f"- Rango en el que termina {r['acierto'].lower()}: de {sim} {r['bajo']:,.2f} ({r['bajo_pct']:+.1f}%) a {sim} {r['alto']:,.2f} ({r['alto_pct']:+.1f}%).")
     if p.get("stop"):
         t.append(f"- Niveles: entrada {sim} {p['entrada']:,.2f}, stop {sim} {p['stop']:,.2f} (-{p['stop_pct']}%), objetivo {sim} {p['objetivo']:,.2f} (+{p['objetivo_pct']}%).")
     for c, v in p["cambia"].items():
