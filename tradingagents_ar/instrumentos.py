@@ -65,6 +65,9 @@ class Instrumento:
         if self.tipo == "bono":
             from .bonos import SOBERANOS
             return "USD" if self.ticker in SOBERANOS else "ARS"
+        if self.tipo == "futuro":
+            from .datos.rofex import en_dolares
+            return "USD" if en_dolares(self.ticker) else "ARS"
         if self.tipo != "exterior":
             return "ARS"
         return moneda_exterior(self.ticker)
@@ -176,7 +179,9 @@ def resolver(ticker: str, tipo: Optional[str] = None) -> Instrumento:
         sub = t.split("/")[0]
         nombre = {"DLR": "dólar futuro Argentina", "GGAL": "futuro Galicia",
                   "YPFD": "futuro YPF", "SOJ.ROS": "soja Rosario", "MAI.ROS": "maíz Rosario",
-                  "TRI.ROS": "trigo Rosario", "ORO": "oro", "WTI": "petróleo WTI"}.get(sub, sub)
+                  "TRI.ROS": "trigo Rosario", "ORO": "oro", "WTI": "petróleo WTI", "PAMP": "futuro Pampa Energía", "TXAR": "futuro Ternium Argentina",
+                  "BTC": "bitcoin", "RFX20": "índice de acciones argentinas", "SOY.CME": "soja Chicago", "CRN.CME": "maíz Chicago", "SOJ.MIN": "soja Rosario",
+                  "MAI.MIN": "maíz Rosario", "TRI.MIN": "trigo Rosario", "AL30": "bono AL30", "AL30D": "bono AL30"}.get(sub, sub)
         return Instrumento(t, "futuro", None, None, None, nombre)
     if tipo in (None, "cedear") and t in CEDEARS:
         ext, r = CEDEARS[t]

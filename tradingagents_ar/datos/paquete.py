@@ -167,24 +167,14 @@ def _fundamentos(inst, hasta: str) -> dict | None:
 
 
 def _futuro(inst, hasta: str) -> dict | None:
-    if not inst.es_futuro or not rofex.disponible():
+    if not inst.es_futuro:
         return None
-    hoy = pd.Timestamp(hasta).date()
-    out = {"curva": []}
-    may = macro.dolar_historico("mayorista")
-    spot = macro._ultimo(may, pd.Timestamp(hasta)) if may is not None else None
-    out["spot"] = _lim(spot)
-    if inst.ticker.startswith("DLR") and spot:
-        for k in range(0, 7):
-            tk = rofex.ticker_dlr(hoy, k)
-            h = rofex.historico(tk, hasta, 20)
-            v = rofex.vencimiento(tk)
-            if h.empty or not v or v <= hoy:
-                continue
-            p = float(h["Close"].iloc[-1])
-            out["curva"].append({"ticker": tk, "vencimiento": v.isoformat(), "precio": _lim(p),
-                                 "devaluacion": _lim((p / spot - 1) * 100),
-                                 "tna": _lim(rofex.tasa_implicita(p, spot, v, hoy))})
+    v = rofex.vencimiento(inst.ticker)
+    out = {"curva": [], "vence": v.isoformat() if v else None, "dias": (v - pd.Timestamp(hasta).date()).days if v else None}
+    if inst.ticker.startswith("DLR/"):
+        spot = rofex.spot_mayorista(hasta)
+        out["spot"] = _lim(spot)
+        out["curva"] = [{**c, **{k: _lim(c[k]) for k in ("precio", "devaluacion", "tna")}} for c in rofex.curva(hasta, spot)]
     return out
 
 

@@ -91,7 +91,7 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .resumen{font-size:14.5px;line-height:1.6;color:#cfd4ea;margin-top:14px;background:rgba(255,255,255,.03);border:1px solid var(--borde);padding:12px 14px;border-radius:12px}
 .params{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 #resultado .top,#p-rie .g2,#p-como .g2{align-items:start}
-.bo-p{display:flex;align-items:flex-end;gap:8px;height:190px;overflow-x:auto;padding-top:6px}.bo-p div{flex:1 0 40px;text-align:center;font-size:11.5px;white-space:nowrap;color:var(--mut)}.bo-p b{display:block;color:var(--txt);font-size:13px;margin-bottom:4px}.bo-p i{display:block;background:rgba(120,215,201,.5);border-radius:6px 6px 2px 2px;margin-bottom:6px}.bo-p div:first-child i{background:#4ade80}
+.bo-p{display:flex;align-items:flex-end;gap:5px;height:190px;overflow-x:auto;padding-top:6px}.bo-p div{flex:1 0 36px;text-align:center;font-size:11px;white-space:nowrap;color:var(--mut)}.bo-p b{display:block;color:var(--txt);font-size:13px;margin-bottom:4px}.bo-p i{display:block;background:rgba(120,215,201,.5);border-radius:6px 6px 2px 2px;margin-bottom:6px}.bo-p div:first-child i{background:#4ade80}
 @media(max-width:640px){.bo-t .bo-ve{display:none}.bo-t td,.bo-t th{padding-left:6px;padding-right:6px}}.bo-t td{white-space:nowrap}.bo-t tr.yo td{background:rgba(120,215,201,.1)}.bo-van summary{cursor:pointer;font-weight:700;font-size:16px;padding:4px 0}.bo-van input{width:110px;font-size:18px;font-weight:700;text-align:right}
 #resultado.uno>.top:first-child{grid-template-columns:1fr}
 #resultado.corto #evDet,#resultado.corto #kpis,#resultado.corto #tabs,#resultado.corto .panel,#resultado.corto #rIA{display:none}
@@ -2482,7 +2482,8 @@ async function init(){
     armarSelector();
     $("#lista").innerHTML = CFG.sugerencias.map(s => `<option value="${s.ticker}">${esc(s.nombre)} · ${s.tipo}</option>`).join("");
   } catch(e){ $("#modoPill").textContent = "sin conexión con el servidor"; }
-  const pop = ["AAPL","NVDA","MELI","SPY","TSLA","GGAL","YPFD","PAMP","VIST","DLR/ENE27"];
+  $("#ticker").placeholder = "AAPL, GGAL, " + futuroCerca() + "…";
+  const pop = ["AAPL","NVDA","MELI","SPY","TSLA","GGAL","YPFD","PAMP","VIST", futuroCerca()];
   $("#chips").innerHTML = pop.map(t => `<span class="chip" onclick="$('#ticker').value='${t}'">${t}</span>`).join("");
   $("#etapas").innerHTML = ETAPAS.map(([k,i,n]) => `<div class="et" id="et-${k}"><span class="ic">${i}</span>${n}</div>`).join("");
   document.querySelectorAll(".tab").forEach(b => b.onclick = () => tab(b.dataset.p));
@@ -2891,11 +2892,13 @@ function simboloTV(){
   const P = RES?.paquete || {}, I = P.instrumento || {ticker: RES?.ticker, tipo: RES?.tipo};
   if(moneda === "sen" && P.senales) return tvExterior(P.senales.simbolo);
   if(moneda === "ext" && I.externo) return tvExterior(I.externo);
-  if(I.tipo === "futuro") return "MATBAROFEX:" + String(I.ticker || "").replace("/", "");
+  if(I.tipo === "futuro") return tvFuturo(I.ticker);
   if(I.tipo === "exterior") return tvExterior(I.ticker);
   if(I.tipo === "bono") return "BCBA:" + I.ticker + (I.moneda === "USD" ? "D" : "");
   return "BCBA:" + I.ticker;
 }
+// DLR/ENE27 -> MATBAROFEX:DLRF2027 (la letra es el mes)
+function tvFuturo(t){ const m = /^([A-Z0-9.]+)\/([A-Z]{3})(\d{2})$/.exec(String(t || "")), k = m ? ["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"].indexOf(m[2]) : -1; return k < 0 ? "MATBAROFEX:" + String(t || "").replace("/", "") : "MATBAROFEX:" + m[1].replace(/\./g, "") + "FGHJKMNQUVXZ"[k] + "20" + m[3]; }
 // símbolo de Yahoo -> TradingView (BTC-USD -> BTCUSD, PETR4.SA -> BMFBOVESPA:PETR4, 7203.T -> TSE:7203, BRK-B -> BRK.B)
 function tvExterior(t){
   t = String(t || "");
@@ -3031,9 +3034,11 @@ function graficosArb(){
     options:{maintainAspectRatio:false, plugins:{legend:{position:"top", align:"end"}}, scales: escalas()}});
 }
 
+// el dólar futuro del mes que viene: uno fijo en el código se vence y deja de servir como ejemplo
+function futuroCerca(){ const h = new Date(), d = new Date(h.getFullYear(), h.getMonth() + 1, 1); return "DLR/" + ["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"][d.getMonth()] + String(d.getFullYear()).slice(2); }
 function futuro(){
   const F = (RES.paquete || {}).futuro; $("#futBox").classList.toggle("oculto", !(F && F.curva && F.curva.length)); if(!F || !F.curva?.length) return;
-  $("#futSub").textContent = `spot mayorista $ ${nf(F.spot)}`;
+  $("#futSub").textContent = `dólar mayorista hoy: $ ${nf(F.spot)}`;
   mk("cCurva", {type:"line", data:{labels: F.curva.map(c => c.ticker), datasets:[{label:"TNA implícita %", data: F.curva.map(c => c.tna), borderColor:C.cian, borderWidth:2, pointRadius:4, yAxisID:"y"}]}, options:{maintainAspectRatio:false, scales:{y:{grid:{color:C.grid}, ticks:{callback: v => v + "%"}}}}});
   $("#futTabla").innerHTML = `<table class="t"><tr><th>Contrato</th><th>Precio</th><th>Devaluación</th><th>TNA</th></tr>${F.curva.map(c => `<tr><td>${c.ticker}</td><td>${nf(c.precio)}</td><td>${pc(c.devaluacion)}</td><td>${nf(c.tna,1)}%</td></tr>`).join("")}</table>`;
 }
