@@ -154,6 +154,13 @@ class Puntaje(unittest.TestCase):
         self.assertEqual(EV.limpiar("Hola, soy el analista.\n\n**Qué muestran los datos**\nSube.", True), "**Qué muestran los datos**\nSube.")
         self.assertEqual(EV._sin_ccl("El VIX está bajo. El dólar CCL bajó y frena al CEDEAR."), "El VIX está bajo.")
 
+    def test_perfil_en_un_parrafo(self):
+        """Galicia 24/12/2026: el neutral copió un informe entero debajo de su opinión."""
+        op = "Un inversor neutral lee la evaluación buscando equilibrio. " * 4
+        self.assertEqual(EV.solo_perfil(op + "\n\n**El contexto y los fundamentos**\n\n1. Mundo: ..."), op.strip())
+        self.assertEqual(EV.solo_perfil("**Corto**\n\n" + op), "**Corto**\n\n" + op)
+        self.assertEqual(EV.limpiar("CCL (Contado con Liquidation, dólar para fugar divisas mediante bonos)"), "CCL (Contado con Liquidación, dólar para tener dólares afuera mediante bonos)")
+
     def test_un_solo_plazo_en_las_consignas(self):
         from tradingagents_ar.agentes import prompts as PR
         for v in (True, False, "cedear"):

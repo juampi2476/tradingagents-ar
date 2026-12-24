@@ -126,9 +126,17 @@ def numeros_ar(t: str) -> str:
 def limpiar(t: str, informe: bool = False) -> str:
     """Lo que escribió la IA, sin puntos inventados y con los números al estilo argentino."""
     t = numeros_ar(sin_puntos_inventados(t))
+    t = re.sub(r"contado con liquidation", "Contado con Liquidación", t, flags=re.I)
+    t = re.sub(r"\bfugar (?:divisas|d[óo]lares|capitales)(?: al exterior)?", "tener dólares afuera", t, flags=re.I)
     if informe and 0 < t.find("**Qué muestran los datos") < 400:       # saludos y presentaciones ("Como analista de la mesa...")
         t = t[t.find("**Qué muestran los datos"):]
     return t
+
+
+def solo_perfil(t: str) -> str:
+    """Cada perfil de riesgo da su lectura en un párrafo: a veces la IA sigue y copia un informe entero abajo, con sus títulos."""
+    m = re.search(r"\n\s*(?:\*\*|#)", t or "")
+    return t[:m.start()].strip() if m and m.start() >= 150 else t
 
 
 def _sin_ccl(t: str) -> str:

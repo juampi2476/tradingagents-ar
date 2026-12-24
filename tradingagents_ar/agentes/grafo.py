@@ -279,9 +279,9 @@ class TradingAgentsAR:
                     hist_r += f"\n**{perfil.upper()}:** {msg}\n"
                     debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
         if cal:
-            hist_r = EV.numeros_ar(hist_r)
             for m in debate_r:
-                m["texto"] = EV.limpiar(m["texto"])
+                m["texto"] = EV.solo_perfil(EV.limpiar(m["texto"]))
+            hist_r = "".join(f"\n**{m['quien'].upper()}:** {m['texto']}\n" for m in debate_r)
         self._log("[riesgo] debate listo")
 
         # 5) Cierre

@@ -266,7 +266,7 @@ EXPLICA = (
     "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias, el riesgo y "
     "el dólar CCL no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. Que el CCL haya bajado el último mes no quiere "
     "decir que vaya a seguir bajando. El CCL es el dólar que sale de comprar un activo en pesos y venderlo en dólares. Si el CCL queda igual, el "
-    "CEDEAR rinde en pesos lo mismo que la acción en dólares; si sube, rinde más; si baja, menos. La entrada, el stop y el objetivo son del "
+    "CEDEAR (o la acción local, contra su ADR) rinde en pesos lo mismo que la acción en dólares; si sube, rinde más; si baja, menos. La entrada, el stop y el objetivo son del "
     "plazo elegido, no de otro. Para decir cuánto se mueve o cuánto riesgo tiene usá solo los números de la línea 'Riesgo' de la evaluación. "
     "Escribí los números al estilo argentino (1.751,30 y 37,59). No afirmes nada que no esté en los datos (rankings, historia, productos). "
     "Empezá directo, sin saludar ni presentarte."
