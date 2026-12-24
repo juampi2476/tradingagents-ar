@@ -123,6 +123,8 @@ def _evaluacion(d: dict) -> list:
                     f'<b>$ {_num(100000 * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>$ {_num(100000 * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
                     + (", si el dólar no cambia" if f else "") + ". También puede ser peor.</p>")
     out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción ni un consejo.</p>',
+           (f'<div style="background:#f3f4f6;padding:12px 14px;border-radius:12px;font-size:14px"><b style="font-size:16px">📏 {e(d["historia"]["titulo"])}</b>'
+            f'<br>{e(d["historia"]["texto"])}<br><span style="{gris}">{e(d["historia"]["ojo"])}</span></div>') if d.get("historia") else "",
            f'<p style="font-size:17px;line-height:1.6;margin:14px 0">{e(s["texto"])}</p>',
            f'<table width="100%" cellspacing="6"><tr>{lado("👍 A favor", s["favor"], "#f0fdf4")}{lado("👎 En contra", s["contra"], "#fff1f2")}</tr></table>',
            quedaria,
