@@ -254,6 +254,14 @@ def _base(prov: str):
 
 # ----------------------------------------------------------------- cliente
 
+# Modelos chicos: sirven para resumir datos, no para debatir y decidir
+# (los modelos gratis de OpenRouter y Groq no cuentan: se saturan y cada consulta tardaba minutos)
+SIN_GRANDES = {"openrouter", "groq", "ollama"}
+_LIMITE = threading.local()       # segundos de espera de la consulta en curso (por hilo)
+_SIN_GRANDE_HASTA: dict = {}      # proveedor -> hasta cuándo no volver a buscarle un modelo grande
+BASICO = re.compile(r"lite|small|(?<!ge)mini\b|nano|instant|(?<!\d)(?:8|20|32)b\b", re.I)
+
+
 class LLM:
     def __init__(self, proveedor: str | None = None, respaldo: bool | None = None, intentos: int = 5):
         pedido = proveedor or CONFIG["proveedor"] or "auto"
@@ -280,6 +288,8 @@ class LLM:
             if respaldo:
                 self.cadena += [p for p in ORDEN_AUTO if p != pedido and configurado(p)]
         self.proveedor = self.cadena[0]
+        # en automático, para decidir se prefiere un modelo grande de otra IA antes que el chico de la primera
+        self.evitar_basicos = pedido == "auto" and os.getenv("TA_EVITAR_BASICOS", "si").lower() not in ("no", "0", "false")
         self._muertos: set = set()          # proveedores que fallaron del todo
         self._errores_modelo: list = []     # para explicar bien si todo falla
         self._modelo_ok: dict = {}          # (prov, profundo) -> modelo que anduvo
@@ -305,6 +315,14 @@ class LLM:
         if self.cadena == ["mock"]:
             return mock(usuario) if callable(mock) else (mock or "[mock] sin análisis")
         errores = []
+        if profundo and self.evitar_basicos:
+            for prov in self.cadena:
+                if prov not in self._muertos and prov not in SIN_GRANDES and _SIN_GRANDE_HASTA.get(prov, 0) < time.time():
+                    try:
+                        return self._chat_proveedor(prov, sistema, usuario, True, solo_grandes=True)
+                    except ErrorProveedor as e:      # no se descarta: todavía le quedan los modelos chicos
+                        _SIN_GRANDE_HASTA[prov] = time.time() + 3600
+                        print(f"[llm] {prov}: sin modelo grande disponible ({str(e)[:100]})")
         for prov in self.cadena:
             if prov in self._muertos:
                 continue
@@ -321,19 +339,27 @@ class LLM:
                 f"Se agotó el cupo gratis de {nombres} por ahora. Los cupos diarios gratis se renuevan "
                 "una vez por día (Gemini: a las 5 de la mañana, hora argentina). Mientras tanto, cargá otra IA "
                 "gratis en ⚙️ IA (por ejemplo Groq) y el análisis va a seguir con esa.")
-        raise RuntimeError("Ninguna IA pudo responder. " + " | ".join(errores))
+        # el detalle técnico queda en el registro del servidor: trae datos internos de la cuenta y a quien usa la página no le dice nada
+        raise RuntimeError("Las IA gratuitas no pudieron responder ahora. Probá de nuevo en unos minutos.")
 
-    def _chat_proveedor(self, prov, sistema, usuario, profundo) -> str:
+    def _chat_proveedor(self, prov, sistema, usuario, profundo, solo_grandes: bool = False) -> str:
         clave = (prov, profundo)
         lista = candidatos(prov, profundo)
         if clave in self._modelo_ok:
             lista = [self._modelo_ok[clave]] + [m for m in lista if m != self._modelo_ok[clave]]
+        if solo_grandes:
+            ahora = time.time()
+            lista = [m for m in lista if not BASICO.search(m) and _AGOTADOS.get((prov, m), 0) < ahora]
         if not lista:
             raise ErrorProveedor("no hay modelos disponibles")
         ultimo = None
         for modelo in lista:
             try:
-                texto = self._con_reintentos(prov, modelo, sistema, usuario, profundo)
+                _LIMITE.seg = 60 if solo_grandes else 240      # al modelo grande se lo espera poco: si está saturado, se sigue
+                try:
+                    texto = self._con_reintentos(prov, modelo, sistema, usuario, profundo, *([2] if solo_grandes else []))
+                finally:
+                    _LIMITE.seg = 240
                 self._modelo_ok[clave] = modelo
                 self.usados[(prov, modelo)] += 1
                 return texto
@@ -345,17 +371,24 @@ class LLM:
                     _AGOTADOS[(prov, modelo)] = time.time() + 6 * 3600   # sin cupo: no lo reintento por 6 h
                 elif any(x in txt for x in ("no longer", "not found", "deprecat", "decommission", "not available")):
                     _AGOTADOS[(prov, modelo)] = time.time() + 7 * 24 * 3600   # retirado
+                elif solo_grandes:
+                    _AGOTADOS[(prov, modelo)] = time.time() + 900      # saturado: no se lo busca de nuevo por 15 minutos
                 print(f"[llm] {prov}/{modelo} no sirve ({str(e)[:150]}); pruebo el siguiente")
         raise ErrorProveedor(f"ningún modelo respondió ({ultimo})")
 
-    def _con_reintentos(self, prov, modelo, sistema, usuario, profundo) -> str:
-        intentos = self.intentos
+    def _con_reintentos(self, prov, modelo, sistema, usuario, profundo, intentos: int | None = None) -> str:
+        intentos = intentos or self.intentos
         for n in range(intentos):
             try:
                 return self._llamar(prov, modelo, sistema, usuario, profundo)
             except (ErrorModelo, ErrorProveedor):
                 raise
             except Exception as e:  # noqa: BLE001
+                corto = _acortar(sistema, usuario, _msg(e)) if n < intentos - 1 else None
+                if corto:
+                    print(f"[llm] {prov}/{modelo}: pedido muy largo, de {len(usuario)} a {len(corto)} letras")
+                    usuario = corto
+                    continue
                 tipo, espera = _clasificar(e)
                 if tipo == "proveedor":
                     raise ErrorProveedor(_msg(e))
@@ -395,7 +428,7 @@ class LLM:
             return "".join(getattr(b, "text", "") for b in r.content)
         if prov == "gemini":
             return self._gemini(modelo, sistema, usuario, profundo, temp)
-        params = {"model": modelo, "temperature": temp,
+        params = {"model": modelo, "temperature": temp, "timeout": getattr(_LIMITE, "seg", 240),
                   "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]}
         if profundo and PROVEEDORES[prov].get("razona") and CONFIG.get("esfuerzo_razonamiento"):
             params["reasoning_effort"] = CONFIG["esfuerzo_razonamiento"]
@@ -436,7 +469,7 @@ def _gemini_llamar(self, modelo, sistema, usuario, profundo, temp) -> str:
         cuerpo["generationConfig"]["thinkingConfig"] = {"thinkingLevel": esfuerzo}
     url = f"{GEMINI_NATIVO}/models/{modelo}:generateContent"
     for _ in range(3):
-        r = requests.post(url, json=cuerpo, timeout=240,
+        r = requests.post(url, json=cuerpo, timeout=getattr(_LIMITE, "seg", 240),
                           headers={"x-goog-api-key": _clave("gemini"), "content-type": "application/json"})
         if r.status_code == 400 and "thinking" in r.text.lower() and "thinkingConfig" in cuerpo["generationConfig"]:
             cuerpo["generationConfig"].pop("thinkingConfig")   # modelo sin ese parámetro: lo saco
@@ -467,6 +500,20 @@ LLM._gemini = _gemini_llamar
 
 def _msg(e) -> str:
     return str(getattr(e, "message", None) or e)
+
+
+def _acortar(sistema: str, usuario: str, error: str) -> str | None:
+    """Si el modelo gratis rechazó el pedido por largo (Groq: 8.000 tokens por minuto), el mismo pedido sin una parte del medio: el
+    principio trae el activo y sus números, y el final, lo último que se dijo. None si el error es otro o ya no se puede acortar."""
+    m = error.lower()
+    if not ("too large" in m or "context_length" in m or ("context" in m and "length" in m) or "reduce your message" in m):
+        return None
+    x = re.search(r"limit:? (\d+),? requested:? (\d+)", m)
+    f = min(.8, int(x[1]) / int(x[2]) * .85) if x and int(x[2]) else .6
+    largo = int((len(sistema) + len(usuario)) * f) - len(sistema)
+    if largo < 1500 or largo >= len(usuario):
+        return None
+    return usuario[:int(largo * .45)] + "\n\n[... se recortó una parte para que entre ...]\n\n" + usuario[-int(largo * .5):]
 
 
 def _clasificar(e) -> tuple[str, float | None]:
@@ -511,7 +558,7 @@ def extraer_json(texto: str) -> dict:
     if not m:
         return {}
     try:
-        return json.loads(m.group(1))
+        return json.loads(m.group(1), strict=False)       # algunos modelos cortan renglones dentro de un texto
     except json.JSONDecodeError:
         return {}
 

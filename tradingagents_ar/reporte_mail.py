@@ -10,6 +10,8 @@ import html
 import json
 import urllib.parse
 
+from .agentes.decision import TITULO_CONTEXTO, texto_niveles, texto_prob, titulo
+
 try:
     import markdown as _md
 except ImportError:  # pragma: no cover
@@ -100,6 +102,54 @@ def _noticias(lst):
         for n in lst)
 
 
+def _evaluacion(d: dict) -> list:
+    """Puntaje, por qué, rango y niveles del plazo elegido, y el cartel en los demás."""
+    p, e, m = d["plazos"][d["plazo"]], html.escape, html.escape(d["moneda"])
+    f = d.get("factor_pesos")
+    gris = "font-size:12px;color:#6b7280"
+    r = p["rango"]
+    nivel = lambda x: f"{m} {_num(x)}" + (f" <span style='{gris}'>(aprox. $ {_num(x * f, 0)} en BYMA)</span>" if f else "")  # noqa: E731
+    s = p.get("simple") or {"texto": p["resumen"], "favor": [], "contra": []}
+    lado = lambda t, xs, c: (f'<td valign="top" width="50%" style="padding:12px;background:{c};border-radius:12px;font-size:14px"><b>{t}</b>'  # noqa: E731
+                             + ("".join(f'<p style="margin:9px 0 0"><b>{e(x["que"])}</b><br><span style="font-size:13px;color:#4b5563">{e(x["porque"])}</span></p>' for x in xs) or '<p style="margin:7px 0 0;color:#6b7280">Nada fuerte por ahora.</p>') + "</td>")
+    out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción ni un consejo.</p>',
+           f'<p style="font-size:17px;line-height:1.6;margin:14px 0">{e(s["texto"])}</p>',
+           f'<table width="100%" cellspacing="6"><tr>{lado("👍 A favor", s["favor"], "#f0fdf4")}{lado("👎 En contra", s["contra"], "#fff1f2")}</tr></table>',
+           f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. {r["acierto"]}, $ 100.000 terminarían entre '
+           f'<b>$ {_num(100000 * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>$ {_num(100000 * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
+           + (", si el dólar no cambia" if f else "") + ". También puede ser peor.</p>",
+           '<h2 style="font-size:18px;margin:26px 0 8px;border-top:1px solid #e5e7eb;padding-top:18px">Si querés profundizar</h2>',
+           f'<div style="background:#f9fafb;padding:14px;border-radius:12px"><b style="font-size:18px">Puntaje: {p["puntaje"]} de 100</b>'
+           f'<p style="font-size:14px;margin:8px 0 0">{e(d["resumen"])}</p>'
+           + (f'<p style="font-size:13px;color:#92400e;margin:8px 0 0">{e(p["aviso"])}</p>' if p["aviso"] else "")
+           + (f'<p style="font-size:13px;color:#92400e;margin:8px 0 0">📅 {e(p["evento"])}</p>' if p.get("evento") else "")
+           + (f'<p style="{gris};margin:8px 0 0">{e(d["nota"])}</p>' if d.get("nota") else "") + "</div>"]
+    por = "".join(
+        f'<h3 style="font-size:15px;margin:16px 0 4px">{x["nombre"]}: {x["puntos"]} de 100 <span style="{gris}">pesa {x["peso"]:.0f}%</span></h3>'
+        + (f'<p style="font-size:13px;margin:4px 0">{e(d["porque"][x["id"]])}</p>' if d["porque"].get(x["id"]) else "")
+        + _tabla([[f"{e(y['nombre'])}<br><b>{e(y['valor'])}</b>", f"<b>{y['lectura']}</b>. {e(y['porque'])}"] for y in x["datos"]]) for x in p["partes"])
+    out.append(_seccion(f"Por qué {p['decision']} a {p['nombre']}", por))
+    filas = [[f"Dónde suele terminar ({r['acierto'].lower()})", f"de {nivel(r['bajo'])} a {nivel(r['alto'])}<br>{_signo(r['bajo_pct'])} a {_signo(r['alto_pct'])}"]]
+    if p.get("stop"):
+        filas += [["Entrada", nivel(p["entrada"])], ["Stop", f"{nivel(p['stop'])} · -{_num(p['stop_pct'], 1)}%"], ["Objetivo", f"{nivel(p['objetivo'])} · +{_num(p['objetivo_pct'], 1)}%"],
+                  ["Relación", f"Si llega al objetivo se gana {_num(p['ratio'], 1)} por cada 1 que se arriesga, ya con comisiones"]]
+    filas += [[f"Pasaría a {c}", f"cerca de {nivel(v)}, si todo lo demás sigue igual"] for c, v in p["cambia"].items()]
+    out.append(_seccion("Precios", _tabla(filas)))
+    out.append(_seccion("En otros plazos", _tabla([[x["nombre"], f"<b style='color:{COLORES[x['decision']]}'>{x['decision']}</b>", f"{x['puntaje']} de 100"] for x in d["plazos"].values()])))
+    if p.get("si_pasa"):
+        out.append(_seccion(f"Qué lo haría cambiar (hoy: {p['puntaje']} puntos)", _tabla([[e(c["que"]), f"{c['puntaje']} puntos", f"<b style='color:{COLORES[c['decision']]}'>{c['decision']}</b>"] for c in p["si_pasa"]])))
+    if d.get("mirar"):
+        out.append(_seccion("Qué mirar", "<ul style='font-size:14px'>" + "".join(f"<li>{e(x)}</li>" for x in d["mirar"]) + "</ul>"))
+    return out
+
+
+def _riesgo(d: dict) -> str:
+    r, e = d["riesgo"], html.escape
+    return (f"<p style='font-size:15px'><b>Riesgo {r['nivel']}</b></p>" + (f"<p style='font-size:13px'>{e(d['porque']['riesgo'])}</p>" if d["porque"].get("riesgo") else "")
+            + _tabla([[f"{e(x['nombre'])}<br><b>{e(x['valor'])}</b>", e(x["porque"])] for x in r["datos"]])
+            + "<p style='font-size:12px;color:#6b7280'>El riesgo no suma ni resta puntos: dice cuánto se puede perder, no si conviene.</p>")
+
+
 def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     """Devuelve (asunto, html)."""
     d = res["decision"]
@@ -110,7 +160,15 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     from .instrumentos import NOMBRE_MONEDA, SIMBOLOS
     mon = inst.get("moneda") or "ARS"
     sim = SIMBOLOS.get(mon, mon)
-    asunto = f"{res['ticker']}: {d['decision']} — TradingAgents-AR {res['fecha']}"
+    asunto = f"{res['ticker']}: {titulo(d)} — TradingAgents-AR {res['fecha']}"
+
+    sen = p.get("senales") or {}            # el activo original: Nueva York, bitcoin o el ADR
+    de_que = f" de {sen['nombre']}" if sen else ""
+    linea_precio = f"Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día"
+    if sen:
+        so = sen["resumen"]
+        linea_precio = (f"{html.escape(sen['nombre'])}: <b>US$ {_num(so.get('ultimo'))}</b> &nbsp; {_signo(so.get('var_1d'))} en el día"
+                        + (f"<br><span style='font-size:13px;opacity:.8'>En BYMA: $ {_num(r.get('ultimo'))}</span>" if r.get("ultimo") else ""))
 
     # ---- cabecera y decisión
     partes = [f'''
@@ -118,15 +176,45 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
   <div style="font-size:12px;opacity:.75">TradingAgents-AR · {res['fecha']} · {inst.get('tipo','').upper()}</div>
   <div style="font-size:26px;font-weight:700;margin:4px 0">{html.escape(inst.get('ticker',''))}
     <span style="font-size:15px;font-weight:400;opacity:.8">{html.escape(str(inst.get('nombre','')))}</span></div>
-  <div style="font-size:15px;opacity:.9">Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día</div>
-  <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{d['decision']}</div>
+  <div style="font-size:15px;opacity:.9">{linea_precio}</div>
+  <div style="margin-top:14px;display:inline-block;background:{color};padding:10px 18px;border-radius:999px;font-size:20px;font-weight:800;letter-spacing:.5px">{titulo(d)}</div>
 </div>''']
-    partes.append('<div style="margin-top:14px"></div>' + _tabla([
-        ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
-        ["Stop loss", f"-{_num(d['stop_loss_pct'], 1)}%"], ["Objetivo", f"+{_num(d['take_profit_pct'], 1)}%"],
-        ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
-    ]))
-    partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
+    if d.get("plazos"):
+        partes += _evaluacion(d)
+    st, ob = texto_niveles(d)
+    sd, ep = ("US$" if d.get("original") else sim), d.get("en_pesos") or {}
+
+    def nivel(k):
+        return f"{sd} {_num(d[k])}" + (f" · aprox. $ {_num(ep[k], 0)} en BYMA" if ep.get(k) else "")
+    if d.get("niveles") and d.get("stop"):
+        st, ob = f"{nivel('stop')} ({st})", (f"{nivel('objetivo')} ({ob})" if d.get("objetivo") else "—")
+    lp, cp = d.get("largo_plazo") or {}, d.get("corto_plazo") or {}
+    filas = []
+    if cp.get("razon"):
+        filas.append(["Corto plazo (semanas)", f"<b>{titulo(d)}</b>. {html.escape(cp['razon'])}"])
+    if d.get("escenarios"):
+        filas.append(["Probabilidades en un mes", texto_prob(d)])
+    if d.get("espera"):
+        filas.append(["Precio que haría cerrar la compra", nivel("espera")])
+    if lp.get("decision"):
+        filas.append(["Largo plazo (años)", f"<b>{lp['decision']}</b>. {html.escape(lp.get('razon') or '')}"])
+    if d.get("entrada"):
+        filas.append(["Precio de entrada", nivel("entrada")])
+    if not d.get("plazos"):
+        partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
+            ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
+            ["Stop loss", st], ["Objetivo", ob],
+            ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
+        ]))
+    if d.get("contexto"):
+        col = {"a favor": "#16a34a", "en contra": "#dc2626"}
+        partes.append(_seccion("El contexto", _tabla([[
+            f"<b>{TITULO_CONTEXTO[k]}</b><br><span style='color:{col.get(v['efecto'], '#6b7280')}'>{v['efecto']}</span>",
+            html.escape(v["texto"])] for k, v in d["contexto"].items()])))
+    if not d.get("plazos"):
+        partes.append(f'<p style="font-size:14px;background:#f9fafb;padding:12px;border-radius:10px">{html.escape(d["resumen"])}</p>')
+    for c in d.get("controles") or []:
+        partes.append(f'<p style="font-size:12px;color:#92400e">⚙️ Control automático: {html.escape(c)}</p>')
     if res.get("modelos"):
         grupos = {}
         for m in res["modelos"]:
@@ -140,16 +228,25 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     # ---- gráficos
     pr = p.get("precio")
     if pr:
-        g = _grafico_linea(pr["fechas"], [
+        g = ""
+        if sen:
+            ps = sen["precio"]
+            g = _grafico_linea(ps["fechas"], [
+                {"label": "Cierre", "data": ps["close"], "color": "#4f46e5", "ancho": 2},
+                {"label": "SMA 50", "data": ps["sma50"], "color": "#f59e0b", "ancho": 1.5},
+                {"label": "SMA 200", "data": ps["sma200"], "color": "#ef4444", "ancho": 1.5},
+            ], f"{sen['nombre']} (dólares)")
+        g += _grafico_linea(pr["fechas"], [
             {"label": "Cierre", "data": pr["close"], "color": "#4f46e5", "ancho": 2},
             {"label": "SMA 50", "data": pr["sma50"], "color": "#f59e0b", "ancho": 1.5},
             {"label": "SMA 200", "data": pr["sma200"], "color": "#ef4444", "ancho": 1.5},
         ], f"{inst.get('ticker')} en pesos (BYMA)" if mon == "ARS" else f"{inst.get('ticker')} en {NOMBRE_MONEDA.get(mon, mon)}")
-        g += _grafico_linea(pr["fechas"], [{"label": "RSI 14", "data": pr["rsi"], "color": "#8b5cf6"}],
-                            "RSI 14 (sobrecompra > 70, sobreventa < 30)", h=170, ymin=0, ymax=100)
-        g += _grafico_linea(pr["fechas"], [{"label": "MACD", "data": pr["macd"], "color": "#0ea5e9"},
-                                           {"label": "Señal", "data": pr["macd_senal"], "color": "#f97316"}],
-                            "MACD", h=170)
+        po = sen.get("precio") or pr
+        g += _grafico_linea(po["fechas"], [{"label": "RSI 14", "data": po["rsi"], "color": "#8b5cf6"}],
+                            f"RSI 14{de_que} (sobrecompra > 70, sobreventa < 30)", h=170, ymin=0, ymax=100)
+        g += _grafico_linea(po["fechas"], [{"label": "MACD", "data": po["macd"], "color": "#0ea5e9"},
+                                           {"label": "Señal", "data": po["macd_senal"], "color": "#f97316"}],
+                            f"MACD{de_que}", h=170)
         partes.append(_seccion("Gráficos", g))
     a = p.get("arbitraje")
     if a:
@@ -169,17 +266,23 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         ]) + aviso + g))
 
     # ---- indicadores
-    if r:
-        partes.append(_seccion("Indicadores técnicos", _tabla([
-            ["Retorno 20 días", _signo(r.get("ret_20d"))], ["Retorno 60 días", _signo(r.get("ret_60d"))],
-            ["RSI 14", _num(r.get("rsi"), 1)], ["MFI 14", _num(r.get("mfi"), 1)],
-            ["MACD histograma", _num(r.get("macd_hist"), 3)], ["SMA 50 / SMA 200", f"{_num(r.get('sma50'))} / {_num(r.get('sma200'))}"],
-            ["Volatilidad anual", _num(r.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(r.get('max_52s'))} / {_num(r.get('min_52s'))}"],
+    rs = sen.get("resumen") or r
+    if rs:
+        partes.append(_seccion("Indicadores técnicos" + html.escape(de_que) + (" (en dólares)" if sen else ""), _tabla([
+            ["Retorno 20 ruedas", _signo(rs.get("ret_20d"))], ["Retorno 60 ruedas", _signo(rs.get("ret_60d"))],
+            ["RSI 14", _num(rs.get("rsi"), 1)], ["MFI 14", _num(rs.get("mfi"), 1)],
+            ["Volumen contra su promedio de 20 ruedas", _num(rs.get("vol_rel"), 2, "x")],
+            ["MACD histograma", _num(rs.get("macd_hist"), 3)], ["SMA 50 / SMA 200", f"{_num(rs.get('sma50'))} / {_num(rs.get('sma200'))}"],
+            ["Volatilidad del último mes (anualizada)", _num(rs.get("volat"), 1, "%")], ["Máx / mín 52 semanas", f"{_num(rs.get('max_52s'))} / {_num(rs.get('min_52s'))}"],
         ])))
 
     # ---- decisión razonada
-    partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
-    partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))
+    if d.get("plazos"):
+        partes.append(_seccion("Riesgo", _riesgo(d)))
+        partes.append(_seccion("El debate en limpio", _md2html(res.get("plan", ""))))
+    else:
+        partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
+        partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))
     nombres = {"tecnico": "Analista técnico", "fundamentos": "Analista de fundamentos",
                "noticias": "Analista de noticias", "macro": "Analista macro argentino"}
     inf = "".join(f'<h3 style="font-size:15px;color:#4f46e5;margin:14px 0 4px">{nombres.get(k, k)}</h3>{_md2html(v)}'
@@ -217,7 +320,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         if f.get("descripcion"):
             cont += f"<p style='font-size:12px;color:#4b5563'>{html.escape(f['descripcion'])}…</p>"
         if f.get("multiplos"):
-            cont += _tabla([[x["nombre"], _num(x["valor"])] for x in f["multiplos"]])
+            cont += _tabla([[x["nombre"], html.escape(x["texto"]) if x.get("texto") else _num(x["valor"])] for x in f["multiplos"]])
         if f.get("balances"):
             b = f["balances"]
             cont += "<p style='font-size:12px;color:#6b7280;margin-top:10px'>Balances trimestrales (millones, moneda del emisor)</p>"

@@ -14,6 +14,7 @@ from email.mime.text import MIMEText
 
 import requests
 
+from .agentes.decision import linea_corta, titulo
 from .config import CONFIG
 
 
@@ -53,10 +54,7 @@ def armar_mail(resultados: list[dict]) -> tuple[str, str]:
         d = r["decision"]
         resumen.append(f"{r['ticker']}: {d['decision']}")
         lineas.append(
-            f"<h3>{r['ticker']} ({r['tipo']}) — {d['decision']}</h3>"
-            f"<p><b>Exposición:</b> {d['exposicion']:.0%} | <b>Stop:</b> -{d['stop_loss_pct']:.1f}% | "
-            f"<b>Objetivo:</b> +{d['take_profit_pct']:.1f}% | <b>Horizonte:</b> {d['horizonte_dias']} días | "
-            f"<b>Confianza:</b> {d['confianza']:.0%}</p><p>{d['resumen']}</p>"
+            f"<h3>{r['ticker']} ({r['tipo']}) — {titulo(d)}</h3><p>{linea_corta(d)}</p><p>{d['resumen']}</p>"
             f"<details><summary>Plan de inversión</summary><pre>{r['plan']}</pre></details>"
         )
     asunto = "TradingAgents-AR " + (resultados[0]["fecha"] if resultados else "") + " — " + ", ".join(resumen)

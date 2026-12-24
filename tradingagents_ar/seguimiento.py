@@ -1,6 +1,6 @@
 """Memoria de estrategias y seguimiento semanal.
 
-- contexto_usuario(): lo que los agentes saben del inversor para ese activo (su estrategia,
+- contexto_usuario(): lo que el inversor anotó sobre ese activo (su estrategia,
   su posición en el portafolio y lo que se le recomendó la última vez).
 - avance(): cómo le fue a la recomendación anterior (precio en pesos y en USD CCL, stop/objetivo).
 - correr_semanal(): para cada usuario con activos seguidos, vuelve a analizar cada uno con su
@@ -16,6 +16,8 @@ import traceback
 import uuid
 
 from . import db, notificar, reporte_mail
+from .config import CONFIG
+from .agentes.decision import linea_corta, titulo
 from .agentes.grafo import TradingAgentsAR
 
 ESTADO = {"corriendo": False, "inicio": None, "fin": None, "log": [], "enviados": 0, "errores": 0}
@@ -68,21 +70,6 @@ def contexto_usuario(email: str | None, ticker: str) -> str:
     seg = [s for s in db.seguimientos(email) if s["ticker"] == ticker]
     if seg and seg[0].get("estrategia"):
         partes.append(f"- Estrategia que el inversor anotó para {ticker}: «{seg[0]['estrategia']}»")
-    pf = db.leer_portafolio(email)
-    if pf:
-        p = [x for x in pf["posiciones"] if x["ticker"] == ticker]
-        if p:
-            partes.append(f"- Tiene {p[0]['cantidad']:g} unidades de {ticker} en su portafolio "
-                          f"(cargado el {_fecha_corta(pf['actualizado'])}).")
-        else:
-            partes.append(f"- No tiene {ticker} en su portafolio cargado.")
-    ult = db.ultimo_analisis(email, ticker)
-    from .instrumentos import SIMBOLOS, moneda_de
-    sim = SIMBOLOS[moneda_de(ticker, seg[0].get("tipo") if seg else None)] if seg else "$"
-    if ult:
-        partes.append(f"- Último análisis ({_fecha_corta(ult['fecha'])}): {ult['decision']} con exposición "
-                      f"{(ult['exposicion'] or 0):.0%}, stop -{ult['stop'] or 0:.1f}%, objetivo +{ult['objetivo'] or 0:.1f}%, "
-                      f"precio {sim} {ult['precio'] or 0:,.2f}. Resumen: {ult['resumen'] or ''}")
     return "\n".join(partes)
 
 
@@ -102,9 +89,13 @@ def avance(previo: dict | None, res: dict) -> dict | None:
     if usd and previo.get("precio_usd"):
         out["var_usd"] = round((usd / previo["precio_usd"] - 1) * 100, 2)
     v = out.get("var_ars")
+    v_nivel = out.get("var_usd", v)      # stop y objetivo se deciden en dólares del activo original
     if v is not None and previo["decision"] in ("COMPRAR", "LARGO"):
-        out["stop_tocado"] = bool(previo.get("stop") and v <= -previo["stop"])
-        out["objetivo_tocado"] = bool(previo.get("objetivo") and v >= previo["objetivo"])
+        out["stop_tocado"] = bool(previo.get("stop") and v_nivel <= -previo["stop"])
+        out["objetivo_tocado"] = bool(previo.get("objetivo") and v_nivel >= previo["objetivo"])
+    nuevo = res["decision"]
+    if nuevo.get("plazos"):
+        return _avance_puntaje(out, previo, nuevo, v, mon)
     cambio = "mantiene" if out["decision_anterior"] == out["decision_nueva"] else "cambia"
     txt = f"Desde el {_fecha_corta(out['desde'])} ({out['decision_anterior']}"
     if previo.get("precio"):
@@ -123,14 +114,89 @@ def avance(previo: dict | None, res: dict) -> dict | None:
     return out
 
 
+def _avance_puntaje(out: dict, previo: dict, d: dict, v, mon: str) -> dict:
+    """Si cambió el cartel desde la última vez y por qué, comparando el mismo plazo parte por parte."""
+    from .instrumentos import NOMBRE_MONEDA
+    k, p = d["plazo"], d["plazos"][d["plazo"]]
+    try:
+        antes = (db.leer_analisis(previo["id"])["decision"].get("plazos") or {}).get(k)
+    except Exception:  # noqa: BLE001
+        antes = None
+    pct = f"{abs(v):.1f}".replace(".", ",") if v is not None else ""
+    mov = f" El precio {'subió' if v >= 0 else 'bajó'} {pct}% en {NOMBRE_MONEDA.get(mon, mon)} desde entonces." if pct else ""
+    desde = _fecha_corta(out["desde"])
+    if not antes:
+        out["texto"] = f"El análisis del {desde} usaba otro método, así que los carteles no se comparan.{mov}"
+        out["decision_anterior"] = out["decision_nueva"]        # para no marcar un cambio que no hubo
+        return out
+    out.update(decision_anterior=antes["decision"], decision_nueva=p["decision"], puntaje_anterior=antes["puntaje"], puntaje=p["puntaje"])
+    a = {x["id"]: x for x in antes["partes"]}
+    difs = sorted(((x["puntos"] - a[x["id"]]["puntos"], x, a[x["id"]]["puntos"]) for x in p["partes"] if x["id"] in a), key=lambda t: -abs(t[0]) * t[1]["peso"])
+    porque = "; ".join(f"{x['nombre'].lower()} pasó de {b} a {x['puntos']}" for dif, x, b in difs[:2] if abs(dif) >= 3)
+    cartel = (f"sigue en {p['decision']}" if antes["decision"] == p["decision"] else f"cambió de {antes['decision']} a {p['decision']}")
+    out["texto"] = (f"A {p['nombre']}, desde el {desde} {cartel}: el puntaje fue de {antes['puntaje']} a {p['puntaje']}"
+                    + (f" ({porque})" if porque else "") + "." + mov)
+    if out.get("stop_tocado"):
+        out["texto"] += " ⚠️ Tocó el stop que se había mostrado."
+    elif out.get("objetivo_tocado"):
+        out["texto"] += " 🎯 Llegó al objetivo que se había mostrado."
+    return out
+
+
+def _precio_byma(ticker: str) -> float | None:
+    from .instrumentos import _panel
+    for p in ("arg_cedears", "arg_stocks"):
+        try:
+            return float(_panel(p)[ticker]["c"]) or None
+        except (KeyError, TypeError, ValueError):
+            pass
+    return None
+
+
+def _del_dia(ticker: str, tipo: str | None, hoy: str, modo: str, correr, plazo: str = "") -> dict:
+    """Un solo análisis por activo y por día: dos personas (o la misma dos veces) ven la misma conclusión. Se rehace si el precio
+    se movió más de lo que se mueve en un día normal. No guarda nada personal."""
+    import copy
+    from .agentes.grafo import VERSION_ANALISIS
+    from .datos import cache, mercado
+    from .instrumentos import resolver_analisis
+    inst = resolver_analisis(ticker, tipo)
+    clave = f"analisis|{VERSION_ANALISIS}|{inst.ticker}|{inst.tipo}|{hoy}|{modo}|{plazo}"
+    ahora, previo = _precio_byma(inst.ticker), cache.leer(clave, 24)
+    if previo:
+        antes, normal = previo.get("precio_byma"), previo["res"]["decision"].get("atr_pct") or 3.0
+        if not (ahora and antes) or abs(ahora / antes - 1) * 100 <= normal:
+            return {**copy.deepcopy(previo["res"]), "hora_analisis": previo["hora"]}
+        for s in {inst.yahoo_local, inst.yahoo_externo}:
+            mercado.olvidar_precios(s, hoy)
+    res = correr()
+    hora = dt.datetime.now(AR).strftime("%H:%M")
+    cache.guardar(clave, {"res": copy.deepcopy(res), "precio_byma": ahora, "hora": hora})
+    return {**res, "hora_analisis": hora}
+
+
 def analizar_para(email: str | None, ticker: str, tipo: str | None, hoy: str, progreso=None,
-                  proveedor: str | None = None, semanal: bool = False, modo: str = "rapido") -> dict:
+                  proveedor: str | None = None, semanal: bool = False, modo: str = "rapido",
+                  plazo: str | None = None) -> dict:
     """Corre los agentes con el contexto del usuario y guarda el resultado en su memoria."""
+    from .agentes import puntaje
     previo = db.ultimo_analisis(email, ticker) if email else None
-    ta = TradingAgentsAR(proveedor=proveedor, verbose=False)
-    res = ta.decidir(ticker, hoy, tipo, progreso=progreso, incluir_paquete=True,
-                     contexto_usuario=contexto_usuario(email, ticker), modo=modo)
-    res["proveedor"] = ta.llm.proveedor
+    if plazo not in puntaje.PLAZOS:       # el seguimiento usa el plazo que la persona eligió la última vez para ese activo
+        try:
+            plazo = ((db.leer_analisis(previo["id"]) or {}).get("decision") or {}).get("plazo") if previo else None
+        except Exception:  # noqa: BLE001
+            plazo = None
+        plazo = plazo or puntaje.DEFECTO
+    ctx = contexto_usuario(email, ticker)
+
+    def correr():
+        ta = TradingAgentsAR(proveedor=proveedor, verbose=False)
+        r = ta.decidir(ticker, hoy, tipo, progreso=progreso, incluir_paquete=True, contexto_usuario=ctx, modo=modo, plazo=plazo)
+        r["proveedor"] = ta.llm.proveedor
+        return r
+    # si el inversor anotó su estrategia o eligió una IA, el análisis es suyo y no se comparte
+    compartible = not ctx and proveedor in (None, "", "auto") and CONFIG["proveedor"] == "auto"
+    res = _del_dia(ticker, tipo, hoy, modo, correr, plazo) if compartible else correr()
     res["avance"] = avance(previo, res)
     res["id"] = uuid.uuid4().hex       # 128 bits (enlace para compartir el informe)
     db.guardar_analisis(res["id"], email, res, semanal=semanal)
@@ -160,11 +226,11 @@ def _mail_semanal(email: str, resultados: list, url_base: str) -> tuple[str, str
         filas.append(f'''
 <div style="border:1px solid #e5e7eb;border-radius:14px;padding:16px;margin:14px 0">
   <table width="100%"><tr><td style="font-size:20px;font-weight:800">{html.escape(r["ticker"])}</td>
-  <td align="right"><span style="background:{color};color:#fff;padding:6px 14px;border-radius:999px;font-weight:800">{d["decision"]}</span></td></tr></table>
+  <td align="right"><span style="background:{color};color:#fff;padding:6px 14px;border-radius:999px;font-weight:800">{titulo(d)}</span></td></tr></table>
   {f'<p style="font-size:12px;color:#6b7280;margin:6px 0">Tu estrategia: «{est}»</p>' if est else ''}
   <p style="font-size:14px;background:#f9fafb;padding:10px;border-radius:8px">{html.escape(av)}</p>
   <p style="font-size:13px">{html.escape(d["resumen"])}</p>
-  <p style="font-size:12px;color:#374151">Exposición {d["exposicion"]:.0%} · stop -{d["stop_loss_pct"]:.1f}% · objetivo +{d["take_profit_pct"]:.1f}% · horizonte {d["horizonte_dias"]} días</p>
+  <p style="font-size:12px;color:#374151">{linea_corta(d)}</p>
   {graf}
   <p><a href="{url_base}?r={r["id"]}" style="color:#4f46e5">Ver el análisis completo →</a></p>
 </div>''')

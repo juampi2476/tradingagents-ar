@@ -48,18 +48,22 @@ def _bloque_precio(df: pd.DataFrame) -> dict | None:
 
 
 def _resumen(df: pd.DataFrame) -> dict:
-    if df is None or len(df) < 30:
+    if df is None or df.empty:
         return {}
+    if len(df) < 30:             # recién listado: solo el precio
+        c = df["Close"]
+        return {"ultimo": _lim(c.iloc[-1]), "fecha": df.index[-1].strftime("%Y-%m-%d"), "var_1d": _lim(c.pct_change().iloc[-1] * 100),
+                "max_52s": _lim(c.max()), "min_52s": _lim(c.min())}
     d = mercado.indicadores(df)
-    u = d.iloc[-1]
+    u, v = d.iloc[-1], mercado.con_volumen_cerrado(d)
     c = d["Close"]
     return {
         "ultimo": _lim(u.Close), "fecha": d.index[-1].strftime("%Y-%m-%d"),
         "var_1d": _lim(c.pct_change().iloc[-1] * 100),
         "ret_20d": _lim(u.ret_20d * 100), "ret_60d": _lim(c.pct_change(60).iloc[-1] * 100),
-        "volat": _lim(u.volat_20d_anual * 100), "rsi": _lim(u.rsi_14), "mfi": _lim(u.mfi_14),
+        "volat": _lim(u.volat_20d_anual * 100), "rsi": _lim(u.rsi_14), "mfi": _lim(v.mfi_14),
         "macd_hist": _lim(u.macd_hist), "sma50": _lim(u.sma_50), "sma200": _lim(u.sma_200),
-        "atr": _lim(u.atr_14), "vol_rel": _lim(u.vol_rel_20),
+        "atr": _lim(u.atr_14), "vol_rel": _lim(v.vol_rel_20),
         "max_52s": _lim(c.tail(252).max()), "min_52s": _lim(c.tail(252).min()),
     }
 
@@ -68,7 +72,7 @@ def _arbitraje(inst, hasta: str) -> dict | None:
     if not inst.yahoo_externo:
         return None
     loc = mercado.precios(inst.yahoo_local, hasta, 400)
-    ext = mercado.precios(inst.yahoo_externo, hasta, 400)
+    ext = mercado.precios_usd(inst.yahoo_externo, hasta, 400)
     ccl = mercado.serie_ccl(hasta, 400)
     if loc.empty or ext.empty or ccl.empty:
         return None
@@ -78,16 +82,16 @@ def _arbitraje(inst, hasta: str) -> dict | None:
         return None
     u = j.iloc[-1]
     ratio_impl = u.ext * u.ccl / u.pl
-    ratio = inst.ratio or round(ratio_impl)
+    ratio = mercado.ratio_real(inst.ratio, ratio_impl)
     ccl_impl = j["pl"] * ratio / j["ext"]
     prima = (ccl_impl / j["ccl"] - 1) * 100
     usd = j["pl"] / j["ccl"]
     t = j.tail(N_RUEDAS)
     return {
         "ratio": ratio, "ratio_implicito": _lim(ratio_impl),
-        "ratio_dudoso": bool(inst.ratio and abs(ratio_impl / inst.ratio - 1) > 0.15),
+        "ratio_dudoso": False,
         "ccl_mercado": _lim(u.ccl), "ccl_implicito": _lim(ccl_impl.iloc[-1]),
-        "prima": _lim(prima.iloc[-1]), "prima_prom_60": _lim(prima.tail(60).mean()),
+        "prima": _lim(prima.iloc[-1]), "prima_prom_60": _lim(prima.tail(60).median()),
         "precio_usd": _lim(usd.iloc[-1]),
         "ret_usd_20d": _lim(usd.pct_change(20).iloc[-1] * 100),
         "ret_ext_20d": _lim(j["ext"].pct_change(20).iloc[-1] * 100),
@@ -133,28 +137,26 @@ def _fundamentos(inst, hasta: str) -> dict | None:
     if not tk:
         return None
     t = pd.Timestamp(hasta)
-    out = {"ticker": tk}
+    p = fundamentales.perfil(inst)
+    out = {"ticker": tk, "empresa": p["empresa"], "sector": p.get("sector"), "industria": None, "pais": p.get("pais"),
+           "web": None, "descripcion": "", "multiplos": []}
+    if p.get("etf"):
+        return out                       # un ETF o una cripto no tienen balances
     try:
-        info = fundamentales._info(tk) or {}
-        out.update({"empresa": info.get("longName", tk), "sector": info.get("sector"),
-                    "industria": info.get("industry"), "pais": info.get("country"),
-                    "web": info.get("website"),
-                    "descripcion": (info.get("longBusinessSummary") or "")[:700]})
-        claves = [("trailingPE", "P/E"), ("forwardPE", "P/E futuro"), ("priceToBook", "Precio/Valor libro"),
-                  ("profitMargins", "Margen neto"), ("returnOnEquity", "ROE"), ("debtToEquity", "Deuda/PN"),
-                  ("dividendYield", "Dividend yield"), ("marketCap", "Capitalización"), ("beta", "Beta")]
-        if abs((pd.Timestamp.today().normalize() - t).days) <= 7:
-            out["multiplos"] = [{"nombre": n, "valor": _lim(info[k])} for k, n in claves
-                                if isinstance(info.get(k), (int, float))]
+        out["multiplos"] = [{"nombre": n, "valor": _lim(v), "texto": txt}
+                            for n, (v, txt) in fundamentales.multiplos(tk, hasta).items() if n != "Aviso"]
+        viejo = fundamentales.balance_viejo(tk, hasta)
+        if viejo:
+            out["descripcion"] = "⚠️ " + viejo[0].upper() + viejo[1:] + "."
     except Exception:  # noqa: BLE001
         pass
     try:
         q = fundamentales._trimestrales(tk)
         if q is not None and not q.empty:
             cols = [c for c in q.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=45)][:6][::-1]
-            filas = [f for f in ["Total Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
+            filas = [f for f in ["Total Revenue" if "Total Revenue" in q.index else "Operating Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
                      if f in q.index]
-            nombres = {"Total Revenue": "Ingresos", "Gross Profit": "Ganancia bruta",
+            nombres = {"Total Revenue": "Ingresos", "Operating Revenue": "Ingresos", "Gross Profit": "Ganancia bruta",
                        "Operating Income": "Resultado operativo", "Net Income": "Ganancia neta", "EBITDA": "EBITDA"}
             if cols and filas:
                 out["balances"] = {"periodos": [pd.Timestamp(c).strftime("%Y-%m") for c in cols],
@@ -190,7 +192,7 @@ def _consulta_noticias(inst, ficha: dict | None) -> str:
     if ficha:
         from ..renta_fija import NOTICIAS
         return NOTICIAS[ficha["tipo"]]
-    return f'"{inst.nombre_busqueda}"'
+    return None
 
 
 def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
@@ -204,7 +206,7 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
         ext = pd.DataFrame()
     else:
         df = df_local if df_local is not None else mercado.precios(inst.yahoo_local, hasta, 400)
-        ext = mercado.precios(inst.yahoo_externo, hasta, 400) if inst.yahoo_externo else pd.DataFrame()
+        ext = mercado.precios_usd(inst.yahoo_externo, hasta, 400) if inst.yahoo_externo else pd.DataFrame()
     ficha = None
     if getattr(inst, "es_bono", False):
         from .. import renta_fija
@@ -223,11 +225,15 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
         "fundamentos": _fundamentos(inst, hasta),
         "futuro": _futuro(inst, hasta),
         "noticias": {
-            "activo": noticias.lista(_consulta_noticias(inst, ficha), hasta, 14, 12),
+            "activo": (noticias.lista(_consulta_noticias(inst, ficha), hasta, 14, 12) if ficha else
+                       noticias.lista_activo(inst, hasta)),
             "local": noticias.lista(noticias.CONSULTA_LOCAL, hasta, 7, 10),
             "global": noticias.lista(noticias.CONSULTA_GLOBAL, hasta, 7, 8),
         },
     }
+    sen, sim, nombre = mercado.senales_de(inst, hasta)
+    if not sen.empty:        # indicadores y volumen de un CEDEAR: los de Nueva York (o bitcoin)
+        paq["senales"] = {"simbolo": sim, "nombre": nombre, "precio": _bloque_precio(sen), "resumen": _resumen(sen)}
     if ficha:
         from .. import renta_fija
         paq["fundamentos"] = renta_fija.fundamentos_pagina(ficha)

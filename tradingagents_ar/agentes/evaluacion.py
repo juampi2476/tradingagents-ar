@@ -1,0 +1,186 @@
+"""Junta los datos del activo, calcula el puntaje en los seis plazos y arma la decisión que se muestra, se guarda y se manda."""
+from __future__ import annotations
+
+import re
+
+import pandas as pd
+
+from ..datos import contexto, fundamentales, mercado
+from ..instrumentos import SIMBOLOS
+from . import decision as D
+from . import puntaje as S
+
+
+def _balances(inst, fecha: str, clase: str) -> dict:
+    if clase in ("cripto", "oro", "etf"):
+        return {}
+    tk = inst.yahoo_externo or inst.yahoo_local
+    try:
+        m = fundamentales.multiplos(tk, fecha)
+    except Exception:  # noqa: BLE001
+        return {}
+    f = {k: v[0] for k, v in m.items()}
+    f["_pierde"] = "P/E (12 meses)" in m and m["P/E (12 meses)"][0] is None
+    f["_aviso"] = "Aviso" in m
+    f["_pesos"] = inst.tipo == "local" and not fundamentales._en_usd(tk)
+    return f
+
+
+def reunir(inst, d: dict, fecha: str) -> dict:
+    """Los números que necesita el puntaje, de las mismas fuentes que leen los agentes."""
+    orig, local = d.get("original") or {}, d.get("df")
+    larga = pd.Series(dtype=float)
+    if orig:
+        c, moneda = orig["df"]["Close"].dropna(), "US$"
+        factor = mercado.factor_pesos(local, orig["df"], inst.ticker)
+    else:
+        c, moneda, factor = local["Close"].dropna(), "$" if inst.tipo == "local" else SIMBOLOS.get(inst.moneda, inst.moneda), None
+        if inst.tipo == "local":        # sin acción en Nueva York: se mide en dólares y se muestra en pesos de hoy
+            usd = mercado.serie_en_usd(local, fecha)
+            if len(usd) > 60:
+                k = float(c.iloc[-1] / usd.iloc[-1])
+                c = usd * k
+                try:
+                    larga = mercado.serie_en_usd(mercado.precios(inst.yahoo_local, fecha, 800), fecha) * k
+                except Exception:  # noqa: BLE001
+                    pass
+    if len(c) < 60:
+        raise ValueError(f"{inst.ticker} tiene muy poca historia ({len(c)} ruedas) para evaluarlo: hacen falta al menos 60.")
+    sim = orig.get("simbolo") or inst.yahoo_local or ""
+    try:
+        ctx = contexto.numeros(inst, fecha)
+    except Exception:  # noqa: BLE001
+        ctx = {"clase": "empresa"}
+    fondo = contexto.serie_de_fondo(inst)[0]
+    larga = contexto._cierre(fondo, fecha, 365 * 6) if fondo else larga
+    ins = {"serie": S.medir(c, sim.endswith("-USD"), larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
+           "moneda": moneda, "factor_pesos": factor, "clase": ctx["clase"]}
+    ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
+    ins["balance"] = contexto.balance_en_dias(fondo, fecha) if ctx["clase"] in ("empresa", "argentina") else None
+    return ins
+
+
+def _otros_riesgos(inst, local, fondo, fecha, clase) -> list:
+    out = []
+    b = contexto.balance_en_dias(fondo, fecha) if clase in ("empresa", "argentina") else None
+    if b:
+        out.append({"nombre": "Próximo balance", "valor": f"en {b[0]} días", "porque": f"Presenta resultados alrededor del {b[1]}. Ese día el precio puede saltar para cualquier lado y pasar de largo un stop."})
+    if inst.tipo == "cedear":
+        out.append({"nombre": "Riesgo del dólar", "valor": "sigue al CCL", "porque": "El CEDEAR se mueve con el precio de afuera y con el dólar CCL. Si el CCL baja 5%, tu CEDEAR baja cerca de 5% en pesos aunque afuera no pase nada."})
+    if inst.tipo in ("cedear", "local") and local is not None and len(local) > 20 and "Volume" in local:
+        v = float((local["Close"] * local["Volume"]).tail(20).median())
+        if v > 0:
+            q = "Se opera mucho: es fácil entrar y salir." if v > 1e9 else "Se opera lo suficiente para montos chicos." if v > 5e7 else "Se opera poco: puede costar vender rápido o a buen precio."
+            out.append({"nombre": "Cuánto se opera por día en BYMA", "valor": f"$ {S._d(v / 1e6, 0)} millones", "porque": q})
+    from ..expectativas import META
+    if META.get(inst.ticker, ("", "", ""))[2] == "apalancado":
+        out.append({"nombre": "Es apalancado", "valor": "muy riesgoso", "porque": "Multiplica el movimiento de cada día. Si el mercado sube y baja mucho, pierde valor aunque termine igual: no está pensado para tenerlo meses."})
+    return out
+
+
+def calcular(inst, d: dict, fecha: str) -> dict:
+    """Los seis plazos ya decididos, más el riesgo. Sin IA."""
+    ins = reunir(inst, d, fecha)
+    costo = S.COSTO.get(inst.tipo, 1.2)
+    plazos = {}
+    for k in S.PLAZOS:
+        p = S.un_plazo(ins, k, costo)
+        b = ins["balance"]
+        if b and b[0] <= p["dias"]:
+            p["evento"] = f"Presenta balance el {b[1]}, dentro de este plazo: ese día puede moverse más que lo normal."
+        plazos[k] = p
+    falta = [S.PARTES[k] for k in ("empresa", "precio") if not any(x["id"] == k for x in plazos["1a"]["partes"])]
+    nota = ""
+    if falta:
+        que = {"cripto": "Una cripto no tiene balances", "oro": "El oro y la plata no tienen balances", "etf": "Un fondo (ETF) no tiene balances propios"}.get(ins["clase"], "No hay datos suficientes y confiables de sus balances")
+        if falta == [S.PARTES["precio"]]:
+            que = "No pudimos calcular con confianza si está cara o barata (sus balances están en otra moneda, incompletos o con ganancias fuera de lo común)"
+        nota = f"{que}: el puntaje sale sin {' ni '.join(x.lower() for x in falta)}. Lo que falta no suma ni resta: su peso se reparte entre lo demás."
+    if inst.tipo == "local" and not d.get("original"):
+        nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL, para que la inflación no engañe, y se muestran en pesos de hoy."
+    return {"plazos": plazos, "riesgo": ins["riesgo"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
+            "clase": ins["clase"]}
+
+
+_PUNTOS = re.compile(r"[^\n]*[+\-−‑–]\s?\d+(?:[.,]\d+)?\s?(?:pts?\b|puntos\b(?! b[áa]sicos| porcentuales))[^\n]*\n?", re.I)
+
+
+def sin_puntos_inventados(t: str) -> str:
+    """Saca los renglones donde la IA le pone puntos a un hecho ('MACD positivo: +5 pts'): esa cuenta la hace solo la página."""
+    return _YOY.sub("contra un año atrás", _PUNTOS.sub("", t or "")).strip()
+
+
+_URL = re.compile(r"(https?://\S+)")
+
+
+def numeros_ar(t: str) -> str:
+    """Los números que la IA copia al estilo inglés (1,751.30 o 37.59) quedan como se escriben acá (1.751,30 y 37,59)."""
+    def uno(x):
+        x = re.sub(r"(?<![\w.,/])(\d{1,3}(?:,\d{3})+)\.(\d+)", lambda m: m[1].replace(",", ".") + "," + m[2], x)
+        x = re.sub(r"(?<=\$)(\s?)(\d{1,3}(?:,\d{3})+)(?!\d|[.,]\d)", lambda m: m[1] + m[2].replace(",", "."), x)
+        x = re.sub(r"(?<![\w.,/])(\d{1,3}(?:,\d{3})+)(?=\s*(?:USD|ARS|pesos|d[óo]lares)\b)", lambda m: m[1].replace(",", "."), x)
+        return re.sub(r"(?<![\w.,/])(\d+)\.(\d{1,2})(?!\d|[.,/]\d)", r"\1,\2", x)
+    return "".join(x if x.startswith("http") else uno(x) for x in _URL.split(t or ""))
+
+
+def limpiar(t: str, informe: bool = False) -> str:
+    """Lo que escribió la IA, sin puntos inventados y con los números al estilo argentino."""
+    t = numeros_ar(sin_puntos_inventados(t))
+    t = re.sub(r"contado con liquidation", "Contado con Liquidación", t, flags=re.I)
+    t = re.sub(r"\bfugar (?:divisas|d[óo]lares|capitales)(?: al exterior)?", "tener dólares afuera", t, flags=re.I)
+    if informe and 0 < t.find("**Qué muestran los datos") < 400:       # saludos y presentaciones ("Como analista de la mesa...")
+        t = t[t.find("**Qué muestran los datos"):]
+    return t
+
+
+def solo_perfil(t: str) -> str:
+    """Cada perfil de riesgo da su lectura en un párrafo: a veces la IA sigue y copia un informe entero abajo, con sus títulos."""
+    m = re.search(r"\n\s*(?:\*\*|#)", t or "")
+    return t[:m.start()].strip() if m and m.start() >= 150 else t
+
+
+def _sin_ccl(t: str) -> str:
+    """En un activo de afuera el dólar CCL no entra en el puntaje: no puede aparecer como el porqué de ninguna parte."""
+    return " ".join(f for f in _frases(t) if not re.search(r"\bCCL\b|contado con liq", f, re.I)).strip()
+
+
+_YOY = re.compile(r"\b(?:YoY|a/a|y/y)\b", re.I)
+_PESA = re.compile(r"\b(pes[ao]n?|rest[ao]n?|baj[ao]n?|puntaje|puntuaci[oó]n|evaluaci[oó]n|cartel|nota|en contra)\b", re.I)
+_RIESGO = re.compile(r"volatil|\briesgo\b(?! pa[ií]s)", re.I)
+
+
+def _frases(t) -> list:
+    return re.split(r"(?<=[.!?])\s+", str(t or "").strip())
+
+
+def riesgo_sin_puntaje(t: str) -> str:
+    """El riesgo no suma ni resta puntos: se saca la frase donde la IA dice que pesa en el cartel."""
+    return " ".join(f for f in _frases(t) if not re.search(r"\bpes[ao]n?\b|puntaje|puntuaci|evaluaci|cartel", f, re.I)).strip()
+
+
+def _resumen(t, calculado: str) -> str:
+    """El resumen de la IA, salvo que le cargue el cartel al riesgo o a la volatilidad: ahí vale el calculado."""
+    t = limpiar(str(t or ""))
+    return calculado if not t or any(_RIESGO.search(f) and _PESA.search(f) for f in _frases(t)) else t
+
+
+def _lista(x, n=4) -> list:
+    return [str(t).strip() for t in x if str(t).strip()][:n] if isinstance(x, list) else []
+
+
+def armar(cal: dict, plazo: str, j: dict | None) -> dict:
+    """La decisión completa. `j` es lo que explicó la IA; si no vino bien, queda el texto calculado."""
+    j = j if isinstance(j, dict) else {}
+    p, f = cal["plazos"][plazo], cal["factor_pesos"]
+    pq = j.get("porque") if isinstance(j.get("porque"), dict) else {}
+    d = {"decision": p["decision"], "plazo": plazo, "plazo_nombre": p["nombre"], "puntaje": p["puntaje"], "plazos": cal["plazos"], "riesgo": cal["riesgo"], "nota": cal["nota"],
+         "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": {k: {**v, "texto": limpiar(v.get("texto"))} for k, v in (D._contexto(j.get("contexto")) or {}).items()},
+         "porque": {k: t for k in [x["id"] for x in p["partes"]] + ["riesgo"] if (t := limpiar(riesgo_sin_puntaje(pq.get(k)) if k == "riesgo" else _sin_ccl(pq.get(k)) if cal["clase"] != "argentina" else str(pq.get(k) or "")))}, "mirar": [limpiar(x) for x in _lista(j.get("mirar"))],
+         "resumen": _resumen(j.get("resumen"), p["resumen"]), "horizonte_dias": p["dias"],
+         "confianza": round(max(p["puntaje"], 100 - p["puntaje"]) / 100, 2), "niveles": p["decision"] == "COMPRAR",
+         "entrada": p.get("entrada"), "stop": p.get("stop"), "objetivo": p.get("objetivo"), "ratio": p.get("ratio"),
+         "stop_loss_pct": p.get("stop_pct", 0.0), "take_profit_pct": p.get("objetivo_pct", 0.0), "controles": [],
+         # con este tamaño, si se toca el stop se pierde cerca de 1% del capital
+         "exposicion": round(min(.2, 1 / p["stop_pct"]), 2) if p.get("stop_pct") else 0.0}
+    d["en_pesos"] = {k: round(d[k] * f, 2) if f and d.get(k) else None for k in ("entrada", "stop", "objetivo")}
+    return d

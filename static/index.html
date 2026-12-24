@@ -90,6 +90,38 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 .b-MANTENER,.b-NEUTRAL{background:linear-gradient(135deg,#b45309,#f59e0b);box-shadow:0 10px 30px rgba(245,158,11,.3)}
 .resumen{font-size:14.5px;line-height:1.6;color:#cfd4ea;margin-top:14px;background:rgba(255,255,255,.03);border:1px solid var(--borde);padding:12px 14px;border-radius:12px}
 .params{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+#resultado .top,#p-rie .g2,#p-como .g2{align-items:start}
+#resultado.uno>.top:first-child{grid-template-columns:1fr}
+#resultado.corto #evDet,#resultado.corto #kpis,#resultado.corto #tabs,#resultado.corto .panel,#resultado.corto #rIA{display:none}
+.ev-s{font-size:18px;line-height:1.6;margin:18px 0 20px;max-width:760px}
+.ev-m{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ev-m>div{border-radius:14px;padding:16px 18px;border:1px solid rgba(74,222,128,.28);background:rgba(74,222,128,.06)}.ev-m>div+div{border-color:rgba(251,113,133,.28);background:rgba(251,113,133,.06)}
+.ev-m h4{margin:0 0 10px;font-size:15px}.ev-m p{margin:0;padding:7px 0;font-size:15.5px;font-weight:600;line-height:1.4}.ev-m p.sub{font-weight:400}.ev-m small{display:block;font-weight:400;font-size:13.5px;color:var(--mut);margin-top:2px}
+.ev-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:14px}.ev-f>div{border:1px solid var(--borde);border-radius:14px;padding:15px 18px}.ev-f h4{margin:0 0 5px;font-size:14px;color:var(--mut);font-weight:600}.ev-f b{font-size:17px}.ev-f p{margin:5px 0 0;color:var(--mut);font-size:13.5px;line-height:1.5}
+.ev-mas{display:block;width:100%;margin:0 0 16px;padding:15px;border-radius:14px;border:1px solid var(--cian);background:rgba(120,215,201,.1);color:var(--txt);font:700 15px Inter,system-ui,sans-serif;cursor:pointer}.ev-mas:hover{background:rgba(120,215,201,.17)}.ev-mas:focus-visible{outline:2px solid var(--cian);outline-offset:2px}
+.ev-ir{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px;align-items:center}
+.ev-lee{margin-top:16px}.ev-lee summary{cursor:pointer;font-weight:700;font-size:15px;padding:2px 0}.ev-lee[open] summary{margin-bottom:12px}
+@media(max-width:600px){.ev-m{grid-template-columns:1fr}.ev-s{font-size:16.5px}}
+.ev-pl{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:16px 0 4px}
+.ev-pl button{background:rgba(255,255,255,.03);border:1px solid var(--borde);border-radius:10px;color:var(--txt);padding:8px 4px 7px;cursor:pointer;font:600 13px Inter,system-ui,sans-serif;min-height:52px}
+.ev-pl button small{display:block;font-size:10.5px;font-weight:700;margin-top:3px;letter-spacing:.2px}
+.ev-pl button.on{background:rgba(120,215,201,.14);border-color:var(--cian)}
+.ev-pl button:focus-visible{outline:2px solid var(--cian);outline-offset:2px}
+.c-COMPRAR{color:#4ade80}.c-VENDER{color:#fb7185}.c-MANTENER{color:#fbbf24}
+@media(max-width:600px){.ev-pl{grid-template-columns:repeat(3,1fr)}}
+.ev-t{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:14px 0 4px}.ev-t>b{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+.ev-b{display:grid;grid-template-columns:86px 1fr 34px;gap:4px 10px;align-items:center;margin-top:11px;font-size:13.5px}
+.ev-b i{display:block;height:8px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}.ev-b i u{display:block;height:100%;border-radius:9px}
+.ev-b b{text-align:right;font-variant-numeric:tabular-nums}.ev-b span:last-child{grid-column:1/-1;color:var(--mut);font-size:12.5px;line-height:1.45}
+.ev-r{position:relative;height:10px;border-radius:9px;background:linear-gradient(90deg,#fb7185,#fbbf24 50%,#4ade80);margin:34px 0 10px}
+.ev-r i{position:absolute;top:-6px;width:3px;height:22px;border-radius:3px;background:#fff}.ev-r em{position:absolute;top:-28px;transform:translateX(-50%);font-style:normal;font-size:12px;font-weight:700;white-space:nowrap}
+.ev-x{display:flex;justify-content:space-between;font-size:13px;gap:12px}.ev-x div:last-child{text-align:right}.ev-x small{display:block;color:var(--mut);font-size:12px}
+.ev-n{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--borde);font-size:14px}.ev-n span{color:var(--mut)}.ev-n b{text-align:right}.ev-n small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.ev-av{border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.07);border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.5;margin-top:12px}
+.ev-ia{background:rgba(120,215,201,.07);border:1px solid rgba(120,215,201,.22);border-radius:12px;padding:13px 15px;margin:12px 0;font-size:14px;line-height:1.6}.ev-ia>b{display:block;font-size:12.5px;color:var(--cian);margin-bottom:4px}
+.ev-d{padding:12px 0;border-top:1px solid var(--borde)}.ev-d .l{display:flex;gap:10px;align-items:baseline;font-size:14px}.ev-d .l span{flex:1}.ev-d .l b{font-variant-numeric:tabular-nums;text-align:right}
+.ev-d .l em{font-style:normal;font-size:12.5px;font-weight:700;width:70px;text-align:right;flex:none}.ev-d p{margin:4px 0 0;color:var(--mut);font-size:13.5px;line-height:1.5}
+.ev-h{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}.ev-h h4{margin:0;flex:1;font-size:17px}.ev-h b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}.ev-h small{color:var(--mut);font-size:12.5px;font-weight:500}
+.ev-esc{display:grid;grid-template-columns:35fr 30fr 35fr;gap:3px;margin:6px 0 10px;font-size:12px;font-weight:800;text-align:center}.ev-esc span{padding:8px 2px;border-radius:7px;color:#fff}
 .param{background:rgba(255,255,255,.03);border:1px solid var(--borde);border-radius:12px;padding:12px}
 .param .k{font-size:11.5px;color:var(--mut)}
 .param .v{font-size:20px;font-weight:700;margin-top:4px;font-family:JetBrains Mono,monospace}
@@ -293,6 +325,14 @@ textarea:focus{border-color:var(--ind)}
 .hm-ley i{flex:1;display:flex;align-items:center;justify-content:center;font-style:normal;color:#e6e9f5}
 .hm-tip{position:fixed;z-index:60;pointer-events:none;background:#0b111c;border:1px solid #2c3648;color:#e6e9f5;padding:8px 10px;font:12px/1.45 JetBrains Mono,monospace;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:280px}
 #tvBox{height:520px}
+#tvInd{margin:0 0 12px;border:1px solid var(--borde);border-radius:12px;padding:10px 14px}
+#tvInd summary{cursor:pointer;font-weight:600;font-size:13.5px}
+#tvInd summary span{font-weight:400;color:var(--mut)}
+#tvLista{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 18px;margin-top:12px}
+#tvLista label{display:flex;align-items:center;gap:8px;margin:0;min-height:36px;font-size:13px;cursor:pointer}
+#tvLista input[type=checkbox]{width:auto;margin:0}
+#tvLista input[type=number]{width:64px;padding:4px 6px;margin:0 0 0 auto;font-size:13px}
+#tvLista input:disabled{opacity:.4}
 .bd{font-size:12px;font-weight:800;padding:4px 10px;border-radius:8px;color:#fff;letter-spacing:.5px}
 .bd.COMPRAR,.bd.LARGO{background:#16a34a}.bd.VENDER,.bd.CORTO{background:#e11d48}.bd.MANTENER,.bd.NEUTRAL{background:#b45309}
 .linea{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -1349,6 +1389,9 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <input id="email" type="email" placeholder="vos@gmail.com" required autocomplete="email">
       <div id="iaBox"><label for="ia" style="display:flex;justify-content:space-between">Motor de IA <a href="#" onclick="abrirPanel();return false" style="font-size:12px">⚙️ configurar IA</a></label><select id="ia"></select><div class="nota" id="iaNota" style="margin-top:6px"></div></div>
       <div id="claveBox" class="oculto"><label for="clave">Código de acceso</label><input id="clave" type="password" placeholder="••••••"></div>
+      <label for="plazo">¿A cuánto tiempo lo querés analizar?</label>
+      <select id="plazo"><option value="1d">1 día</option><option value="1s">1 semana</option><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1a" selected>1 año</option></select>
+      <div class="nota" style="margin-top:6px">El informe trae los seis plazos. La IA explica a fondo el que elijas. En bonos y futuros el plazo no se usa.</div>
       <label for="modo">Velocidad</label>
       <select id="modo"><option value="rapido" selected>Rápido · 1 ronda de debate</option><option value="completo">Completo · 2 rondas de debate</option></select>
       <button class="btn" id="btn" type="submit" disabled>Conectando…</button>
@@ -1372,13 +1415,17 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div class="tk"><h3 id="rTicker"></h3><span class="nom" id="rNombre"></span><span class="tag" id="rTipo"></span></div>
         <div class="precio" id="rPrecio"></div>
         <div class="sub" id="rPrecioSub"></div>
+        <div id="evPlazos"></div>
         <div class="dec"><div class="badge" id="rBadge"></div><div class="sub" id="rFecha"></div></div>
         <div class="resumen" id="rResumen"></div>
+        <div id="evSimple"></div>
+        <div id="rContexto"></div>
+        <div class="params" id="rPlazos" style="margin-top:12px"></div>
         <div id="rAvance"></div>
         <div class="sub" id="rIA" style="margin-top:10px;font-size:12px"></div>
         <div class="acciones"><span id="rMail"></span><button class="btn2" onclick="copiarLink()" id="linkBtn">🔗 Copiar link del informe</button><button class="btn2" onclick="compartirAnalisis()">📤 Compartir como imagen</button></div>
       </div>
-      <div class="card">
+      <div class="card" id="opVieja">
         <div class="ctit"><h4>Operación sugerida</h4><span class="sub" id="rProv"></span></div>
         <div class="params">
           <div class="param"><div class="k">Exposición</div><div class="v" id="pExp"></div><div class="medidor"><i id="mExp"></i></div></div>
@@ -1387,26 +1434,32 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
           <div class="param"><div class="k">Objetivo</div><div class="v pos" id="pTp"></div><div class="sub" id="pTpP"></div></div>
           <div class="param" style="grid-column:span 2"><div class="k">Horizonte</div><div class="v" id="pHor"></div></div>
         </div>
+        <div id="rControles"></div>
       </div>
     </div>
 
     <div id="rSeguir" style="margin:-4px 0 14px"></div>
+    <button class="ev-mas oculto" id="evMas" onclick="verDetalle()"></button>
+    <div class="top oculto" id="evDet"><div class="card" id="evPuntaje"></div><div class="card" id="evPrecios"></div></div>
     <div class="kpis" id="kpis"></div>
 
     <div class="tabs" id="tabs">
       <button class="tab on" data-p="graf">📈 Gráficos</button>
-      <button class="tab" data-p="anal">🧠 Análisis</button>
-      <button class="tab" data-p="deb">🐂🐻 Debate</button>
-      <button class="tab" data-p="mac">🇦🇷 Macro</button>
-      <button class="tab" data-p="not">📰 Noticias</button>
+      <button class="tab ev-si" data-p="pq">🧠 El porqué</button>
+      <button class="tab ev-si" data-p="rie">🛡️ Riesgo</button>
+      <button class="tab ev-no" data-p="anal">🧠 Análisis</button>
       <button class="tab" data-p="fun">🏢 Fundamentos</button>
+      <button class="tab" data-p="not">📰 Noticias</button>
+      <button class="tab" data-p="mac">🌎 Macro</button>
+      <button class="tab" data-p="deb">🐂🐻 Debate</button>
+      <button class="tab ev-si" data-p="como">🧮 Cómo calculamos</button>
     </div>
 
     <div class="panel on" id="p-graf">
       <div class="card" style="margin-bottom:16px">
         <div class="ctit"><h4 id="gTit">Precio</h4>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <div class="seg" id="segFuente"><button data-f="propio" class="on">Gráfico propio</button><button data-f="tv">TradingView</button></div>
+            <div class="seg" id="segFuente"><button data-f="tv" class="on">TradingView</button><button data-f="propio">Gráfico propio</button></div>
             <div class="seg" id="segMon"></div>
             <div class="seg" id="segRango"><button data-n="21">1M</button><button data-n="63">3M</button><button data-n="126" class="on">6M</button><button data-n="260">1A</button></div>
           </div>
@@ -1419,20 +1472,29 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         </div>
         <div class="alto" id="altoPrecio"><canvas id="cPrecio"></canvas></div>
         <div class="bajo" id="bajoVol" style="margin-top:6px"><canvas id="cVol"></canvas></div>
+        <details id="tvInd" class="oculto"><summary>📌 Mis indicadores <span id="tvCuantos"></span></summary>
+          <div class="sub" style="margin-top:8px">Elegí hasta 5. Quedan guardados en este navegador y aparecen solos en todos los activos. El número es la cantidad de velas que usa cada uno.</div>
+          <div id="tvLista"></div>
+          <div class="sub" id="tvTope" role="status" style="margin-top:8px"></div>
+        </details>
         <div id="tvBox" class="oculto"></div>
-        <div class="nota oculto" id="tvNota">Gráfico de TradingView: elegí velas o línea, temporalidad e indicadores desde su barra. Los precios de BYMA llegan con demora.</div>
+        <div class="nota oculto" id="tvNota">Los indicadores que agregues desde la barra del gráfico se borran al salir: para que queden, usá «Mis indicadores». ¿Tenés cuenta en TradingView? <a id="tvAbrir" href="https://es.tradingview.com/chart/" target="_blank" rel="noopener nofollow">Abrí este activo en TradingView</a> e iniciá sesión ahí para usar tus propios indicadores y dibujos. Los precios de BYMA llegan con demora.</div>
       </div>
       <div class="g2">
-        <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
-        <div class="card"><div class="ctit"><h4>MACD</h4><span class="sub">histograma, MACD y señal</span></div><div class="medio"><canvas id="cMacd"></canvas></div></div>
+        <div class="card"><div class="ctit"><h4>RSI 14</h4><span class="sub" id="rsiSub">&gt;70 sobrecompra · &lt;30 sobreventa</span></div><div class="medio"><canvas id="cRsi"></canvas></div></div>
+        <div class="card"><div class="ctit"><h4>MACD</h4><span class="sub" id="macdSub">histograma, MACD y señal</span></div><div class="medio"><canvas id="cMacd"></canvas></div></div>
       </div>
       <div class="g2" style="margin-top:16px" id="arbBox">
         <div class="card"><div class="ctit"><h4>Prima / descuento vs subyacente</h4><span class="sub" id="arbSub"></span></div><div class="medio"><canvas id="cPrima"></canvas></div><div id="arbAviso"></div></div>
         <div class="card"><div class="ctit"><h4>Local en USD CCL vs subyacente</h4><span class="sub">base 100</span></div><div class="medio"><canvas id="cComp"></canvas></div></div>
       </div>
       <div class="card oculto" style="margin-top:16px" id="futBox"><div class="ctit"><h4>Curva de dólar futuro (MATba-Rofex)</h4><span class="sub" id="futSub"></span></div><div class="g2"><div class="medio"><canvas id="cCurva"></canvas></div><div id="futTabla"></div></div></div>
+      <div id="evTec"></div>
     </div>
 
+    <div class="panel" id="p-pq"></div>
+    <div class="panel" id="p-rie"></div>
+    <div class="panel" id="p-como"></div>
     <div class="panel" id="p-anal">
       <div class="g2" style="margin-bottom:16px">
         <div class="card" style="border-top:3px solid var(--cian)"><div class="ctit"><h4>🎯 Plan de inversión</h4><span class="sub">facilitador del debate</span></div><div class="md" id="aPlan"></div></div>
@@ -1442,12 +1504,14 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     </div>
 
     <div class="panel" id="p-deb">
+      <div id="evDeb"></div>
       <div class="card" style="margin-bottom:16px"><div class="ctit"><h4>Debate de inversión</h4><span class="sub">🐂 alcista · 🐻 bajista</span></div><div class="chat" id="dChat"></div></div>
       <h4 style="margin:6px 0 10px">🛡️ Equipo de riesgo</h4>
       <div class="g3" id="dRiesgo"></div>
     </div>
 
     <div class="panel" id="p-mac">
+      <div id="evMac"></div>
       <div class="dol" id="mDol"></div>
       <div class="g2">
         <div class="card"><div class="ctit"><h4>Dólares (1 año)</h4></div><div class="alto" style="height:260px"><canvas id="cDol"></canvas></div></div>
@@ -1457,6 +1521,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     </div>
 
     <div class="panel" id="p-not">
+      <div id="evNot"></div>
       <div class="g3">
         <div class="card"><div class="ctit"><h4 id="nTit">Del activo</h4></div><div class="news" id="nAct"></div></div>
         <div class="card"><div class="ctit"><h4>Mercado argentino</h4></div><div class="news" id="nLoc"></div></div>
@@ -1465,6 +1530,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     </div>
 
     <div class="panel" id="p-fun">
+      <div id="evFun"></div>
       <div class="card" id="fBox"></div>
     </div>
   </section>
@@ -2463,6 +2529,7 @@ function armarSelector(){
   let h = ias.length ? `<option value="auto">Automático · la mejor disponible (${esc(ias[0].nombre)})</option>` : `<option value="auto">— Cargá una clave en ⚙️ IA —</option>`;
   h += todas.map(p => `<option value="${p.id}" ${p.configurado ? "" : "disabled"}>${esc(p.nombre)}${p.gratis ? " · gratis" : ""}${p.configurado ? "" : " · sin clave"}</option>`).join("");
   $("#ia").innerHTML = h;
+  if($("#plazo") && store.get("ta_plazo")) $("#plazo").value = store.get("ta_plazo");
   const g = store.get("ta_ia"); if(g && [...$("#ia").options].some(o => o.value === g && !o.disabled)) $("#ia").value = g;
   $("#iaNota").textContent = ias.length ? `${ias.length} IA lista${ias.length > 1 ? "s" : ""}. Cada una usa su modelo más potente y, si falla, el análisis se pasa sola a otra.` : "Todavía no hay ninguna IA con clave.";
   $("#modoPill").textContent = ias.length ? "en línea" : "sin IA configurada"; $("#modoPill").classList.toggle("warn", !ias.length);
@@ -2533,7 +2600,8 @@ async function cargarReporte(id){
 // ---------- enviar
 async function enviar(ev){
   ev.preventDefault();
-  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: USR.email || $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto", modo: $("#modo").value || "rapido"};
+  const body = {ticker: $("#ticker").value.trim().toUpperCase(), tipo: $("#tipo").value || null, email: USR.email || $("#email").value.trim(), clave: $("#clave").value, ia: $("#ia").value || "auto", modo: $("#modo").value || "rapido", plazo: $("#plazo").value || null};
+  store.set("ta_plazo", body.plazo || "1a");
   store.set("ta_ia", body.ia);
   $("#err").textContent = ""; $("#btn").disabled = true; $("#btn").innerHTML = '<span class="spin"></span>Enviando…';
   store.set("ta_email", body.email); if(body.clave) store.set("ta_clave", body.clave);
@@ -2582,15 +2650,17 @@ function copiarLink(){ const u = location.origin + location.pathname + "?r=" + I
 
 // ---------- mostrar resultado
 function mostrar(res, mail){
-  RES = res; const P = res.paquete || {}, d = res.decision, I = P.instrumento || {ticker: res.ticker, tipo: res.tipo}, R = P.resumen || {};
+  RES = res; PLZ = res.decision?.plazos ? res.decision.plazo : null; const P = res.paquete || {}, d = res.decision, I = P.instrumento || {ticker: res.ticker, tipo: res.tipo}, R = P.resumen || {};
   $("#formSec").style.display = "none"; $("#resultado").style.display = "block"; $("#nuevoBtn").style.display = "";
   $("#rTicker").textContent = I.ticker; $("#rNombre").textContent = I.nombre || ""; $("#rTipo").textContent = I.tipo;
   const CUR = I.moneda && I.moneda !== "ARS" ? MON_RES(I.moneda) : "$";
   $("#rPrecio").innerHTML = `${CUR} ${nf(R.ultimo)} <span class="${cls(R.var_1d)}" style="font-size:16px">${pc(R.var_1d)}</span>`;
   const A = P.arbitraje;
-  $("#rPrecioSub").textContent = A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
-  $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision;
-  $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
+  const O = P.senales, SR = O?.resumen;       // el activo original: es lo que se analiza
+  if(O) $("#rPrecio").innerHTML = `US$ ${nf(SR.ultimo)} <span class="${cls(SR.var_1d)}" style="font-size:16px">${pc(SR.var_1d)}</span>`;
+  $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}${R.fecha && SR.fecha && R.fecha !== SR.fecha ? ` (cierre del ${R.fecha.slice(8, 10)}/${R.fecha.slice(5, 7)})` : ""}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
+  $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision + (d.sesgo && ["MANTENER","NEUTRAL"].includes(d.decision) ? " · sesgo " + d.sesgo : "");
+  $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.hora_analisis ? " " + esc(res.hora_analisis) : ""}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
   $("#rResumen").textContent = d.resumen;
   $("#rProv").textContent = res.proveedor === "mock" ? "modo prueba" : (res.llamadas_llm ? res.llamadas_llm + " llamadas a la IA" : "");
   const porProv = {}; (res.modelos || []).forEach(m => (porProv[m.nombre] = porProv[m.nombre] || []).push(m.modelo));
@@ -2599,36 +2669,154 @@ function mostrar(res, mail){
   $("#linkBtn").style.display = ID ? "" : "none";
   $("#pExp").textContent = Math.round(d.exposicion*100) + "%"; $("#mExp").style.width = d.exposicion*100 + "%";
   $("#pConf").textContent = Math.round(d.confianza*100) + "%"; $("#mConf").style.width = d.confianza*100 + "%";
-  $("#pStop").textContent = "-" + nf(d.stop_loss_pct, 1) + "%"; $("#pTp").textContent = "+" + nf(d.take_profit_pct, 1) + "%";
-  if(R.ultimo){ $("#pStopP").textContent = CUR + " " + nf(R.ultimo*(1-d.stop_loss_pct/100)); $("#pTpP").textContent = CUR + " " + nf(R.ultimo*(1+d.take_profit_pct/100)); }
+  // los informes nuevos traen los precios ya calculados y controlados; los viejos solo el porcentaje
+  const NV = nivelesDe(d), base = d.entrada || R.ultimo, CN = d.original ? "US$" : CUR, EP = d.en_pesos || {}, enP = k => EP[k] ? ` · aprox. $ ${nf(EP[k], 0)} en BYMA` : "", sg = d.decision === "CORTO" ? -1 : 1;
+  $("#pStop").textContent = NV[0]; $("#pTp").textContent = NV[1];
+  $("#pStopP").textContent = NV[0] === "—" ? "sin operación propuesta" : base ? CN + " " + nf(d.stop ?? base*(1-sg*d.stop_loss_pct/100)) + enP("stop") : "";
+  $("#pTpP").textContent = NV[1] === "—" ? "" : base ? CN + " " + nf(d.objetivo ?? base*(1+sg*d.take_profit_pct/100)) + enP("objetivo") : "";
+  const lp = d.largo_plazo || {}, cp = d.corto_plazo || {};
+  const CTX = d.contexto || {}, TC = {global:"🌎 El mundo", argentina:"🇦🇷 La Argentina", activo:"🏢 La empresa o el activo"};
+  $("#rContexto").innerHTML = Object.keys(TC).filter(x => CTX[x]).map(x => `<div class="param" style="margin-top:10px"><div class="k">${TC[x]} · <b class="${CTX[x].efecto === "a favor" ? "pos" : CTX[x].efecto === "en contra" ? "neg" : ""}">${esc(CTX[x].efecto)}</b></div><div class="sub" style="font-size:13.5px;line-height:1.5;margin-top:4px">${esc(CTX[x].texto)}</div></div>`).join("");
+  $("#rPlazos").innerHTML = lp.decision ? [["Corto plazo · un mes", d.decision, cp.razon, d.escenarios, d.sesgo], ["Largo plazo · un año o más", lp.decision, lp.razon, d.escenarios_largo, d.sesgo_largo]].map(([t, x, r, pr, sg]) =>
+    `<div class="param"><div class="k">${t}</div><div class="v" style="font-size:16px">${x === "MANTENER" ? "MANTENER / ESPERAR" : esc(x)}${sg && ["MANTENER","NEUTRAL"].includes(x) ? " · sesgo " + esc(sg) : ""}</div>${pr ? `<div class="sub" style="margin:4px 0">Sube <b class="pos">${Math.round(pr.sube*100)}%</b> · parecido ${Math.round(pr.lateral*100)}% · baja <b class="neg">${Math.round(pr.baja*100)}%</b></div>` : ""}<div class="sub">${esc(r || "")}</div></div>`).join("") : "";
+  $("#rControles").innerHTML = (d.controles || []).map(c => `<div class="sub" style="margin-top:8px">⚙️ Control automático: ${esc(c)}</div>`).join("")
+    + (d.espera ? `<div class="sub" style="margin-top:8px">🎯 La relación entre riesgo y ganancia cerraría cerca de ${CN} ${nf(d.espera)}${enP("espera")}</div>` : "")
+    + (d.medicion && d.escenarios ? `<div class="sub" style="margin-top:8px">“Sube” o “baja” en un mes quiere decir moverse más de ${nf(d.medicion.umbral_pct, 1)}%. ${d.medicion.historia ? `En su historia subió más que eso el ${Math.round(d.medicion.historia.sube*100)}% de los meses y bajó más el ${Math.round(d.medicion.historia.baja*100)}%. ` : ""}Son estimaciones de la IA, no certezas.</div>` : "")
+    + (d.entrada ? `<div class="sub" style="margin-top:8px">Entrada: ${CN} ${nf(d.entrada)}${enP("entrada")}${d.ratio ? ` · se gana ${nf(d.ratio, 1)} por cada 1 que se arriesga, después de costos` : ""}</div>` : "");
   $("#pHor").textContent = d.horizonte_dias + " días";
 
+  // en un CEDEAR las señales y el volumen son los de Nueva York (o bitcoin), no los de BYMA
+  const S = P.senales?.resumen || R, SS = P.senales ? " · " + (P.senales.simbolo.endsWith("-USD") ? P.senales.simbolo.replace("-USD", "") : P.senales.simbolo + " en Nueva York") : "";
   const k = [
-    ["RSI 14", nf(R.rsi,1), R.rsi > 70 ? "sobrecompra" : R.rsi < 30 ? "sobreventa" : "neutral", R.rsi > 70 ? "neg" : R.rsi < 30 ? "pos" : ""],
-    ["MACD hist.", nf(R.macd_hist,2), R.macd_hist > 0 ? "momentum alcista" : "momentum bajista", cls(R.macd_hist)],
-    ["Retorno 20d", pc(R.ret_20d), MON_NOMBRE(I), cls(R.ret_20d)],
-    A ? ["Retorno 20d USD", pc(A.ret_usd_20d), "en dólares CCL", cls(A.ret_usd_20d)] : ["Retorno 60d", pc(R.ret_60d), MON_NOMBRE(I), cls(R.ret_60d)],
-    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad", nf(R.volat,1)+"%", "anualizada 20d", ""],
-    ["Rango 52 sem.", nf(R.min_52s, R.max_52s < 100 ? 2 : 0) + " – " + nf(R.max_52s, R.max_52s < 100 ? 2 : 0), I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
+    ["RSI 14" + SS, nf(S.rsi,1), S.rsi > 70 ? "sobrecompra" : S.rsi < 30 ? "sobreventa" : "neutral", S.rsi > 70 ? "neg" : S.rsi < 30 ? "pos" : ""],
+    ["MACD hist." + SS, nf(S.macd_hist,2), S.macd_hist > 0 ? "momentum alcista" : "momentum bajista", cls(S.macd_hist)],
+    ["Volumen" + SS, S.vol_rel != null ? nf(S.vol_rel,2) + "x" : "—", "contra su promedio de 20 ruedas", ""],
+    ["Retorno 20 ruedas" + SS, pc(S.ret_20d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_20d)],
+    ["Retorno 60 ruedas" + SS, pc(S.ret_60d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_60d)],
+    ...(O ? [["Volatilidad del último mes" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""]] : []),
+    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad del último mes", nf(R.volat,1)+"%", "anualizada 20d", ""],
+    ["Rango 52 sem." + SS, nf(S.min_52s, S.max_52s < 100 ? 2 : 0) + " – " + nf(S.max_52s, S.max_52s < 100 ? 2 : 0), O ? "mín – máx (USD)" : I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
   ];
   $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");
 
   // monedas
-  const ops = [["ars", I.tipo === "exterior" ? (I.moneda || "USD") : I.tipo === "bono" && I.moneda === "USD" ? "Dólares MEP" : "Pesos"]]; if(A) ops.push(["usd","USD CCL"]); if(P.externo) ops.push(["ext", I.externo + " (USD)"]);
-  moneda = "ars";
-  $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v==="ars"?"on":""}">${esc(t)}</button>`).join("");
+  const ops = [["ars", I.tipo === "exterior" ? (I.moneda || "USD") : I.tipo === "bono" && I.moneda === "USD" ? "Dólares MEP" : O ? "BYMA en pesos" : "Pesos"]]; if(A) ops.push(["usd","USD CCL"]);
+  if(P.externo && O?.simbolo !== I.externo) ops.unshift(["ext", I.externo + " (USD)"]);
+  if(O) ops.unshift(["sen", O.simbolo.replace("-USD", "") + " (USD)"]);
+  moneda = O ? "sen" : "ars";
+  $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v===moneda?"on":""}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); if(!$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv"); });
 
   pintarSeguir();
-  tab("graf"); graficoPrecio(); fuenteGrafico(store.get("ta_fuente_graf") || "propio"); graficosOsc(); graficosArb(); futuro();
-  analisis(); debate(); macro(); noticias(); fundamentos();
+  tab("graf"); graficoPrecio(); fuenteGrafico(store.get("ta_grafico") || "tv"); graficosOsc(); graficosArb(); futuro();
+  analisis(); debate(); macro(); noticias(); fundamentos(); evaluacion(d.plazos ? d.plazo : null);
   window.scrollTo({top:0, behavior:"smooth"});
+}
+
+// ---------- primero el resumen; el resto, si la persona lo pide
+function verDetalle(abrir, callado){
+  const r = $("#resultado"); if(abrir === undefined) abrir = r.classList.contains("corto");
+  r.classList.toggle("corto", !abrir);
+  $("#evMas").textContent = abrir ? "▲ Ver solo el resumen" : "▼ Ver el análisis completo"; $("#evMas").setAttribute("aria-expanded", abrir);
+  if(!callado) store.set("ta_detalle", abrir ? "si" : "no");
+  if(abrir) Object.values(charts).forEach(c => c.resize());
+}
+function irDetalle(t){ verDetalle(true, true); tab(t); $("#tabs").scrollIntoView({behavior:"smooth"}); }
+// ---------- evaluación por plazos (puntaje fijo; la IA lo explica)
+var PLZ = null;
+const evCol = x => x >= 60 ? "#4ade80" : x > 40 ? "#fbbf24" : "#fb7185", evLec = t => `<em style="color:${{"a favor":"#4ade80","en contra":"#fb7185"}[t] || "#fbbf24"}">${esc(t)}</em>`;
+const EV_IC = {tendencia:"📈", empresa:"🏢", precio:"🏷️", contexto:"🌎"};
+const evDatos = (ds, corto) => ds.map(x => `<div class="ev-d"><div class="l"><span>${esc(x.nombre)}</span><b>${esc(x.valor)}</b>${x.lectura ? evLec(x.lectura) : ""}</div>${corto ? "" : `<p>${esc(x.porque)}</p>`}</div>`).join("");
+const evCab = x => `<div class="ev-h"><h4>${EV_IC[x.id]} ${esc(x.nombre)}</h4><b style="color:${evCol(x.puntos)}">${x.puntos}</b><small>/100 · pesa ${nf(x.peso, 0)}%</small></div>`;
+const evIA = (t, tit) => t ? `<div class="ev-ia"><b>🤖 ${tit || "Lo que explica la IA"}</b>${t}</div>` : "";
+function evaluacion(k){
+  const d = RES.decision, nuevo = !!d.plazos;
+  document.querySelectorAll(".ev-si").forEach(x => x.classList.toggle("oculto", !nuevo));
+  document.querySelectorAll(".ev-no").forEach(x => x.classList.toggle("oculto", nuevo));
+  $("#opVieja").classList.toggle("oculto", nuevo); $("#rResumen").classList.toggle("oculto", nuevo);
+  ["evDet", "evMas"].forEach(x => $("#" + x).classList.toggle("oculto", !nuevo)); $("#resultado").classList.toggle("uno", nuevo);
+  verDetalle(nuevo ? store.get("ta_detalle") === "si" : true, true);
+  ["evSimple","evPlazos","evPuntaje","evPrecios","p-pq","p-rie","p-como","evTec","evDeb","evMac","evNot","evFun"].forEach(x => $("#" + x).innerHTML = "");
+  $("#dRiesgo").previousElementSibling.textContent = nuevo ? "🛡️ Cómo lo leería cada perfil de inversor" : "🛡️ Equipo de riesgo";
+  if(!nuevo) return;
+  const antes = PLZ; PLZ = k;
+  const p = d.plazos[k], deIA = k === d.plazo, M = d.moneda, f = d.factor_pesos, dec = d.precio < 5 ? 4 : 2;
+  const pr = x => `${M} ${nf(x, dec)}`, ars = x => f ? `<small>aprox. $ ${nf(x * f, 0)} en BYMA</small>` : "", parte = id => p.partes.find(x => x.id === id);
+  $("#evPlazos").innerHTML = `<div class="ev-pl" role="group" aria-label="Plazo del análisis">${Object.values(d.plazos).map(x => `<button data-k="${x.plazo}" class="${x.plazo === k ? "on" : ""}" aria-pressed="${x.plazo === k}">${esc(x.nombre)}<small class="c-${x.decision}">${x.decision}</small></button>`).join("")}</div>`;
+  document.querySelectorAll("#evPlazos button").forEach(b => b.onclick = () => { const ab = !$("#resultado").classList.contains("corto"); evaluacion(b.dataset.k); verDetalle(ab, true); });
+  $("#rBadge").className = "badge b-" + p.decision; $("#rBadge").textContent = p.decision;
+  $("#rFecha").innerHTML = `a <b style="color:var(--txt);font-size:16px">${esc(p.nombre)}</b><br>${esc(RES.fecha)}${RES.hora_analisis ? " " + esc(RES.hora_analisis) : ""}`;
+  const S = p.simple || {texto: p.resumen, favor: [], contra: []}, plata = x => "$ " + nf(100000 * (1 + x / 100), 0), balance = d.riesgo.datos.find(x => x.nombre === "Próximo balance");
+  $("#evSimple").innerHTML = `<p class="ev-s">${esc(S.texto)}</p>
+    <div class="ev-m"><div><h4>👍 A favor</h4>${S.favor.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div><div><h4>👎 En contra</h4>${S.contra.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div></div>
+    <div class="ev-f"><div><h4>Si ponés $ 100.000 a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
+      <div><h4>Riesgo</h4><b>${esc(d.riesgo.nivel[0] + d.riesgo.nivel.slice(1).toLowerCase())}</b><p>${{BAJO:"Se mueve poco. Igual podés perder plata.", MEDIO:"Se mueve como una empresa grande y conocida.", ALTO:"Sube y baja fuerte. Solo plata que no necesites pronto.", "MUY ALTO":"Se mueve muchísimo. Podés perder una parte grande."}[d.riesgo.nivel]}</p></div>
+      ${p.stop ? `<div><h4>Si decidís comprar</h4><b>Salir si baja a ${pr(p.stop)}</b><p>Sirve para cortar la pérdida en ${nf(p.stop_pct, 0)}%. La página pone el objetivo en ${pr(p.objetivo)}.</p></div>` : p.decision === "VENDER" ? `<div><h4>Qué significa VENDER</h4><b>Si ya la tenés</b><p>Es para evaluar si salir. Si no la tenés, es una señal para esperar.</p></div>` : `<div><h4>Qué significa MANTENER</h4><b>No hacer nada por ahora</b><p>Si ya la tenés, no hay motivo claro para salir. Si no la tenés, no hay apuro.</p></div>`}
+      ${balance ? `<div><h4>Fecha para agendar</h4><b>Balance ${esc(balance.valor)}</b><p>Ese día la empresa muestra sus números y el precio puede saltar.</p></div>` : ""}</div>
+    <div class="ev-ir"><span class="sub">Ver más de:</span>${[["graf","📈 Gráficos"],["pq","🧠 El porqué"],["rie","🛡️ Riesgo"],["fun","🏢 Fundamentos"],["not","📰 Noticias"]].map(([t, n]) => `<button class="btn2" onclick="irDetalle('${t}')">${n}</button>`).join("")}</div>
+    <div class="sub" style="margin-top:14px">Es una evaluación de la página, no una predicción ni un consejo.</div>`;
+  $("#evPuntaje").innerHTML = `<div class="ctit"><h4>El puntaje, a ${esc(p.nombre)}</h4></div><div class="ev-t" style="margin-top:0"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
+    ${p.partes.map(x => `<div class="ev-b"><span>${esc(x.nombre)}</span><i><u style="width:${x.puntos}%;background:${evCol(x.puntos)}"></u></i><b>${x.puntos}</b><span>${esc(x.razon)}</span></div>`).join("")}
+    ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
+  $("#rContexto").innerHTML = ""; $("#rPlazos").innerHTML = "";
+  // precios
+  const R = p.rango, pos = Math.min(96, Math.max(4, (d.precio - R.bajo) / (R.alto - R.bajo) * 100)), chico = p.normal_pct < p.costo_pct;
+  const cambia = Object.entries(p.cambia).map(([c, v]) => `<div class="ev-n"><span>Pasaría a <b class="c-${c}">${c}</b></span><b>${pr(v)}${ars(v)}</b></div>`).join("");
+  $("#evPrecios").innerHTML = `<div class="ctit"><h4>Cuánto se puede mover en ${esc(p.nombre)}</h4></div>
+    <div class="ev-r"><i style="left:${pos}%"></i><em style="left:${pos}%">hoy ${pr(d.precio)}</em></div>
+    <div class="ev-x"><div><b>${pr(R.bajo)}</b><small>${pc(R.bajo_pct, 1)}</small>${ars(R.bajo)}</div><div><b>${pr(R.alto)}</b><small>${pc(R.alto_pct, 1)}</small>${ars(R.alto)}</div></div>
+    <div class="sub" style="margin-top:10px;line-height:1.5">${esc(R.acierto || "Casi 9 de cada 10 veces")} termina adentro de este rango.${R.cola < 20 ? ` En las acciones argentinas las caídas grandes son más comunes: 1 de cada ${R.cola} veces terminó más abajo.` : ""} ${chico ? `Se mueve menos que lo que cuesta comprar y vender (${nf(p.costo_pct, 1)}%).` : `Se mueve más que la comisión (${nf(p.costo_pct, 1)}%), para arriba o para abajo.`}${f ? " Los pesos son al dólar CCL de hoy." : ""}</div>
+    <h4 style="margin:20px 0 4px">${p.decision === "COMPRAR" ? "Niveles para una compra" : p.decision === "VENDER" ? "Si la tenés: evaluar salir" : "Sin operación propuesta por ahora"}</h4>
+    ${p.stop ? `<div class="ev-n"><span>Entrada</span><b>${pr(p.entrada)}${ars(p.entrada)}</b></div>
+      <div class="ev-n"><span>Stop: salir si baja a</span><b class="neg">${pr(p.stop)} (−${nf(p.stop_pct, 1)}%)${ars(p.stop)}</b></div>
+      <div class="ev-n"><span>Objetivo</span><b class="pos">${pr(p.objetivo)} (+${nf(p.objetivo_pct, 1)}%)${ars(p.objetivo)}</b></div>
+      <div class="sub" style="margin:10px 0;line-height:1.5">Si llega al objetivo se gana ${nf(p.ratio, 1)} por cada 1 que se arriesga, ya con comisiones. El stop está más cerca que el objetivo, así que es más común que se toque primero.</div>` : ""}
+    ${cambia ? `<h4 style="margin:18px 0 0">Qué precio cambiaría el cartel</h4>${cambia}<div class="sub" style="margin-top:8px">Si todo lo demás sigue igual.</div>` : `<div class="sub" style="margin-top:12px;line-height:1.5">Un cambio de precio solo no alcanza para cambiar el cartel: tendrían que cambiar también los balances o el contexto.</div>`}`;
+  // el porqué
+  const lis = (t, xs, c) => xs.length ? `<div class="card"><div class="ctit"><h4 class="${c}">${t}</h4></div>${evDatos(xs)}</div>` : "";
+  $("#p-pq").innerHTML = `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>Por qué ${p.decision} a ${esc(p.nombre)}</h4><span class="sub">${p.puntaje} de 100</span></div>
+      <p style="font-size:15px;line-height:1.6;margin:0">${esc(deIA ? d.resumen : p.resumen)}</p>${deIA ? "" : `<div class="sub" style="margin-top:10px">Las explicaciones largas de la IA se escribieron para ${esc(d.plazo_nombre)}. Para tenerlas a ${esc(p.nombre)}, pedí un análisis nuevo con ese plazo.</div>`}</div>
+    <div class="g2">${lis("Lo que más pesa a favor", p.a_favor, "pos")}${lis("Lo que más pesa en contra", p.en_contra, "neg")}</div>
+    <div class="g2">${p.partes.map(x => `<div class="card">${evCab(x)}${deIA ? evIA(esc(d.porque[x.id] || "")) : ""}${evDatos(x.datos)}</div>`).join("")}</div>
+    ${(p.si_pasa || []).length ? `<div class="card" style="margin-top:16px"><div class="ctit"><h4>🔄 Qué lo haría cambiar</h4><span class="sub">hoy: ${p.puntaje} puntos</span></div>${p.si_pasa.map(c => `<div class="ev-n"><span>${esc(c.que)}</span><b>${c.puntaje} puntos <span class="c-${c.decision}">${c.decision}</span></b></div>`).join("")}<div class="sub" style="margin-top:10px;line-height:1.5">Es la misma cuenta, hecha de nuevo con ese dato cambiado y todo lo demás igual. No dice que vaya a pasar.</div></div>` : ""}
+    ${deIA && d.mirar.length ? `<div class="card" style="margin-top:16px"><div class="ctit"><h4>👀 Qué mirar de acá en adelante</h4></div><ul style="margin:0;padding-left:20px;line-height:1.7">${d.mirar.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}`;
+  // riesgo
+  const mal = 100000 * (1 + R.bajo_pct / 100), bien = 100000 * (1 + R.alto_pct / 100), rc = {BAJO:"#4ade80", MEDIO:"#fbbf24", ALTO:"#fb923c", "MUY ALTO":"#fb7185"}[d.riesgo.nivel];
+  $("#p-rie").innerHTML = `<div class="g2"><div class="card"><div class="ev-h"><h4>🛡️ Riesgo</h4><b style="color:${rc}">${esc(d.riesgo.nivel)}</b></div>${evIA(esc(d.porque.riesgo || ""))}${evDatos(d.riesgo.datos)}</div>
+    <div class="card"><div class="ctit"><h4>Con $ 100.000, a ${esc(p.nombre)}</h4></div>
+      <div class="ev-n"><span>Un caso malo (1 de cada ${R.cola || 20} es peor)</span><b class="neg">$ ${nf(mal, 0)}</b></div><div class="ev-n"><span>Un caso bueno (1 de cada 20 es mejor)</span><b class="pos">$ ${nf(bien, 0)}</b></div>
+      <div class="sub" style="margin:10px 0 0;line-height:1.5">Sale del movimiento reciente del activo. ${f ? "Supone que el dólar CCL no cambia. " : ""}No incluye comisiones. En una crisis puede caer más que en el caso malo.</div>
+      ${p.stop ? `<h4 style="margin:22px 0 4px">Cuánto poner para no sufrir de más</h4><div class="sub" style="line-height:1.55">Si no querés perder más de 1% de tu capital cuando se toque el stop, el máximo sería cerca de <b style="color:var(--txt)">${nf(Math.min(100, 100 / p.stop_pct), 0)}%</b> de tu capital en este activo. Con 1.000.000: 1% son 10.000, y el stop está a ${nf(p.stop_pct, 1)}%. Es una cuenta de ejemplo, no una recomendación.</div>` : ""}
+      <h4 style="margin:22px 0 4px">El riesgo no suma ni resta puntos</h4><div class="sub" style="line-height:1.55">Dice cuánto se puede perder, no si conviene. Un activo puede tener buen puntaje y ser muy riesgoso.</div></div></div>`;
+  // cómo calculamos
+  $("#p-como").innerHTML = `<div class="g2"><div class="card"><div class="ctit"><h4>🧮 La cuenta, a ${esc(p.nombre)}</h4></div><div style="overflow:auto"><table class="t"><tr><th>Parte</th><th>Puntos</th><th>Pesa</th><th>Suma</th></tr>${p.partes.map(x => `<tr><td>${esc(x.nombre)}</td><td>${x.puntos}</td><td>${nf(x.peso, 0)}%</td><td>${nf(x.suma, 1)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td></td><td></td><td><b>${p.puntaje}</b></td></tr></table></div>
+      <h4 style="margin:20px 0 6px">Los carteles</h4><div class="ev-esc"><span style="background:#be123c">VENDER<br>0 a 35</span><span style="background:#b45309">MANTENER<br>36 a 64</span><span style="background:#15803d">COMPRAR<br>65 a 100</span></div>
+      <div class="sub" style="line-height:1.6">Son cuentas fijas: con los mismos datos, el resultado es siempre el mismo. La IA explica, pero no puede cambiar el puntaje.</div>
+      <h4 style="margin:20px 0 6px">Por qué cambia con el plazo</h4><div class="sub" style="line-height:1.6">En días o semanas manda cómo viene el precio y el clima del mercado. En meses o un año pesa más si la empresa es buena y si está cara. Por eso el mismo activo puede ser COMPRAR a un año y MANTENER a una semana.</div>
+      <h4 style="margin:20px 0 6px">Qué no suma puntos</h4><div class="sub" style="line-height:1.6">Las noticias, el debate, el riesgo y, en los CEDEARs, los datos de la Argentina. Te los mostramos y explicamos para que decidas mejor. Las comisiones sí cuentan: si se comen la ganancia posible, COMPRAR pasa a MANTENER.</div></div>
+    <div class="card"><div class="ctit"><h4>Qué tan confiable es</h4></div>
+      <div class="ev-d" style="border:0"><div class="l"><span><b>✅ Cuánto se puede mover</b></span></div><p>Comprobado. Lo calibramos con precios de 2010 a 2018 y lo probamos de 2019 a 2026 con 334 empresas de EE.UU.: el precio terminó adentro del rango entre el 86% de las veces (a un año) y el 89% (a un día). En acciones argentinas, cripto y oro acertó menos desde un mes en adelante: unas 8 de cada 10 veces.</p></div>
+      <div class="ev-d"><div class="l"><span><b>⚠️ COMPRAR, MANTENER o VENDER</b></span></div><p>Es una forma ordenada de mirar los datos, no una predicción. En nuestras pruebas no pudimos demostrar que reglas de este tipo elijan mejor que el azar. Usalo para entender el activo y no como única razón para operar.</p></div>
+      <div class="ev-d"><div class="l"><span><b>De dónde salen los datos</b></span></div><p>Precios y balances de Yahoo Finance, completados con la SEC (el organismo que controla la bolsa de EE.UU.). Dólar y riesgo país de ArgentinaDatos. Se analiza siempre el activo original, no el volumen de BYMA.</p></div></div></div>`;
+  // cada pestaña, con su porqué
+  const I = RES.informes || {}, inf = (t, tit) => t ? `<details class="card analista ev-lee"><summary>🤖 ${tit}, explicado por la IA${deIA ? "" : " (a " + esc(d.plazo_nombre) + ")"}</summary><div class="md">${md(t)}</div></details>` : "";
+  const caja = ids => { const xs = ids.map(parte).filter(Boolean); return xs.length ? `<div class="${xs.length > 1 ? "g2" : ""}" style="margin-bottom:16px">${xs.map(x => `<div class="card">${evCab(x)}${evDatos(x.datos)}</div>`).join("")}</div>` : ""; };
+  const poner = (id, a, b) => $("#" + id).innerHTML = a + b;
+  poner("evTec", "", `<div style="margin-top:16px">${caja(["tendencia"])}</div>` + inf(I.tecnico, "El porqué del gráfico"));
+  poner("evFun", caja(["empresa", "precio"]), I.fundamentos ? `<div style="margin-bottom:16px">${inf(I.fundamentos, "El porqué de los fundamentos")}</div>` : "");
+  poner("evNot", `<div class="ev-av" style="margin:0 0 14px">Las noticias no suman ni restan puntos: te avisan qué mirar.${p.evento ? " " + esc(p.evento) : ""}</div>`, I.noticias ? `<div style="margin-bottom:16px">${inf(I.noticias, "Qué significan las noticias")}</div>` : "");
+  poner("evMac", caja(["contexto"]), (I.macro ? `<div style="margin-bottom:16px">${inf(I.macro, "El porqué del contexto")}</div>` : "") + (f ? `<div class="ev-av" style="margin:0 0 14px">Los datos de la Argentina ${d.clase === "argentina" ? "sí cuentan acá: el riesgo país suma o resta en el puntaje." : "no cambian el puntaje, pero sí tus pesos: si el dólar CCL baja, el CEDEAR rinde menos aunque afuera suba."}</div>` : ""));
+  poner("evDeb", `<div class="ev-av" style="margin:0 0 14px">Son dos posturas para pensar: el debate no decide el cartel.</div>`, RES.plan ? `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>🎯 En limpio</h4></div><div class="md">${md(RES.plan)}</div></div>` : "");
+  // los gráficos acompañan al plazo
+  const n = {"1d":21, "1s":21, "1m":63, "3m":126, "6m":260, "1a":260}[k], bt = document.querySelector(`#segRango button[data-n="${n}"]`); if(bt && !bt.classList.contains("on")) bt.click();
+  if(antes !== k && !$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv");
 }
 
 // ---------- gráfico de TradingView (opcional; el propio queda por defecto)
 function simboloTV(){
   const P = RES?.paquete || {}, I = P.instrumento || {ticker: RES?.ticker, tipo: RES?.tipo};
-  if(moneda === "ext" && I.externo) return I.externo;
+  if(moneda === "sen" && P.senales) return tvExterior(P.senales.simbolo);
+  if(moneda === "ext" && I.externo) return tvExterior(I.externo);
   if(I.tipo === "futuro") return "MATBAROFEX:" + String(I.ticker || "").replace("/", "");
   if(I.tipo === "exterior") return tvExterior(I.ticker);
   if(I.tipo === "bono") return "BCBA:" + I.ticker + (I.moneda === "USD" ? "D" : "");
@@ -2642,34 +2830,75 @@ function tvExterior(t){
   for(const [k, v] of Object.entries(suf)) if(t.endsWith(k)) return v + t.slice(0, -k.length);
   return t.replace("-", ".");
 }
+// [stop, objetivo] en texto. Sin operación propuesta no se muestra 0%, que confunde
+function nivelesDe(d){
+  const c = d.decision === "CORTO", f = (p, s) => p && d.niveles !== false ? s + nf(p, 1) + "%" : "—";
+  return [f(d.stop_loss_pct, c ? "+" : "-"), f(d.take_profit_pct, c ? "-" : "+")];
+}
 function MON_NOMBRE(I){ return I && I.moneda && I.moneda !== "ARS" ? "en " + ({USD:"dólares", BRL:"reales", EUR:"euros", JPY:"yenes", GBP:"libras"}[I.moneda] || I.moneda || "dólares") : "en pesos"; }
 function MON_RES(m){ return ({USD:"US$", BRL:"R$", EUR:"€", JPY:"¥", GBP:"£", CHF:"CHF", CAD:"C$", MXN:"MX$"}[m] || "US$"); }
 var TV_SIMBOLO = null;
+// Los indicadores que elige cada persona. TradingView no deja leer lo que se agrega dentro de su gráfico: por eso se eligen acá.
+// [clave, nombre, id de TradingView (@tv-basicstudies: con los "STD;" no siempre aparecen los 5), velas por defecto si se pueden cambiar]
+const TV_IND = [
+  ["ma1", "Media móvil (SMA) 1", "MASimple", 50], ["ma2", "Media móvil (SMA) 2", "MASimple", 200], ["ema", "Media exponencial (EMA)", "MAExp", 21],
+  ["hma", "Media de Hull (HMA)", "hullMA", 55], ["bb", "Bandas de Bollinger", "BB", 20], ["rsi", "RSI", "RSI", 14], ["macd", "MACD", "MACD"],
+  ["est", "Estocástico", "Stochastic"], ["srsi", "RSI estocástico", "StochasticRSI"], ["ichi", "Ichimoku", "IchimokuCloud"], ["adx", "ADX / DMI", "DM"],
+  ["atr", "ATR", "ATR", 14], ["cci", "CCI", "CCI", 20], ["mfi", "Flujo de dinero (MFI)", "MF", 14], ["obv", "OBV (volumen)", "OBV"],
+  ["vwap", "VWAP", "VWAP"], ["sar", "SAR parabólico", "PSAR"], ["piv", "Puntos pivote", "PivotPointsStandard"]];
+const TV_MAX = 5;                                        // el gráfico gratuito muestra hasta 5
+const tvVelas = (x, n) => Number.isInteger(+n) && +n >= 2 && +n <= 500 ? +n : x[3];
+function tvElegidos(){                                   // {clave: velas}
+  let g; try { g = JSON.parse(store.get("ta_tv_ind") || "{}"); } catch(e){ g = {}; }
+  const o = {}; if(!g || typeof g !== "object") return o;
+  TV_IND.filter(x => Object.prototype.hasOwnProperty.call(g, x[0])).slice(0, TV_MAX).forEach(x => o[x[0]] = x[3] ? tvVelas(x, g[x[0]]) : 0);
+  return o;
+}
+function tvEstudios(){ const g = tvElegidos(); return TV_IND.filter(x => x[0] in g).map(x => ({id: x[2] + "@tv-basicstudies", inputs: x[3] ? {length: g[x[0]]} : {}})); }
+function tvLista(){
+  const g = tvElegidos(), n = Object.keys(g).length;
+  if(!$("#tvLista").childElementCount) $("#tvLista").innerHTML = TV_IND.map(x => `<label><input type="checkbox" data-i="${x[0]}">${esc(x[1])}${x[3] ? `<input type="number" data-v="${x[0]}" min="2" max="500" step="1" inputmode="numeric" aria-label="Velas de ${esc(x[1])}">` : ""}</label>`).join("");
+  document.querySelectorAll("#tvLista [data-i]").forEach(i => { i.checked = i.dataset.i in g; i.disabled = !i.checked && n >= TV_MAX; });
+  document.querySelectorAll("#tvLista [data-v]").forEach(i => { i.disabled = !(i.dataset.v in g); i.value = g[i.dataset.v] || TV_IND.find(x => x[0] === i.dataset.v)[3]; });
+  $("#tvCuantos").textContent = n ? "· " + TV_IND.filter(x => x[0] in g).map(x => x[1].replace(/ \(.*$/, "") + (x[3] ? " " + g[x[0]] : "")).join(", ") : "· elegí los tuyos y quedan guardados para todos los activos";
+  $("#tvTope").textContent = n >= TV_MAX ? "Llegaste a 5, el máximo de este gráfico. Para sumar otro, sacá uno." : "";
+}
+document.addEventListener("change", ev => {
+  const i = ev.target.closest && ev.target.closest("#tvLista input"); if(!i) return;
+  const g = tvElegidos(), k = i.dataset.i || i.dataset.v, x = TV_IND.find(y => y[0] === k);
+  if(i.dataset.i){ if(i.checked) g[k] = x[3] || 0; else delete g[k]; } else g[k] = tvVelas(x, i.value);
+  store.set("ta_tv_ind", JSON.stringify(g)); tvLista(); if(RES) fuenteGrafico("tv");
+});
 function fuenteGrafico(f){
   const tv = f === "tv";
   document.querySelectorAll("#segFuente button").forEach(b => b.classList.toggle("on", b.dataset.f === f));
   ["altoPrecio", "bajoVol", "chkOv", "segRango"].forEach(id => $("#" + id).classList.toggle("oculto", tv));
-  $("#tvBox").classList.toggle("oculto", !tv); $("#tvNota").classList.toggle("oculto", !tv);
-  store.set("ta_fuente_graf", f);
+  $("#tvBox").classList.toggle("oculto", !tv); $("#tvNota").classList.toggle("oculto", !tv); $("#tvInd").classList.toggle("oculto", !tv);
   if(!tv){ TV_SIMBOLO = null; $("#tvBox").replaceChildren(); return; }
   const simbolo = simboloTV();
   $("#gTit").textContent = simbolo.replace(":", " · ");
-  if(TV_SIMBOLO === simbolo && $("#tvBox").childElementCount) return;
-  TV_SIMBOLO = simbolo;
+  const vela = {"1d":"60", "1s":"240", "1a":"W"}[PLZ] || "D";       // la vela acompaña al plazo elegido
+  const studies = tvEstudios(), clave = simbolo + vela + JSON.stringify(studies);
+  tvLista(); $("#tvAbrir").href = "https://es.tradingview.com/chart/?symbol=" + encodeURIComponent(simbolo);
+  if(TV_SIMBOLO === clave && $("#tvBox").childElementCount) return;
+  TV_SIMBOLO = clave;
+  const abajo = ["rsi", "macd", "est", "srsi", "adx", "atr", "cci", "mfi", "obv"].filter(k => k in tvElegidos()).length;
+  $("#tvBox").style.height = 520 + Math.max(0, abajo - 1) * 110 + "px";       // los que van en su propio panel necesitan lugar
   const caja = document.createElement("div"); caja.className = "tradingview-widget-container"; caja.style.height = "100%";
   const w = document.createElement("div"); w.className = "tradingview-widget-container__widget"; w.style.height = "calc(100% - 26px)";
   const cr = document.createElement("div"); cr.className = "tradingview-widget-copyright sub"; cr.style.marginTop = "6px";
   const a = document.createElement("a"); a.href = "https://es.tradingview.com/"; a.target = "_blank"; a.rel = "noopener nofollow"; a.textContent = "Gráfico de TradingView"; cr.appendChild(a);
   const sc = document.createElement("script"); sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"; sc.async = true;
-  sc.textContent = JSON.stringify({autosize:true, symbol: simbolo, interval:"D", timezone:"America/Argentina/Buenos_Aires", theme:"dark", style:"1",
-    locale:"es", allow_symbol_change:true, calendar:false, hide_volume:false, support_host:"https://www.tradingview.com"});
+  sc.textContent = JSON.stringify({autosize:true, symbol: simbolo, interval: vela, timezone:"America/Argentina/Buenos_Aires", theme:"dark", style:"1",
+    locale:"es", allow_symbol_change:true, calendar:false, hide_volume:false, support_host:"https://www.tradingview.com", ...(studies.length ? {studies} : {})});
   caja.append(w, cr, sc); $("#tvBox").replaceChildren(caja);
 }
-document.addEventListener("click", ev => { const b = ev.target.closest("#segFuente button"); if(b && RES) fuenteGrafico(b.dataset.f); });
+document.addEventListener("click", ev => { const b = ev.target.closest("#segFuente button"); if(b && RES){ store.set("ta_grafico", b.dataset.f); fuenteGrafico(b.dataset.f); } });
 
 function graficoPrecio(){
   const P = RES.paquete || {}; let src = P.precio, tit = P.instrumento?.tipo === "exterior" ? `${P.instrumento.ticker} en ${P.instrumento.moneda || "USD"}` : P.instrumento?.tipo === "bono" ? `${P.instrumento.ticker}D en dólares MEP (cada 100 VN)` : `${P.instrumento?.ticker} en pesos (BYMA)`, fx = 2;
   if(moneda === "ext" && P.externo){ src = P.externo; tit = `${P.instrumento.externo} en EE.UU. (USD)`; }
+  if(moneda === "sen" && P.senales){ src = P.senales.precio; tit = `${P.senales.nombre} (dólares)`; }
   if(!src){ $("#gTit").textContent = P.instrumento?.tipo === "bono" ? "Este bono no tiene una serie de precios gratuita: el análisis se hace sobre su tasa (mirá la pestaña Fundamentos)" : "Sin datos de precio"; return; }
   const n = rango, f = ult(src.fechas, n);
   let close = ult(src.close, n);
@@ -2689,13 +2918,18 @@ function graficoPrecio(){
     mk("cPrecio", {type:"line", data:{labels:f, datasets:ds}, options:{maintainAspectRatio:false, scales: escalas({ticks:{callback: v => nf(v, v < 100 ? 2 : 0)}}), plugins:{legend:{position:"top", align:"end"}, tooltip:{callbacks:{label: c => ` ${c.dataset.label}: ${nf(c.parsed.y, fx)}`}}}}});
   }
   $("#gTit").textContent = tit;
-  const vs = ult(src.volumen, n), cl = ult(src.close, n);
-  mk("cVol", {type:"bar", data:{labels:f, datasets:[{label:"Volumen", data: vs, backgroundColor: cl.map((c,i) => i && c < cl[i-1] ? "rgba(244,63,94,.45)" : "rgba(34,197,94,.45)"), borderWidth:0}]},
+  const SV = P.senales, vPor = {};
+  if(SV) SV.precio.fechas.forEach((x, i) => vPor[x] = SV.precio.volumen[i]);
+  const vs = SV ? f.map(x => vPor[x] ?? null) : ult(src.volumen, n), cl = ult(src.close, n);
+  mk("cVol", {type:"bar", data:{labels:f, datasets:[{label: SV ? "Volumen de " + SV.simbolo : "Volumen", data: vs, backgroundColor: cl.map((c,i) => i && c < cl[i-1] ? "rgba(244,63,94,.45)" : "rgba(34,197,94,.45)"), borderWidth:0}]},
     options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{grid:{color:C.grid}, ticks:{maxTicksLimit:3, callback: v => v >= 1e6 ? (v/1e6).toFixed(1)+"M" : v >= 1e3 ? (v/1e3).toFixed(0)+"k" : v}}}}});
 }
 
 function graficosOsc(){
-  const s = (RES.paquete || {}).precio; if(!s) return; const n = 126, f = ult(s.fechas, n);
+  const s = (RES.paquete || {}).senales?.precio || (RES.paquete || {}).precio; if(!s) return; const n = 126, f = ult(s.fechas, n);
+  const deQue = (RES.paquete || {}).senales?.nombre;
+  $("#rsiSub").textContent = (deQue ? deQue + " · " : "") + ">70 sobrecompra · <30 sobreventa";
+  $("#macdSub").textContent = deQue || "histograma, MACD y señal";
   mk("cRsi", {type:"line", data:{labels:f, datasets:[
     {label:"RSI", data: ult(s.rsi, n), borderColor:C.vio, borderWidth:2, pointRadius:0},
     {label:"70", data: f.map(() => 70), borderColor:"rgba(244,63,94,.5)", borderDash:[5,4], borderWidth:1, pointRadius:0},
@@ -2732,7 +2966,7 @@ function futuro(){
 
 function analisis(){
   $("#aPlan").innerHTML = md(RES.plan); $("#aTrader").innerHTML = md(RES.propuesta_trader);
-  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro:["🇦🇷","Analista macro argentino"]};
+  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro: ["cedear", "exterior"].includes(RES.tipo) ? ["🌎","Analista macro"] : ["🇦🇷","Analista macro argentino"]};
   $("#aInformes").innerHTML = Object.entries(RES.informes || {}).map(([k,v]) => `<div class="card analista"><h4>${N[k]?.[0]||""} ${N[k]?.[1]||k}</h4><div class="md">${md(v)}</div></div>`).join("");
 }
 
@@ -2988,7 +3222,7 @@ async function cargarMercado(){
 function pintarSeguir(){
   const tk = RES?.paquete?.instrumento?.ticker || RES?.ticker; if(!tk) return;
   const av = RES.avance;
-  $("#rAvance").innerHTML = av?.texto ? `<div class="avance">📈 <b>Avance de tu estrategia.</b> ${esc(av.texto)}${av.stop_tocado ? " ⚠️ Tocó el stop loss anterior." : ""}${av.objetivo_tocado ? " 🎯 Llegó al objetivo anterior." : ""}</div>` : "";
+  $("#rAvance").innerHTML = av?.texto ? `<div class="avance">📈 <b>Desde tu último análisis.</b> ${esc(av.texto)}</div>` : "";
   const seguido = (USR.lista || []).includes(tk);
   $("#rSeguir").innerHTML = seguido
     ? `<div class="seguir-cta">⭐ Seguís <b>${esc(tk)}</b>: te llega el avance por mail. En Mis estrategias elegís cada cuánto. <button class="mini" onclick="vista('estrategias')">Ver mis estrategias</button></div>`
@@ -3633,17 +3867,20 @@ function compartirAnalisis(){
   if(!RES || !RES.decision){ toast("Primero corré o abrí un análisis"); return; }
   const d = RES.decision, P = RES.paquete || {}, R = P.resumen || {}, I0 = P.instrumento || {};
   compartirImagen("analisis-" + RES.ticker, "Análisis de " + RES.ticker, "Mesa de agentes de IA · " + (RES.fecha || ""), (g, A) => {
-    const colorD = {COMPRAR:"#16a34a", LARGO:"#16a34a", VENDER:"#e11d48", CORTO:"#e11d48"}[d.decision] || "#b45309";
+    const cartel = d.plazos ? d.plazos[PLZ || d.plazo].decision : d.decision;
+    const colorD = {COMPRAR:"#16a34a", LARGO:"#16a34a", VENDER:"#e11d48", CORTO:"#e11d48"}[cartel] || "#b45309";
     g.fillStyle = colorD; g.beginPath(); g.roundRect(A.x, A.y, 360, 90, 20); g.fill();
-    g.fillStyle = "#fff"; g.font = "800 46px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText(d.decision, A.x + 180, A.y + 47); g.textAlign = "left";
-    if(R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText((I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
-    const kp = [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", "-" + nf(d.stop_loss_pct, 1) + "%"], ["Objetivo", "+" + nf(d.take_profit_pct, 1) + "%"], ["Horizonte", d.horizonte_dias + " días"]];
+    g.fillStyle = "#fff"; g.font = "800 46px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.fillText(cartel, A.x + 180, A.y + 47); g.textAlign = "left";
+    const RO = P.senales?.resumen;
+    if(RO || R.ultimo){ g.fillStyle = "#e6e9f5"; g.font = "700 44px JetBrains Mono, monospace"; g.fillText(RO ? "US$ " + nf(RO.ultimo, 2) : (I0.tipo === "exterior" ? MON_RES(I0.moneda) : "$") + " " + nf(R.ultimo, 2), A.x + 400, A.y + 47); }
+    const EV = d.plazos && d.plazos[PLZ || d.plazo];
+    const kp = EV ? [["Plazo", EV.nombre], ["Puntaje", EV.puntaje + "/100"], ["Riesgo", d.riesgo.nivel], ["Rango", `${nf(EV.rango.bajo_pct,0)}% a +${nf(EV.rango.alto_pct,0)}%`]] : [["Exposición", Math.round(d.exposicion * 100) + "%"], ["Stop", nivelesDe(d)[0]], ["Objetivo", nivelesDe(d)[1]], ["Horizonte", d.horizonte_dias + " días"]];
     kp.forEach(([k, v], i) => { const x = A.x + i * (A.w / 4);
       g.fillStyle = "rgba(255,255,255,.05)"; g.beginPath(); g.roundRect(x, A.y + 130, A.w / 4 - 16, 120, 16); g.fill();
       g.fillStyle = "#aab1cf"; g.font = "400 22px Inter, system-ui, sans-serif"; g.fillText(k, x + 20, A.y + 168);
       g.fillStyle = "#e6e9f5"; g.font = "800 38px Inter, system-ui, sans-serif"; g.fillText(v, x + 20, A.y + 220); });
     g.fillStyle = "#e6e9f5"; g.font = "400 30px Inter, system-ui, sans-serif";
-    const palabras = String(d.resumen || "").split(/\s+/); let linea = "", y = A.y + 320, n = 0;
+    const palabras = String((d.plazos && PLZ && PLZ !== d.plazo ? d.plazos[PLZ].resumen : d.resumen) || "").split(/\s+/); let linea = "", y = A.y + 320, n = 0;
     for(const p of palabras){ if(g.measureText(linea + p).width > A.w){ g.fillText(linea, A.x, y); y += 44; linea = ""; if(++n >= 12) break; } linea += p + " "; }
     if(n < 12 && linea) g.fillText(linea, A.x, y);
   });
@@ -3665,7 +3902,7 @@ async function cargarEstrategias(){
     if(h.length >= 2 && h[0].precio && u.precio){ const v = (u.precio / h[0].precio - 1) * 100; av = `<div class="avance">Desde que lo seguís (${fc(h[0].fecha)}) el precio ${v >= 0 ? "subió" : "bajó"} <b class="${cls(v)}">${nf(Math.abs(v),1)}%</b> en pesos. ${h.length} análisis guardados.</div>`; }
     return `<div class="est-card"><div class="est-cab">
         <div><h3>${esc(s.ticker)} ${u ? `<span class="bd ${esc(u.decision)}">${esc(u.decision)}</span>` : ""}</h3>
-          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · ${s.tipo === "exterior" ? MON_RES(s.ticker.endsWith(".SA") ? "BRL" : s.ticker.endsWith(".T") ? "JPY" : /\.(DE|PA|AS|MI|MC|BR|HE|IR)$/.test(s.ticker) ? "EUR" : "USD") : "$"} ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% · stop -${nf(u.stop,1)}% · objetivo +${nf(u.objetivo,1)}%` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
+          <div class="sub" style="margin-top:4px">${u ? `Último análisis ${fc(u.fecha)} · ${s.tipo === "exterior" ? MON_RES(s.ticker.endsWith(".SA") ? "BRL" : s.ticker.endsWith(".T") ? "JPY" : /\.(DE|PA|AS|MI|MC|BR|HE|IR)$/.test(s.ticker) ? "EUR" : "USD") : "$"} ${nf(u.precio)} · exposición ${Math.round((u.exposicion||0)*100)}% ${u.stop ? ` · stop -${nf(u.stop,1)}%` : ""}${u.stop && u.objetivo ? ` · objetivo +${nf(u.objetivo,1)}%` : ""}` : "Todavía sin análisis: se hace en el próximo mail, o tocá Analizar ahora."}</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${u ? `<a class="btn2" style="text-decoration:none" href="?r=${esc(u.id)}">📄 Último informe</a>` : ""}<button class="btn2" onclick="analizarTk('${esc(s.ticker)}', '${s.tipo === "exterior" ? "exterior" : ""}')">🔍 Analizar ahora</button><button class="btn2" onclick="dejarSeguir('${esc(s.ticker)}')">✕</button></div></div>
       ${u?.resumen ? `<div class="sub" style="margin-top:10px;line-height:1.55;color:var(--txt)">${esc(u.resumen)}</div>` : ""}
       ${av}

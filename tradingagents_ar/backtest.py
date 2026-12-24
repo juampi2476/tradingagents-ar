@@ -113,12 +113,12 @@ def correr(ticker: str, desde: str, hasta: str, cada_n_ruedas: int = 5, tipo: st
 
     agente = TradingAgentsAR(proveedor=proveedor, verbose=False)
     objetivo, stops, registro = {}, {}, []
-    pos = 0.0
+    pos, niv = 0.0, (None, None)
     for k, f in enumerate(df.index):
         if k % cada_n_ruedas:
             continue
         fs = f.strftime("%Y-%m-%d")
-        clave = f"decision|{inst.ticker}|{fs}|{agente.llm.proveedor}|{CONFIG['calidad']}"
+        clave = f"decision_v2|{inst.ticker}|{fs}|{agente.llm.proveedor}|{CONFIG['calidad']}"
         res = cacheado(clave, lambda: agente.decidir(inst.ticker, fs, inst.tipo, pos), ttl_horas=24 * 365)
         dec = res["decision"]
         if dec["decision"] in ("COMPRAR", "LARGO"):
@@ -128,7 +128,11 @@ def correr(ticker: str, desde: str, hasta: str, cada_n_ruedas: int = 5, tipo: st
         elif dec["decision"] in ("VENDER", "NEUTRAL"):
             pos = 0.0
         objetivo[f] = pos
-        stops[f] = (dec["stop_loss_pct"], dec["take_profit_pct"]) if pos else (None, None)
+        if dec.get("niveles"):
+            niv = (dec["stop_loss_pct"], dec["take_profit_pct"])
+        elif not pos:                 # en un "mantener" con posición siguen valiendo los niveles de cuando se compró
+            niv = (None, None)
+        stops[f] = niv
         registro.append({"fecha": fs, **{k2: v for k2, v in dec.items()}})
         print(f"{fs}  {dec['decision']:<8} exp {dec['exposicion']:.0%}  {dec['resumen'][:90]}")
 

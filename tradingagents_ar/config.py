@@ -29,6 +29,8 @@ CONFIG = {
     # Si una IA falla del todo (clave mala, sin crédito), usar otra configurada
     "respaldo_automatico": True,
     "temperatura": 0.2,
+    # cuántas veces estima el gestor (se promedian). Más = más estable y más consumo de IA
+    "estimaciones_gestor": int(os.getenv("TA_ESTIMACIONES", "3")),
 
     # ---------------- Debates ----------------
     "rondas_debate_inversion": 2,   # alcista vs bajista

@@ -42,9 +42,10 @@ class PedidoBase(BaseModel):
     límites (max/min con NaN no acotan) o conversiones a entero (int(inf) → error 500)."""
     model_config = ConfigDict(allow_inf_nan=False)
 
+from tradingagents_ar.agentes import puntaje
 from tradingagents_ar import CONFIG
 from tradingagents_ar.agentes.grafo import TradingAgentsAR
-from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver
+from tradingagents_ar.instrumentos import CEDEARS, LOCALES_ADR, LOCALES_SIN_ADR, NOMBRES, resolver, resolver_analisis
 from tradingagents_ar import quant as quant_mod, quant_envio, mercado_ar
 from tradingagents_ar import notificar, reporte_mail
 from tradingagents_ar import llm as motor_ia
@@ -116,6 +117,7 @@ class Pedido(PedidoBase):
     tipo: Optional[str] = None
     clave: Optional[str] = ""
     ia: Optional[str] = "auto"
+    plazo: Optional[str] = None      # 1d, 1s, 1m, 3m, 6m o 1a (ver agentes/puntaje.py)
     modo: Optional[str] = "rapido"   # "rapido" o "completo" (como el paper)
 
 
@@ -136,7 +138,7 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
     try:
         res = seguimiento.analizar_para(email_usuario, ped.ticker, ped.tipo or None, _hoy(), progreso=progreso,
                                         proveedor=ped.ia or None,
-                                        modo="completo" if ped.modo == "completo" else "rapido")
+                                        modo="completo" if ped.modo == "completo" else "rapido", plazo=ped.plazo)
         res["duracion_seg"] = round(time.time() - t["inicio"], 1)
         id_ = res["id"]
         t["id_reporte"] = id_
@@ -157,6 +159,10 @@ def _correr(id_: str, ped: Pedido, url_base: str, email_usuario: Optional[str] =
         t["estado"] = "listo"
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
+        try:
+            planes.devolver_analisis(email_usuario)       # si falló, no se descuenta del plan
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
         t["estado"] = "error"
         t["error"] = str(e)
 
@@ -321,6 +327,8 @@ def analizar(ped: Pedido, request: Request):
         raise HTTPException(400, "Ticker inválido.")
     if ped.tipo not in (None, "", "cedear", "local", "futuro", "exterior", "bono"):
         raise HTTPException(400, "Tipo inválido.")
+    if ped.plazo not in (None, "", *puntaje.PLAZOS):
+        raise HTTPException(400, "Plazo inválido.")
     if not ped.tipo:
         ped.tipo = _detectar_tipo(ped.ticker)
     url_base = os.getenv("PUBLIC_URL") or str(request.base_url)
@@ -336,7 +344,7 @@ def _encolar(ped: Pedido, email_usuario: Optional[str], url_base: str) -> dict:
         if (ped.ia or "auto") not in validas:
             raise HTTPException(400, "Esa IA no está configurada en el servidor.")
         if len(validas) == 1:
-            raise HTTPException(503, "El servidor no tiene ninguna IA configurada todavía.")
+            raise HTTPException(409, "Esta versión no tiene ninguna IA configurada: no se puede pedir un análisis.")
     planes.consumir_analisis(email_usuario)      # límite mensual del plan (solo con los planes activos)
     try:
         with LOCK:
@@ -349,7 +357,7 @@ def _encolar(ped: Pedido, email_usuario: Optional[str], url_base: str) -> dict:
             en_curso = sum(1 for t in TRABAJOS.values() if t["estado"] in ("en_cola", "corriendo"))
             if en_curso >= 6:
                 raise HTTPException(429, "Hay muchos análisis en curso. Probá en unos minutos.")
-        inst = resolver(ped.ticker, ped.tipo or None)
+        inst = resolver_analisis(ped.ticker, ped.tipo or None)
     except Exception:
         planes.devolver_analisis(email_usuario)
         raise
