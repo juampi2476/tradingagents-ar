@@ -65,6 +65,9 @@ class Instrumento:
         if self.tipo == "bono":
             from .bonos import SOBERANOS
             return "USD" if self.ticker in SOBERANOS else "ARS"
+        if self.tipo == "futuro":
+            from .datos.rofex import en_dolares
+            return "USD" if en_dolares(self.ticker) else "ARS"
         if self.tipo != "exterior":
             return "ARS"
         return moneda_exterior(self.ticker)

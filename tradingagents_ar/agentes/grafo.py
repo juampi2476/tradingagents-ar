@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import CONFIG
-from ..instrumentos import Instrumento, resolver, resolver_analisis
+from ..instrumentos import LOCALES_ADR, LOCALES_SIN_ADR, Instrumento, resolver, resolver_analisis
 from ..llm import LLM, extraer_json
 from ..datos import contexto, fundamentales, macro, mercado, noticias, rofex
 from . import decision as D
@@ -120,7 +120,7 @@ class TradingAgentsAR:
                 return renta_fija.reporte(ficha)
             if inst.es_futuro:
                 sub = inst.ticker.split("/")[0]
-                ref = resolver(sub) if sub not in ("DLR",) and "." not in sub else None
+                ref = resolver(sub) if sub in LOCALES_ADR or sub in LOCALES_SIN_ADR else None
                 return fundamentales.reporte_fundamental(ref, fecha) if ref else \
                     "Derivado de tipo de cambio/commodity: ver macro."
             fondo, que = contexto.serie_de_fondo(inst)
@@ -175,7 +175,7 @@ class TradingAgentsAR:
         d = self._datos(inst, fecha)
         orig = d["original"]
         if (d["df"] is None or d["df"].empty) and not orig and not inst.es_bono:
-            raise ValueError(f"No encontré precios para {inst.ticker}. Revisá el ticker.")
+            raise ValueError(rofex.sin_precio(inst.ticker, fecha) if inst.es_futuro else f"No encontré precios para {inst.ticker}. Revisá el ticker.")
         sc = d["puntaje"]
         pedido, plazo = plazo, plazo if plazo in S.PLAZOS else S.DEFECTO
         cal = None
@@ -353,6 +353,14 @@ class TradingAgentsAR:
                 break
         if not dec:       # mejor avisar que inventar un "mantener"
             raise ValueError("La IA no devolvió una decisión que se pueda leer. Probá de nuevo en unos minutos.")
+        v = rofex.vencimiento(inst.ticker) if inst.es_futuro else None
+        if v:                   # un contrato que vence en semanas no tiene largo plazo ni un horizonte más allá de esa fecha
+            faltan = max(1, (v - pd.Timestamp(fecha).date()).days)
+            dec["horizonte_dias"] = min(dec["horizonte_dias"], faltan)
+            if faltan < 300:
+                dec["largo_plazo"] = {}
+                dec.pop("escenarios_largo", None)
+                dec.pop("sesgo_largo", None)
         # con esto, dentro de 20 ruedas se puede controlar si acertó
         dec["medicion"] = {"simbolo": inst.yahoo_local, "precio": ultimo, "umbral_pct": vara["umbral"],
                            "ruedas": contexto.RUEDAS_MES, "historia": vara["historia"], "version": VERSION_ANALISIS}

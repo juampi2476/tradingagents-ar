@@ -18,7 +18,7 @@ PROB_ACCION = 0.5       # comprar pide 50% de suba (vender, 50% de baja)...
 VENTAJA = 0.2           # ...y 20 puntos más que lo contrario
 VENTAJA_SESGO = 0.15    # con menos convicción que eso se espera, pero se dice para qué lado se inclina
 MIN_PROB = 0.4          # menos que esto no es "lo más probable"
-COSTO = {"exterior": 0.4}          # % ida y vuelta; el resto de los activos, 1,2 %
+COSTO = {"exterior": 0.4, "futuro": 0.1}          # % ida y vuelta; el resto de los activos, 1,2 %
 
 
 def numero(x):
