@@ -517,7 +517,7 @@ def riesgo(larga: pd.Series | None, spy: pd.Series | None, ins: dict, extra: dic
     return {"nivel": nivel, "volatilidad": round(vol, 1), "datos": datos}
 
 
-def historia(c: pd.Series | None, moneda: str, nombre: str = "", anos: int = 5) -> dict | None:
+def historia(c: pd.Series | None, moneda: str, nombre: str = "", anos: int = 5, negocio: bool = True) -> dict | None:
     """El precio de hoy contra el de los últimos años: promedio, máximo y mínimo. Informa, no suma ni resta puntos: hasta 6 meses, haber caído mucho
     casi no cambió lo que pasó después. None con menos de dos años de precios: no hay historia con qué comparar."""
     c = c.dropna() if c is not None else pd.Series(dtype=float)
@@ -535,7 +535,7 @@ def historia(c: pd.Series | None, moneda: str, nombre: str = "", anos: int = 5) 
     texto = (f"{nombre + ': h' if nombre else 'H'}oy vale {p(hoy)}. En los últimos {n} años valió {p(prom)} en promedio. "
              + (f"Su máximo fue {p(alto)} ({c.idxmax():%m/%Y}): está {_d(-techo, 0)}% más abajo." if techo <= -1 else "Está en su precio más alto de ese tiempo."))
     ojo = {"abajo": "Que esté por debajo no asegura que suba: puede seguir bajando.", "cerca": "",
-           "arriba": "Que esté por encima no quiere decir que esté caro: si el negocio crece, el precio suele subir con los años."}[donde]
+           "arriba": "Que esté por encima no quiere decir que esté caro" + (": si el negocio crece, el precio suele subir con los años." if negocio else ", ni que vaya a bajar.")}[donde]
     return {"donde": donde, "titulo": titulo, "texto": texto, "ojo": (ojo + " No cambia el puntaje.").strip(), "anos": n, "hoy": hoy, "promedio": prom,
             "maximo": alto, "minimo": bajo, "vs_promedio": round(dif, 1), "vs_maximo": round(techo, 1)}
 

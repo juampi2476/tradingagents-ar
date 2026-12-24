@@ -58,7 +58,8 @@ def reunir(inst, d: dict, fecha: str) -> dict:
     ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
     # la serie larga tiene que ser del mismo precio que se muestra arriba
     igual = len(larga) and abs(float(larga.iloc[-1]) / float(c.iloc[-1]) - 1) < .1
-    ins["historia"] = S.historia(larga if igual else None, moneda, (orig.get("nombre") or "").split(" en ")[0] if orig else "")
+    ins["historia"] = S.historia(larga if igual else None, moneda, (orig.get("nombre") or "").split(" en ")[0].split(" (")[0] if orig else "",
+                                 negocio=ctx["clase"] not in ("cripto", "oro", "etf"))
     ins["balance"] = contexto.balance_en_dias(fondo, fecha) if ctx["clase"] in ("empresa", "argentina") else None
     return ins
 
