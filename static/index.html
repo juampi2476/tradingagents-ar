@@ -10,6 +10,7 @@
 <script src="static/vendor/chart.umd.min.js"></script>
 <script src="static/vendor/marked.min.js"></script>
 <script src="static/vendor/purify.min.js"></script>
+<script src="static/oficina.js" defer></script>
 <style>
 :root{
   --bg:#070b17; --bg2:#0c1224; --card:#111933; --card2:#151f3d; --borde:rgba(148,163,255,.12);
@@ -59,6 +60,7 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 
 /* progreso */
 #progreso{display:none;margin-bottom:18px}
+.ofi{position:relative;height:clamp(330px,52vh,520px);margin:14px 0 4px;border-radius:18px;overflow:hidden;border:1px solid var(--borde);background:radial-gradient(900px 520px at 50% 55%,#18214d,#070b17 78%)}.ofi canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}.ofi-f{position:absolute;left:12px;right:12px;bottom:12px;max-width:420px;background:rgba(17,25,51,.97);border:1px solid var(--borde);border-radius:16px;padding:14px 16px;font-size:14.5px;line-height:1.5}.ofi-f b{font-size:17px;display:block}.ofi-f button{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;background:none;color:var(--txt);font-size:18px;cursor:pointer}.ofi-s{text-align:center;font-weight:700;font-size:17px;min-height:26px;margin-top:10px}
 .etapas{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:14px 0}
 @media(max-width:700px){.etapas{grid-template-columns:repeat(4,1fr)}}
 .et{border:1px solid var(--borde);border-radius:12px;padding:10px;text-align:center;font-size:12px;color:var(--dim);background:rgba(255,255,255,.02);transition:.3s}
@@ -1407,6 +1409,8 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
   <section class="card" id="progreso">
     <div class="ctit"><h4 id="progTit">Analizando…</h4><span class="sub" id="crono">0 s</span></div>
     <div class="barra"><i id="barra"></i></div>
+    <div class="ofi oculto" id="ofi"><canvas id="ofiC" role="img" aria-label="Los agentes trabajando en el análisis"></canvas><div class="ofi-f oculto" id="ofiF"><button type="button" aria-label="Cerrar" onclick="ofiCerrar()">✕</button><b id="ofiN"></b><span id="ofiQ"></span></div></div>
+    <div class="ofi-s oculto" id="ofiS" aria-live="polite"></div>
     <div class="etapas" id="etapas"></div>
     <div class="log" id="log"></div>
   </section>
@@ -2626,11 +2630,24 @@ function arrancarProgreso(tk, mail){
   $("#progreso").style.display = "block"; $("#log").innerHTML = ""; $("#barra").style.width = "3%";
   $("#progTit").innerHTML = `<span class="spin"></span>Analizando <b>${esc(tk)}</b> · el informe va a llegar a ${esc(mail)}`;
   document.querySelectorAll(".et").forEach(e => e.className = "et");
-  t0 = Date.now(); clearInterval(timer);
+  ofiArrancar(); if(innerWidth < 900) $("#progreso").scrollIntoView({block: "start"}); t0 = Date.now(); clearInterval(timer);
   timer = setInterval(() => $("#crono").textContent = Math.round((Date.now()-t0)/1000) + " s", 1000);
   sondear();
 }
 
+// ---------- la oficina: se mueve con los pasos reales del análisis. Los globos dicen qué está haciendo cada uno, no resultados
+let OFI = null, ofiCola = [], ofiReloj = 0;
+const OFI_DICE = [[/puntaje/i, "calculo", "Calculo el puntaje de cada plazo"], [/descargando/i, "robot", "Bajo precios, balances y noticias"], [/4 analistas/i, "fundamentos", "Leo los balances"], [/alcista/i, "alcista", "Busco los mejores motivos a favor"], [/bajista/i, "bajista", "Busco los mejores motivos en contra"], [/moderador|facilitador/i, "bajista", "A ver quién convenció"], [/trader|niveles/i, "trader", "Reviso los precios"], [/agresivo, neutral/i, "neutral", "Cada uno lo mira a su manera"], [/agresivo/i, "agresivo", "¿Y si me la juego?"], [/conservador/i, "conservador", "¿Cuánto se puede perder?"], [/neutral/i, "neutral", "Busco el punto medio"], [/porqué|gestor/i, "gestor", "Lo escribo fácil"], [/informe/i, "gestor", "Armo los gráficos"]];
+const OFI_SUB = {datos:"Juntando los datos", analistas:"Cuatro analistas trabajan a la vez", debate:"Uno a favor y uno en contra", trader:"El trader revisa los precios", riesgo:"Tres miradas sobre el riesgo", gestor:"El gestor escribe el porqué", final:"Armando tu informe"};
+function ofiArrancar(){
+  clearInterval(ofiReloj); ofiCola = []; const hay = typeof crearOficina === "function"; ["ofi", "ofiS"].forEach(x => $("#" + x).classList.toggle("oculto", !hay)); if(!hay) return;
+  try { if(!OFI) OFI = crearOficina($("#ofiC"), {tocar: g => { if(!g) return ofiCerrar(); $("#ofiF").classList.remove("oculto"); $("#ofiN").textContent = g.n; $("#ofiQ").textContent = g.que; OFI.foco(g.id); }}); OFI.reiniciar(); OFI.medir(); }
+  catch(e){ OFI = null; ["ofi", "ofiS"].forEach(x => $("#" + x).classList.add("oculto")); return; }      // si el dibujo falla, el análisis sigue igual
+  $("#ofiF").classList.add("oculto"); $("#ofiS").textContent = "Tu análisis está por empezar";
+  ofiReloj = setInterval(() => { const p = ofiCola.shift(); if(!p || !OFI) return; OFI.evento(p.etapa === "final" ? "gestor" : p.etapa, p.texto); const d = OFI_DICE.find(([r]) => r.test(p.texto)); if(d) OFI.decir(d[1], d[2], 3.4, d[1] === "alcista" ? "#15803d" : d[1] === "bajista" ? "#be123c" : undefined); $("#ofiS").textContent = OFI_SUB[p.etapa] || p.texto; }, 1500);
+}
+function ofiPaso(ps){ if(!OFI) return; ofiCola.push(...ps.filter(p => p.etapa && p.texto)); if(ofiCola.length > 5) ofiCola = ofiCola.slice(-4); }      // si vienen muchos juntos, no se atrasa
+function ofiCerrar(){ $("#ofiF").classList.add("oculto"); OFI && OFI.seguir(); }
 async function sondear(){
   try {
     const r = await fetch(`api/estado/${ID}?desde=${nPasos}`);
@@ -2639,14 +2656,15 @@ async function sondear(){
     if(r.ok) conexionAviso("");
     if(!r.ok) throw new Error(j.detail);
     j.pasos.forEach(p => { $("#log").insertAdjacentHTML("beforeend", `<div>${esc(p.texto)} <span style="color:var(--dim)">· ${p.t}s</span></div>`); });
-    nPasos = j.n_pasos; $("#log").scrollTop = 1e6;
+    ofiPaso(j.pasos); nPasos = j.n_pasos; $("#log").scrollTop = 1e6;
     if(j.etapa){ const i = ETAPAS.findIndex(e => e[0] === j.etapa);
       ETAPAS.forEach(([k],n) => { const el = $("#et-"+k); el.className = "et" + (n < i ? " ok" : n === i ? " act" : ""); });
       $("#barra").style.width = Math.max(5, (i+1)/ETAPAS.length*100) + "%"; }
     if(j.estado === "listo"){ clearInterval(timer); ETAPAS.forEach(([k]) => $("#et-"+k).className = "et ok"); $("#barra").style.width = "100%";
       if(j.id_reporte) ID = j.id_reporte;
+      const conOfi = OFI && j.n_pasos > 3 && j.resultado?.decision?.decision; clearInterval(ofiReloj); if(conOfi){ OFI.evento("gestor", "", ["gestor"]); OFI.fin(j.resultado.decision.decision); $("#ofiS").textContent = "Listo, este es el resultado"; }
       setTimeout(() => { $("#progreso").style.display = "none"; mostrar(j.resultado, j.mail); history.replaceState(null, "", "?r="+ID); }, 600); return; }
-    if(j.estado === "error"){ clearInterval(timer); $("#progTit").innerHTML = `<span class="neg">No se pudo completar el análisis:</span> ${esc(j.error)}`; return; }
+    if(j.estado === "error"){ clearInterval(timer); clearInterval(ofiReloj); $("#ofi").classList.add("oculto"); $("#ofiS").classList.add("oculto"); $("#progTit").innerHTML = `<span class="neg">No se pudo completar el análisis:</span> ${esc(j.error)}`; return; }
   } catch(e){ $("#log").insertAdjacentHTML("beforeend", `<div class="neg">${esc(e.message)}</div>`); }
   setTimeout(sondear, 1500);
 }
