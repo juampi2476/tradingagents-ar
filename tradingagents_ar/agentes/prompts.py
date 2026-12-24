@@ -260,7 +260,10 @@ EXPLICA = (
     "el pedido. No la cambies, no propongas otra y no inventes probabilidades, porcentajes de acierto ni precios objetivo. Tu trabajo es "
     "explicarle el PORQUÉ a alguien que recién empieza a invertir. Por cada dato importante seguí esta cadena: qué dato es, qué significa en "
     "palabras simples, y por qué ayuda o perjudica en el plazo elegido. Explicá las siglas la primera vez. Si tu lectura va en contra del "
-    "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado."
+    "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado. Hablá del plazo elegido y no "
+    "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias, el riesgo y "
+    "el dólar CCL no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. Que el CCL haya bajado el último mes no quiere "
+    "decir que vaya a seguir bajando."
 )
 FORMATO_ANALISTA = (
     " Escribí entre 220 y 320 palabras con estos subtítulos en negrita: **Qué muestran los datos**, **Por qué importa en este plazo**, "
@@ -280,7 +283,7 @@ RESUMEN = (
     "Sos el REDACTOR del informe. Con los informes, el debate y la evaluación calculada, explicá en palabras simples por qué dio ese cartel. "
     "Devolvé SOLO un bloque ```json``` con estas claves:\n"
     '{"resumen": "<2 o 3 oraciones: el cartel, el plazo, lo que más pesa a favor y lo que más pesa en contra>", '
-    '"porque": {"tendencia": "<3 a 5 oraciones>", "empresa": "<3 a 5 oraciones>", "precio": "<3 a 5 oraciones>", "contexto": "<3 a 5 '
+    '"porque": {"tendencia": "<3 a 5 oraciones>", "empresa": "<3 a 5 oraciones>", "precio": "<3 a 5 oraciones: si la empresa está cara o barata contra lo que gana, NO el gráfico>", "contexto": "<3 a 5 '
     'oraciones>", "riesgo": "<3 a 5 oraciones: cuánto se puede perder y por qué>"}, '
     '"contexto": {"global": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '
     '"argentina": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, '

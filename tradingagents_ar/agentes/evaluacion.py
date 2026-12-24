@@ -27,6 +27,7 @@ def _balances(inst, fecha: str, clase: str) -> dict:
 def reunir(inst, d: dict, fecha: str) -> dict:
     """Los números que necesita el puntaje, de las mismas fuentes que leen los agentes."""
     orig, local = d.get("original") or {}, d.get("df")
+    larga = pd.Series(dtype=float)
     if orig:
         c, moneda = orig["df"]["Close"].dropna(), "US$"
         factor = mercado.factor_pesos(local, orig["df"], inst.ticker)
@@ -35,7 +36,12 @@ def reunir(inst, d: dict, fecha: str) -> dict:
         if inst.tipo == "local":        # sin acción en Nueva York: se mide en dólares y se muestra en pesos de hoy
             usd = mercado.serie_en_usd(local, fecha)
             if len(usd) > 60:
-                c = usd * float(c.iloc[-1] / usd.iloc[-1])
+                k = float(c.iloc[-1] / usd.iloc[-1])
+                c = usd * k
+                try:
+                    larga = mercado.serie_en_usd(mercado.precios(inst.yahoo_local, fecha, 800), fecha) * k
+                except Exception:  # noqa: BLE001
+                    pass
     if len(c) < 60:
         raise ValueError(f"{inst.ticker} tiene muy poca historia ({len(c)} ruedas) para evaluarlo: hacen falta al menos 60.")
     sim = orig.get("simbolo") or inst.yahoo_local or ""
@@ -44,8 +50,8 @@ def reunir(inst, d: dict, fecha: str) -> dict:
     except Exception:  # noqa: BLE001
         ctx = {"clase": "empresa"}
     fondo = contexto.serie_de_fondo(inst)[0]
-    larga = contexto._cierre(fondo, fecha, 365 * 6) if fondo else pd.Series(dtype=float)
-    ins = {"serie": S.medir(c, siete=sim.endswith("-USD")), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
+    larga = contexto._cierre(fondo, fecha, 365 * 6) if fondo else larga
+    ins = {"serie": S.medir(c, sim.endswith("-USD"), larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
            "moneda": moneda, "factor_pesos": factor, "clase": ctx["clase"]}
     ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
     ins["balance"] = contexto.balance_en_dias(fondo, fecha) if ctx["clase"] in ("empresa", "argentina") else None
@@ -85,7 +91,11 @@ def calcular(inst, d: dict, fecha: str) -> dict:
     nota = ""
     if falta:
         que = {"cripto": "Una cripto no tiene balances", "oro": "El oro y la plata no tienen balances", "etf": "Un fondo (ETF) no tiene balances propios"}.get(ins["clase"], "No hay datos suficientes y confiables de sus balances")
+        if falta == [S.PARTES["precio"]]:
+            que = "No pudimos calcular con confianza si está cara o barata (sus balances están en otra moneda o incompletos)"
         nota = f"{que}: el puntaje sale sin {' ni '.join(x.lower() for x in falta)}. Lo que falta no suma ni resta: su peso se reparte entre lo demás."
+    if inst.tipo == "local" and not d.get("original"):
+        nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL, para que la inflación no engañe, y se muestran en pesos de hoy."
     return {"plazos": plazos, "riesgo": ins["riesgo"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
             "clase": ins["clase"]}
 
@@ -101,7 +111,7 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
     pq = j.get("porque") if isinstance(j.get("porque"), dict) else {}
     d = {"decision": p["decision"], "plazo": plazo, "plazo_nombre": p["nombre"], "puntaje": p["puntaje"], "plazos": cal["plazos"], "riesgo": cal["riesgo"], "nota": cal["nota"],
          "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": D._contexto(j.get("contexto")),
-         "porque": {k: str(pq[k]).strip() for k in (*S.PARTES, "riesgo") if str(pq.get(k) or "").strip()}, "mirar": _lista(j.get("mirar")),
+         "porque": {k: str(pq[k]).strip() for k in [x["id"] for x in p["partes"]] + ["riesgo"] if str(pq.get(k) or "").strip()}, "mirar": _lista(j.get("mirar")),
          "resumen": str(j.get("resumen") or "").strip() or p["resumen"], "horizonte_dias": p["dias"],
          "confianza": round(max(p["puntaje"], 100 - p["puntaje"]) / 100, 2), "niveles": p["decision"] == "COMPRAR",
          "entrada": p.get("entrada"), "stop": p.get("stop"), "objetivo": p.get("objetivo"), "ratio": p.get("ratio"),

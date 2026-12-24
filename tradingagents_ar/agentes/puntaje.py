@@ -25,10 +25,13 @@ TENDENCIA = {"1d": {"d10": 45, "d50": 35, "rsi": 20}, "1s": {"d10": 35, "d50": 4
 COMPRAR, VENDER = 65, 35
 MIN_RATIO = 1.0
 COSTO = {"exterior": 0.4}          # % ida y vuelta; en BYMA, 1,2 %
-# Percentiles 5, 16, 50, 84 y 95 del movimiento, medidos en desvíos recientes (media exponencial de 30 ruedas) sobre 334 empresas de
-# EE.UU. Calibrado con 2011-2018 y controlado con 2019-2026: el rango del 5 al 95 acertó entre 89% y 90% en todos los plazos.
-CUANTILES = {"1d": (-1.652, -.865, .022, .917, 1.646), "1s": (-1.735, -.895, .069, .983, 1.705), "1m": (-1.74, -.889, .126, 1.076, 1.802),
-             "3m": (-1.704, -.839, .209, 1.157, 1.864), "6m": (-1.651, -.757, .28, 1.241, 1.975), "1a": (-1.595, -.694, .406, 1.379, 2.147)}
+# Rango de movimiento. Se mide en desvíos: una mezcla de lo que se movió en las últimas semanas (peso w) y lo que se mueve
+# habitualmente (cinco años). Con solo lo reciente, una empresa en una semana loca daba rangos de un año absurdos (+700%).
+# Percentiles 5, 16, 50, 84 y 95 sobre 334 empresas de EE.UU. Calibrado con 2010-2018 y controlado con 2019-2026: el precio terminó entre
+# el 5 y el 95 del 86% (un año) al 89% (un día) de las veces, parejo en épocas tranquilas y nerviosas.
+MEZCLA = {"1d": .9, "1s": .8, "1m": .7, "3m": .6, "6m": .5, "1a": .5}
+CUANTILES = {"1d": (-1.599, -.851, 0., .866, 1.568), "1s": (-1.591, -.83, .072, .918, 1.559), "1m": (-1.553, -.811, .118, .977, 1.592),
+             "3m": (-1.447, -.732, .194, 1.027, 1.589), "6m": (-1.377, -.643, .26, 1.065, 1.631), "1a": (-1.344, -.592, .363, 1.18, 1.742)}
 
 
 def _n(x: float) -> float:
@@ -57,21 +60,30 @@ def _dato(id_, nombre, valor, puntos, peso, porque) -> dict:
 
 # ------------------------------------------------------------------ insumos
 
-def medir(c: pd.Series, siete: bool = False) -> dict:
+def medir(c: pd.Series, siete: bool = False, larga: pd.Series | None = None) -> dict:
     """Todo lo que se saca de la serie de cierres, menos lo que depende del precio de hoy (para poder probar otros precios)."""
     c = c.dropna()
     r = np.log(c).diff()
     s1 = float(r.ewm(span=30, min_periods=20).std().iloc[-1])
     lento = float(r.ewm(span=60, min_periods=20).std().iloc[-1])
+    lg = larga.dropna() if larga is not None else c
+    habitual = float(np.log(lg if len(lg) > len(c) else c).diff().tail(1825 if siete else 1250).std())
     ant = c.iloc[:-1]
     def media(n):
         return float(ant.tail(n - 1).sum()) / n if len(c) >= n else None      # + precio/n = media de n ruedas
     ema = float(ant.ewm(span=10, adjust=False).mean().iloc[-1])
     ano, mes, tri = (365, 30, 91) if siete else (252, 21, 63)
-    return {"ultimo": float(c.iloc[-1]), "s1": s1, "lento": lento, "ema": ema, "m50": media(50), "m200": media(200),
+    return {"ultimo": float(c.iloc[-1]), "s1": s1, "sl": habitual, "lento": lento, "ema": ema, "m50": media(50), "m200": media(200),
             "p63": float(c.iloc[-1 - tri]) if len(c) > tri else None, "tri": tri,
             "m12": float(c.iloc[-1 - mes] / c.iloc[-1 - ano] - 1) if len(c) > ano else None, "n12": ano - mes,
             "rsi": ant.tail(120).tolist(), "siete": siete}
+
+
+def desvio(m: dict, plazo: str) -> float:
+    """Cuánto se mueve normalmente en ese plazo (en logaritmos)."""
+    _, ruedas, dias = PLAZOS[plazo]
+    w = MEZCLA[plazo]
+    return math.sqrt((w * m["s1"] ** 2 + (1 - w) * m["sl"] ** 2) * (dias if m["siete"] else ruedas))
 
 
 def _rsi(previos: list, precio: float, n: int = 14) -> float:
@@ -270,9 +282,9 @@ def _precios_de_cambio(ins: dict, plazo: str, sh: float) -> dict:
 
 
 def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
-    nombre, ruedas, dias = PLAZOS[plazo]
+    nombre, _, dias = PLAZOS[plazo]
     m, u = ins["serie"], ins["serie"]["ultimo"]
-    sh = m["s1"] * math.sqrt(dias if m["siete"] else ruedas)
+    sh = desvio(m, plazo)
     q = [u * math.exp(x * sh) for x in CUANTILES[plazo]]
     ev = evaluar(ins, plazo)
     d = {"plazo": plazo, "nombre": nombre, "dias": dias, "puntaje": ev["puntaje"], "partes": [{k: v for k, v in p.items() if k != "exacto"} for p in ev["partes"]],
@@ -313,11 +325,10 @@ def _resumen(d: dict) -> str:
 def riesgo(larga: pd.Series | None, spy: pd.Series | None, ins: dict, extra: dict | None = None) -> dict:
     """Qué tan riesgoso es el activo. No suma ni resta puntos: dice cuánto se puede perder, no si conviene."""
     m = ins["serie"]
-    ano = 365 if m["siete"] else 252
-    vol = (math.exp(m["s1"] * math.sqrt(ano)) - 1) * 100
+    vol = (math.exp(desvio(m, "1a")) - 1) * 100
     nivel = "BAJO" if vol < 18 else "MEDIO" if vol < 32 else "ALTO" if vol < 55 else "MUY ALTO"
     datos = [{"nombre": "Cuánto se mueve en un año normal", "valor": f"±{_p(vol, 0, False)}",
-              "porque": f"Es la medida principal del riesgo. Para comparar: la bolsa de EE.UU. se mueve cerca de 16% por año. Por eso el riesgo es {nivel}."},
+              "porque": f"Es la medida principal del riesgo. Para comparar: la bolsa de EE.UU. se mueve unos 17% en un año normal. Por eso el riesgo es {nivel}."},
              {"nombre": "Cuánto se mueve en un día normal", "valor": f"±{_p((math.exp(m['s1']) - 1) * 100, 1, False)}",
               "porque": "Si un día cae menos que esto, es ruido y no una señal."}]
     c = larga.dropna() if larga is not None else pd.Series(dtype=float)
@@ -340,7 +351,10 @@ def riesgo(larga: pd.Series | None, spy: pd.Series | None, ins: dict, extra: dic
                 b = float(j["a"].cov(j["b"]) / j["b"].var())
                 if b > .15:
                     datos.append({"nombre": "Cuando la bolsa de EE.UU. cae 10%", "valor": f"suele caer {_d(b * 10, 0)}%",
-                                  "porque": f"Se midió con los últimos dos años (beta {_d(b, 1)}). {'Amplifica las caídas.' if b > 1.2 else 'Se defiende mejor que la bolsa.' if b < .8 else 'Se mueve parecido a la bolsa.'}"})
+                                  "porque": f"Se midió con los últimos dos años (beta {_d(b, 1)}). " + (
+                                      "Es solo la parte que viene de afuera: lo propio de la Argentina suele mover más estas acciones." if ins.get("clase") == "argentina" else
+                                      "Es solo la parte que comparte con la bolsa: tiene caídas propias mucho más grandes." if ins.get("clase") == "cripto" else
+                                      "Amplifica las caídas." if b > 1.2 else "Suele caer menos que la bolsa." if b < .8 else "Se mueve parecido a la bolsa.")})
     for x in (extra or {}).get("datos", []):
         datos.append(x)
     return {"nivel": nivel, "volatilidad": round(vol, 1), "datos": datos}
@@ -360,7 +374,7 @@ def texto(p: dict, rg: dict, sim: str = "US$") -> str:
     if p["aviso"]:
         t.append("- " + p["aviso"])
     r = p["rango"]
-    t.append(f"- Rango en el que terminó 9 de cada 10 veces: de {sim} {r['bajo']:,.2f} ({r['bajo_pct']:+.1f}%) a {sim} {r['alto']:,.2f} ({r['alto_pct']:+.1f}%).")
+    t.append(f"- Rango en el que suele terminar casi 9 de cada 10 veces: de {sim} {r['bajo']:,.2f} ({r['bajo_pct']:+.1f}%) a {sim} {r['alto']:,.2f} ({r['alto_pct']:+.1f}%).")
     if p.get("stop"):
         t.append(f"- Niveles: entrada {sim} {p['entrada']:,.2f}, stop {sim} {p['stop']:,.2f} (-{p['stop_pct']}%), objetivo {sim} {p['objetivo']:,.2f} (+{p['objetivo_pct']}%).")
     for c, v in p["cambia"].items():
