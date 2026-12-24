@@ -30,7 +30,7 @@ from . import evaluacion as EV
 from . import prompts as P_BASE
 from . import puntaje as S
 
-VERSION_ANALISIS = "2026-12-23-puntaje-v2"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-23-puntaje-v3"      # cambiarla descarta los análisis del día ya guardados
 
 
 def _nota_exterior(inst: Instrumento) -> str:

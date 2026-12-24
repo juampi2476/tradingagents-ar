@@ -90,6 +90,7 @@ class Puntaje(unittest.TestCase):
                 if p["decision"] == "COMPRAR":
                     self.assertTrue(0 < p["stop"] < p["entrada"] < p["objetivo"])
                     self.assertGreaterEqual(p["ratio"], 1.0)
+                    self.assertLessEqual(p["ratio"], 2.0)
 
     def test_precio_que_cambia_el_cartel(self):
         x = ins(.0004, {**BUENA, "P/E (12 meses)": 22.0, "ROE": .15, "Ventas vs. un año atrás": .06}, {**BIEN, "vix": 20.0})

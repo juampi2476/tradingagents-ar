@@ -359,6 +359,15 @@ class Integral(unittest.TestCase):
             r = mercado._completar_huecos("AAPL", d.drop(falta), "")
         self.assertAlmostEqual(r.Volume[falta], 30e6)
 
+    def test_acciones_convertidas_o_no(self):
+        F = fundamentales
+        self.assertEqual(set(F.PAPELES), set(F.ACCIONES_POR_PAPEL))
+        for tk, crudo in {"YPF": 3933e6, "PAM": 1360e6, "TS": 1070e6, "TX": 1963e6, "BRK-B": 1.44e6}.items():
+            bien = crudo / F.ACCIONES_POR_PAPEL[tk]
+            self.assertAlmostEqual(F._papeles(tk, crudo), bien)
+            self.assertAlmostEqual(F._papeles(tk, bien), bien)
+        self.assertEqual(F._papeles("AAPL", 15e9), 15e9)
+
     def test_completa_el_cierre_de_hoy(self):
         """23/12/2026 a la noche: Yahoo no traía el cierre del día y Apple quedaba con el precio del 22."""
         hoy = pd.bdate_range(end=pd.Timestamp.now("America/New_York").tz_localize(None).normalize(), periods=6)

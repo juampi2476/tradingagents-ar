@@ -335,6 +335,8 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     dec = cartel(ev["puntaje"])
     stop, obj = max(.6 * sh, m["s1"]), 1.5 * sh
     st, ob = 1 - math.exp(-stop), math.exp(obj) - 1
+    # el objetivo no pasa de 2 a 1 (ya con comisiones): en activos muy movidos daba +117% en un año y parecía una promesa
+    ob = min(ob, (2 * (st * 100 + costo) + costo) / 100)
     ratio = (ob * 100 - costo) / (st * 100 + costo)
     if dec == "COMPRAR" and ratio < MIN_RATIO:
         dec = "MANTENER"

@@ -14,6 +14,8 @@ días antes de la fecha de decisión (plazo típico de publicación).
 """
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from .cache import cacheado
@@ -25,6 +27,16 @@ BALANCE_EN_USD = {"MELI", "VIST", "GLOB", "MRVL", "SHOP", "RIO", "VALE", "GOLD",
                   "TS", "TX", "YPF", "PAM", "AGRO", "CAAP", "BRK-B"}
 # Cuántas acciones hay en cada papel que cotiza en Nueva York (el balance cuenta acciones, el precio es del papel).
 ACCIONES_POR_PAPEL = {"TS": 2, "TX": 10, "PAM": 25, "YPF": 10, "BRK-B": 1 / 1500}      # Berkshire informa en acciones clase A
+# Papeles de Nueva York que hay en total, aproximado (acciones / acciones por papel). Yahoo a veces trae la cantidad ya convertida y a
+# veces no, según el servidor: con esto se sabe cuál llegó. El 23/12/2026 YPF salió con un P/E de 0,7 en vez de 6,9.
+PAPELES = {"TS": 535e6, "TX": 196e6, "PAM": 54e6, "YPF": 393e6, "BRK-B": 2.16e9}
+
+
+def _papeles(tk: str, acciones: float) -> float:
+    """Cantidad de papeles que cotizan, venga la cuenta en acciones o ya convertida."""
+    if tk not in ACCIONES_POR_PAPEL:
+        return acciones
+    return min((acciones, acciones / ACCIONES_POR_PAPEL[tk]), key=lambda x: abs(math.log(x / PAPELES[tk])))
 
 
 def _info(ticker):
@@ -168,10 +180,12 @@ def multiplos(tk: str, hasta: str) -> dict:
         _val(b, ["Ordinary Shares Number", "Share Issued"], cb[0]) if cb else None)
     if px.empty or not acc:
         return out
-    if tk != "BRK-B" or acc < 1e8:
-        acc /= ACCIONES_POR_PAPEL.get(tk, 1)
+    acc = _papeles(tk, acc)
     precio = float(px["Close"].iloc[-1])
     cap = precio * acc
+    if neta and neta > 0 and cap / neta < 2:       # nadie vende una empresa por menos de dos años de ganancia: la cuenta de acciones está mal
+        print(f"[fundamentales] {tk}: P/E {cap / neta:.2f} imposible, no se usan los múltiplos de precio")
+        return out
     out["Capitalización"] = (cap, f"US$ {cap / 1e9:,.0f} mil millones")
     if neta is not None:
         out["P/E (12 meses)"] = (cap / neta, f"{cap / neta:.1f}") if neta > 0 else (None, "pierde plata")
