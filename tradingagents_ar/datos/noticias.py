@@ -128,7 +128,16 @@ def _llano(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", t.casefold()) if not unicodedata.combining(c))
 
 
+_ACCION = {"GGAL": BUSQUEDA["GGAL"], "YPFD": ("YPF",), "PAMP": ("Pampa Energía",), "TXAR": ("Ternium",)}
+BUSQUEDA_FUTUROS = {**_ACCION, "DLR": ("dólar futuro", "futuros de dólar", "dólar mayorista", "dólar oficial"), "ORO": ("oro",), "WTI": ("petróleo", "WTI"),
+                    "BTC": ("bitcoin",), "RFX20": ("Merval", "acciones argentinas"), "SOJ": ("soja",), "SOY": ("soja",), "MAI": ("maíz",), "CRN": ("maíz",),
+                    "TRI": ("trigo",), "GIR": ("girasol",), "SOR": ("sorgo",), "AL30": ("AL30", "bonos en dólares"), "AL30D": ("AL30", "bonos en dólares")}
+
+
 def nombres_prensa(inst) -> tuple:
+    if getattr(inst, "tipo", None) == "futuro":
+        sub = inst.ticker.split("/")[0]
+        return BUSQUEDA_FUTUROS.get(sub) or BUSQUEDA_FUTUROS.get(sub.split(".")[0]) or (inst.nombre_busqueda,)
     sim = inst.yahoo_externo or inst.ticker
     for k in (sim, inst.ticker):
         if k in BUSQUEDA:

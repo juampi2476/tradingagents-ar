@@ -24,9 +24,7 @@ _INICIADO = False
 
 
 CEM = "https://apicem.matbarofex.com.ar/api/v2/closing-prices"
-# cómo se llama cada producto en la estadística del mercado (si el nombre no existe, el servicio devuelve todos los futuros)
-PRODUCTOS = {"GGAL": "GFG", "PAMP": "PAMP MTR", "TXAR": "TXAR MTR", "SOJ.ROS": "SOJ Dolar MATba", "MAI.ROS": "MAI Dolar MATba", "TRI.ROS": "TRI Dolar MATba",
-             "SOJ.MIN": "SOJ MIN", "MAI.MIN": "MAI MIN", "TRI.MIN": "TRI MIN", "SOY.CME": "SOY Matba", "CRN.CME": "CRN Matba", "AL30": "AL30 MTR", "AL30D": "AL30D MTR"}
+TASAS = ("CAUC", "TMR")       # futuros de tasa de interés: cotizan en % anual, no en plata
 
 
 def primary() -> bool:
@@ -45,12 +43,32 @@ def _normal(simbolo: str) -> str:
     return simbolo if "/" in simbolo or not m else f"{m[1]}/{[k for k, v in MESES.items() if v == int(m[2])][0]}{m[3]}"
 
 
-def _bajar(producto: str, desde: str, hasta: str) -> pd.DataFrame:
+def _pedir(desde: str, hasta: str, producto: str | None = None) -> list[dict]:
     import requests
-    r = requests.get(CEM, params={"product": PRODUCTOS.get(producto, producto), "type": "FUT", "excludeEmptyVol": "false", "from": desde, "to": hasta,
-                                  "page": 1, "pageSize": 20000, "sortDir": "ASC", "market": "ROFX"}, timeout=25, headers={"User-Agent": "Mozilla/5.0"})
+    p = {"type": "FUT", "excludeEmptyVol": "false", "from": desde, "to": hasta, "page": 1, "pageSize": 20000, "sortDir": "ASC", "market": "ROFX"}
+    r = requests.get(CEM, params={**p, "product": producto} if producto else p, timeout=25, headers={"User-Agent": "Mozilla/5.0"})
     r.raise_for_status()
-    filas = [x for x in r.json().get("data", []) if _normal(str(x.get("symbol", ""))).split("/")[0] == producto and x.get("settlement")]
+    return r.json().get("data", [])
+
+
+def productos(hasta: str) -> dict:
+    """{subyacente: nombre del producto en la estadística}, leído de lo que se operó en los últimos días. El nombre no se adivina: si está
+    mal escrito, el servicio no avisa y devuelve todo mezclado y cortado, con precios viejos."""
+    fin = pd.Timestamp(hasta)
+
+    def bajar():
+        x = _pedir((fin - pd.Timedelta(days=10)).strftime("%Y-%m-%d"), fin.strftime("%Y-%m-%d"))
+        return {_normal(str(q.get("symbol", ""))).split("/")[0]: q.get("product") for q in x if q.get("product")} or None
+    return cacheado(f"cem|productos|{fin.date()}", bajar, ttl_horas=12) or {}
+
+
+def _bajar(producto: str, desde: str, hasta: str) -> pd.DataFrame:
+    nombre = productos(hasta).get(producto)
+    if not nombre:
+        return pd.DataFrame()
+    # DIS es el precio disponible (contado) de los granos, no un futuro
+    filas = [x for x in _pedir(desde, hasta, nombre) if x.get("settlement") and vencimiento(_normal(str(x.get("symbol", ""))))
+             and _normal(str(x["symbol"])).split("/")[0] == producto]
     if not filas:
         return pd.DataFrame()
     d = pd.DataFrame(filas)
@@ -93,13 +111,14 @@ def contratos(producto: str, hasta: str) -> list[str]:
 
 def sin_precio(ticker: str, hasta: str) -> str:
     """Qué decirle a la persona cuando no hay precios de ese futuro."""
-    sub = ticker.split("/")[0]
+    sub, v = ticker.split("/")[0], vencimiento(ticker)
+    if sub in TASAS:
+        return f"{ticker} es un futuro de tasa de interés y todavía no lo analizamos. Probá con uno de dólar, acciones, granos, oro o petróleo."
     cs = contratos(sub, hasta)
+    if v and v < pd.Timestamp(hasta).date():
+        return f"El futuro {ticker} ya venció." + (f" Los que se operan hoy: {', '.join(cs[:8])}." if cs else "")
     if cs:
         return f"El futuro {ticker} no se opera hoy. Los que sí se operan: {', '.join(cs[:8])}."
-    v = vencimiento(ticker)
-    if v and v < pd.Timestamp(hasta).date():
-        return f"El futuro {ticker} ya venció."
     return f"El mercado de futuros (A3) no nos dio precios de {ticker}. Puede ser que no exista o que su servicio esté caído: probá en unos minutos."
 
 
@@ -119,7 +138,7 @@ def vencimiento(ticker: str) -> dt.date | None:
     try:
         mes, anio = ticker.split("/")[1][:3], int("20" + ticker.split("/")[1][3:5])
         d = dt.date(anio, MESES[mes], calendar.monthrange(anio, MESES[mes])[1])
-        while d.weekday() >= 5:
+        while d.weekday() >= 5 or (d.month, d.day) == (12, 31):      # el 31/12 no abren los bancos: vence el hábil anterior
             d -= dt.timedelta(days=1)
         return d
     except Exception:  # noqa: BLE001
@@ -135,8 +154,13 @@ def ticker_dlr(fecha: dt.date, meses_adelante: int) -> str:
 
 def historico(ticker: str, hasta: str, dias: int = 120) -> pd.DataFrame:
     """Serie diaria hasta `hasta`. El cierre es el ajuste oficial del mercado."""
+    v = vencimiento(ticker)
+    if ticker.split("/")[0] in TASAS or (v and v < pd.Timestamp(hasta).date()):
+        return pd.DataFrame()
     d = tabla(ticker.split("/")[0], hasta)
     d = d[d["contrato"] == ticker]
+    if len(d) and (pd.Timestamp(hasta) - d["fecha"].max()).days > 10:      # un precio de hace semanas no es el precio de hoy
+        return pd.DataFrame()
     if not d.empty:
         g = d.set_index("fecha")[["Open", "High", "Low", "Close", "Volume", "abierto"]].sort_index()
         return g[(g.index > pd.Timestamp(hasta) - pd.Timedelta(days=dias)) & (g.index <= pd.Timestamp(hasta))]
@@ -207,7 +231,9 @@ def reporte_futuro(inst, hasta: str) -> str:
         out.append(f"Último ajuste oficial ({df.index[-1]:%d/%m/%Y}): {m} {p:,.2f} | volumen {df['Volume'].iloc[-1]:,.0f} contratos"
                    + (f" | interés abierto {df['abierto'].iloc[-1]:,.0f} contratos" if "abierto" in df else ""))
     if v:
-        out.append(f"Vence el {v:%d/%m/%Y}: faltan {(v - hoy).days} días. Después deja de existir: ningún plazo puede pasar de esa fecha.")
+        # solo el dólar vence siempre el último día hábil; en granos, acciones y metales el día exacto lo fija el mercado
+        cuando = f"Vence el {v:%d/%m/%Y}: faltan {(v - hoy).days} días." if inst.ticker.startswith("DLR/") else f"Vence en {v:%m/%Y} o poco antes (el día exacto lo fija el mercado)."
+        out.append(cuando + " Después deja de existir: ningún plazo puede pasar de esa fecha.")
     spot = spot_mayorista(hasta)
     if inst.ticker.startswith("DLR/") and spot:
         out.append(f"Dólar mayorista de hoy: $ {spot:,.2f}. El contrato se liquida contra el dólar mayorista (A3500) del día en que vence.")
