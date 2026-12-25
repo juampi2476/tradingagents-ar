@@ -368,6 +368,12 @@ def trabajar(url: str):
         _TICK.release()
 
 
+def _timbre(url: str):
+    iniciar()
+    if _toca("timbre", 240):
+        trabajar(url)
+
+
 def _mantener_abierto():
     """WhatsApp deja escribir hasta 24 h después de su último mensaje: poco antes de que se cierre, un botón para seguir."""
     f = db.ejecutar("SELECT ultimo_entrante FROM wa_vinculos WHERE email=?", (_cfg("WA_ADMIN_EMAIL").lower(),), uno=True)
@@ -521,6 +527,13 @@ def register(app, url_base):
     def turno(request: Request, tareas: BackgroundTasks):
         clave(request)
         tareas.add_task(trabajar, url_base())
+        return {"ok": True}
+
+    @app.get("/api/oficina/timbre")
+    def timbre(tareas: BackgroundTasks):
+        """Para el despertador externo: sin clave, no recibe ni muestra nada. Como mucho hace la ronda cada 4 minutos."""
+        if habilitada():
+            tareas.add_task(_timbre, url_base())
         return {"ok": True}
 
     @app.get("/api/oficina/estado")

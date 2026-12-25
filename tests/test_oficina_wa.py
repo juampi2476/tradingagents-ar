@@ -150,6 +150,13 @@ class OficinaTest(_Base):
         of.iniciar(); of._mantener_abierto(); of._mantener_abierto()
         self.assertEqual(len(self.enviados), 1)
 
+    def test_timbre_no_muestra_nada_y_tiene_freno(self):
+        self._conectar()
+        with patch.object(of, "trabajar") as t:
+            for _ in range(3):
+                self.assertEqual(self.cli.get("/api/oficina/timbre").json(), {"ok": True})
+            self.assertEqual(t.call_count, 1)
+
     def test_apagada_sin_claves(self):
         with patch.dict(os.environ, {"IG_TOKEN": ""}):
             self._conectar()
