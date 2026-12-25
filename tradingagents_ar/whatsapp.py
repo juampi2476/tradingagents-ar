@@ -486,8 +486,10 @@ def procesar(payload: dict, ctx: "Contexto"):
             wamid, wa_id = str(d.get("id", "")), re.sub(r"\D", "", str(d.get("from", "")))
             if not wamid or not wa_id:
                 continue
-            if db.ejecutar("SELECT wamid FROM wa_mensajes WHERE wamid=?", (wamid,), uno=True):
-                continue   # Meta reintenta: cada mensaje se atiende una sola vez
+            # Meta reintenta, y al despertar el servidor pueden entrar dos copias a la vez: solo una logra anotarlo
+            if not db.ejecutar("INSERT INTO wa_mensajes (wamid, direccion, creado) VALUES (?,'in',?) ON CONFLICT (wamid) DO NOTHING "
+                               "RETURNING wamid", (wamid, db.ahora()), uno=True):
+                continue
             texto = (d.get("text") or {}).get("body") if d.get("type") == "text" else ""
             if d.get("type") == "button":
                 texto = (d.get("button") or {}).get("text", "")

@@ -150,6 +150,15 @@ class OficinaTest(_Base):
         of.iniciar(); of._mantener_abierto(); of._mantener_abierto()
         self.assertEqual(len(self.enviados), 1)
 
+    def test_dos_copias_a_la_vez_se_contestan_una_vez(self):
+        import threading
+        from tradingagents_ar import whatsapp as wa
+        self._conectar()
+        p = self._payload([self._texto("oficina", wamid="wamid.REPE")])
+        h = [threading.Thread(target=wa.procesar, args=(p, self.ctx)) for _ in range(6)]
+        [x.start() for x in h]; [x.join() for x in h]
+        self.assertEqual(len(self.enviados), 1)
+
     def test_timbre_no_muestra_nada_y_tiene_freno(self):
         self._conectar()
         with patch.object(of, "trabajar") as t:
