@@ -97,6 +97,8 @@ planes.register(app, _requiere_sesion, _email_sesion)
 from tradingagents_ar import asistente
 asistente.register(app, _email_sesion)
 whatsapp.register(app, _requiere_sesion, lambda: _wa_contexto())   # _wa_contexto se define al final del archivo
+from tradingagents_ar import oficina_wa
+oficina_wa.register(app, lambda: _wa_url_base())
 
 
 def _hoy() -> str:

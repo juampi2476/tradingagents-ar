@@ -38,7 +38,7 @@ from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from . import db
+from . import db, oficina_wa
 from .agentes.decision import linea_corta, texto_niveles, titulo
 
 LOG = logging.getLogger(__name__)
@@ -495,6 +495,8 @@ def procesar(payload: dict, ctx: "Contexto"):
             _registrar(wamid, v["email"] if v else None, "in", str(d.get("type", ""))[:20], "recibido")
             if v:
                 db.ejecutar("UPDATE wa_vinculos SET ultimo_entrante=? WHERE email=?", (db.ahora(), v["email"]))
+            if oficina_wa.atender(d, wa_id, ctx.url_base()):
+                continue                             # era un botón o un pedido del administrador para la oficina
             respuesta = responder(texto or "", wa_id, v, ctx)
             if respuesta:
                 v2 = _vinculo_por_wa(wa_id)          # puede haber quedado vinculado recién, con «ALTA»
