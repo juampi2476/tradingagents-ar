@@ -35,6 +35,10 @@ TIPOS_MEDIO = {"jpg": "image/jpeg", "mp4": "video/mp4"}
 FIJO = ("¡Acá la tenés! 🙌 tradingagents-ar.onrender.com\nEntrás con tu mail y tenés 3 análisis gratis por mes. "
         "Probá con uno que ya tengas y contame 👀")
 PAGINA = "https://tradingagents-ar.onrender.com"
+PRIVADO = ("¡Hola! Gracias por comentar 🙌 Acá tenés la página: https://tradingagents-ar.onrender.com\n"
+           "Entrás con tu mail y tenés 3 análisis gratis por mes. Probá con uno que ya tengas 👀")
+AVISO_PRIVADO = "¡Listo! Te mandé el link por privado 📩 Si no lo ves, fijate en solicitudes de mensajes."
+SEMANA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _LISTO = False
 _L = threading.Lock()
 _TICK = threading.Lock()
@@ -65,6 +69,8 @@ def iniciar():
         db.ejecutar("""CREATE TABLE IF NOT EXISTS of_biblioteca (
             id TEXT PRIMARY KEY, titulo TEXT, texto TEXT, formato TEXT, medio TEXT, publicado TEXT, veces INTEGER DEFAULT 0,
             orden INTEGER DEFAULT 50, creado TEXT)""")
+        db.ejecutar("CREATE TABLE IF NOT EXISTS of_pedidos (id TEXT PRIMARY KEY, idea TEXT, estado TEXT DEFAULT 'pendiente', creado TEXT)")
+        db._agregar_columna("of_items", "programado", "TEXT")
         for it in db.ejecutar("SELECT * FROM of_items WHERE tipo='publicacion'", todos=True):      # los videos que ya habían llegado
             _guardar_video(it)
         _LISTO = True
@@ -92,17 +98,18 @@ def _item(id_: str) -> dict | None:
 
 
 def _pendientes() -> list[dict]:
-    return db.ejecutar("SELECT * FROM of_items WHERE estado='pendiente' ORDER BY creado", todos=True)
+    # lo elegido de la biblioteca (b_…) no es algo «para revisar»
+    return [x for x in db.ejecutar("SELECT * FROM of_items WHERE estado='pendiente' ORDER BY creado", todos=True) if not x["id"].startswith("b_")]
 
 
 def _estado(id_: str, estado: str, resultado: str = ""):
     db.ejecutar("UPDATE of_items SET estado=?, resultado=?, actualizado=? WHERE id=?", (estado, resultado[:300], db.ahora(), id_))
 
 
-def _tomar(id_: str, nuevo: str) -> bool:
-    """Pasa de 'pendiente' a `nuevo` una sola vez, aunque se toque dos veces el botón."""
+def _tomar(id_: str, nuevo: str, desde: str = "pendiente") -> bool:
+    """Pasa de un estado a otro una sola vez, aunque se toque dos veces el botón."""
     turno = secrets.token_hex(8)
-    db.ejecutar("UPDATE of_items SET estado=?, turno=?, actualizado=? WHERE id=? AND estado='pendiente'", (nuevo, turno, db.ahora(), id_))
+    db.ejecutar("UPDATE of_items SET estado=?, turno=?, actualizado=? WHERE id=? AND estado=?", (nuevo, turno, db.ahora(), id_, desde))
     return (_item(id_) or {}).get("turno") == turno
 
 
@@ -154,7 +161,7 @@ def avisar(it: dict, url: str) -> bool:
         if it["texto"] and it["formato"] != "historias":
             t += f"\n\nDescripción:\n{it['texto']}"
     else:
-        t = f"⚠️ *{it['titulo']}*\n{it['detalle']}"
+        t = f"{'⚠️ ' if it['titulo'][:1].isalnum() else ''}*{it['titulo']}*\n{it['detalle']}"
     if len(medios) > 1:
         for n, (id_, link) in enumerate(medios, 1):
             ok, _ = _mandar({"type": "image", "image": {"link": link, "caption": f"{n} de {len(medios)}"}})
@@ -289,6 +296,20 @@ def _borrador(texto: str) -> str:
     return "¡Gracias por comentar! 🙌"
 
 
+def _pasar_link(comentario: str):
+    """El link por privado se puede tocar; si Meta no deja escribirle a esa persona, va en el comentario como siempre."""
+    if _ajuste("sin_privados") != dt.datetime.now(AR).strftime("%G-%V"):
+        try:
+            _ig("POST", f"{_cfg('IG_ID')}/messages", recipient=json.dumps({"comment_id": comentario}), message=json.dumps({"text": PRIVADO}))
+            _ig("POST", f"{comentario}/replies", message=AVISO_PRIVADO)
+            return
+        except Exception as e:  # noqa: BLE001
+            LOG.warning("oficina: sin mensaje privado: %s", e)
+            _ajuste("sin_privados", dt.datetime.now(AR).strftime("%G-%V"))       # se vuelve a probar la semana que viene
+            _ajuste("motivo_privados", str(e)[:200])
+    _ig("POST", f"{comentario}/replies", message=FIJO)
+
+
 def revisar_comentarios():
     ahora = dt.datetime.now(dt.timezone.utc)
     desde = (ahora - dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -310,7 +331,7 @@ def revisar_comentarios():
                         db._upsert("of_comentarios", {"id": id_}, {"usuario": u, "estado": "repetido", "cuando": db.ahora()})
                     continue
                 db._upsert("of_comentarios", {"id": id_}, {"usuario": u, "estado": "enviando", "cuando": db.ahora()})   # antes: no se manda dos veces
-                _ig("POST", f"{id_}/replies", message=FIJO)
+                _pasar_link(id_)
                 db._upsert("of_comentarios", {"id": id_}, {"usuario": u, "estado": "enviado", "cuando": db.ahora()})
                 ya.add(u)
                 env += 1
@@ -361,6 +382,7 @@ def trabajar(url: str):
             if (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(it["actualizado"])).total_seconds() > 1500:
                 _estado(it["id"], "duda", "se cortó")
                 _decir(f"⚠️ Se cortó la subida de “{it['titulo']}”. Fijate en Instagram si salió; no la repito sola.")
+        _subir_programados(url)
         if hora >= 9 and _toca("comentarios", 1200):
             try:
                 revisar_comentarios()
@@ -373,6 +395,12 @@ def trabajar(url: str):
                     crear("aviso", "No puedo leer Instagram", str(e), id_="ig" + dt.datetime.now(AR).strftime("%Y%m%d"))
         if hora >= 8 and _toca("pagina", 3 * 3600 - 300):
             revisar_pagina()
+        ar = dt.datetime.now(AR)
+        if ar.weekday() == 6 and hora >= 20 and _ajuste("resumen") != ar.strftime("%G-%V") and _toca("resumen_intento", 3000):
+            try:
+                _resumen(True)
+            except Exception as e:  # noqa: BLE001
+                LOG.warning("oficina: resumen: %s", e)
         if hora >= 9:
             _avisar_pendientes(url)
             _mantener_abierto()
@@ -459,7 +487,125 @@ def _boton_video(accion: str, id_: str, url: str):
         _boton("subir", nuevo, url)
 
 
+# ------------------------------------------------------------------ programar
+
+def _hora_texto(iso: str) -> str:
+    f = dt.datetime.fromisoformat(iso).astimezone(AR)
+    dias = (f.date() - dt.datetime.now(AR).date()).days
+    return f"{'hoy' if dias == 0 else 'mañana' if dias == 1 else 'el ' + SEMANA[f.weekday()] + f.strftime(' %d/%m')} a las {f.strftime('%H:%M')}"
+
+
+def _sugerida(it: dict) -> dt.datetime:
+    """La hora que propuso el estudio; si ya pasó o es de la biblioteca, las 20 que vienen."""
+    ahora = dt.datetime.now(AR)
+    m, h = re.match(r"pub_(\d{8})_", it["id"]), re.search(r"a las (\d{1,2}):(\d\d)", it["titulo"] or "")
+    if m and h:
+        f = dt.datetime.strptime(m.group(1), "%Y%m%d").replace(hour=int(h.group(1)), minute=int(h.group(2)), tzinfo=AR)
+        if f > ahora + dt.timedelta(minutes=10):
+            return f
+    f = ahora.replace(hour=20, minute=0, second=0, microsecond=0)
+    return f if f > ahora + dt.timedelta(minutes=10) else f + dt.timedelta(days=1)
+
+
+def _leer_hora(texto: str) -> dt.datetime | None:
+    """Entiende «20», «hoy 19:30», «mañana 13», «sábado 20», «28/12 a las 20». De 8 a 23."""
+    t = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if not unicodedata.combining(c))
+    ahora = dt.datetime.now(AR)
+    dia, resto = None, t
+    m = re.search(r"\b(\d{1,2})[/-](\d{1,2})\b", t)
+    if m:
+        try:
+            dia = ahora.date().replace(month=int(m.group(2)), day=int(m.group(1)))
+        except ValueError:
+            return None
+        if dia < ahora.date():
+            dia = dia.replace(year=dia.year + 1)
+        resto = t[:m.start()] + " " + t[m.end():]
+    elif "manana" in t:
+        dia = ahora.date() + dt.timedelta(days=1)
+    elif "hoy" in t:
+        dia = ahora.date()
+    else:
+        for i, n in enumerate(("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")):
+            if n in t:
+                dia = ahora.date() + dt.timedelta(days=(i - ahora.weekday()) % 7)
+    h = re.search(r"\b(\d{1,2})(?:[:.](\d\d))?\b", resto)
+    if not h or not 8 <= int(h.group(1)) <= 23 or int(h.group(2) or 0) > 59:
+        return None
+    f = dt.datetime.combine(dia or ahora.date(), dt.time(int(h.group(1)), int(h.group(2) or 0)), AR)
+    if f <= ahora:
+        f += dt.timedelta(days=7 if dia and dia == ahora.date() and "hoy" not in t else 1) if not m else dt.timedelta(0)
+    return f if ahora < f < ahora + dt.timedelta(days=60) else None
+
+
+def _preguntar_cuando(it: dict):
+    s = _sugerida(it)
+    dias = (s.date() - dt.datetime.now(AR).date()).days
+    corto = {0: "Hoy", 1: "Mañana"}.get(dias, SEMANA[s.weekday()].capitalize()) + s.strftime(" %H:%M")
+    _decir(f"¿Cuándo subo “{it['titulo'].split(': ', 1)[-1]}”?", [(f"of:ahora:{it['id']}", "Ahora"), (f"of:prog:{it['id']}", corto), (f"of:otra:{it['id']}", "Otro horario")])
+
+
+def _programar(it: dict, f: dt.datetime):
+    if _tomar(it["id"], "programado"):
+        iso = f.astimezone(dt.timezone.utc).isoformat(timespec="seconds")
+        db.ejecutar("UPDATE of_items SET programado=? WHERE id=?", (iso, it["id"]))
+        _decir(f"🗓️ Programado: “{it['titulo'].split(': ', 1)[-1]}” sale {_hora_texto(iso)}. Reviso una vez por hora, así que puede salir unos minutos después.",
+               [(f"of:desprog:{it['id']}", "Cancelar")])
+
+
+def _programados() -> list[dict]:
+    return db.ejecutar("SELECT * FROM of_items WHERE estado='programado' ORDER BY programado", todos=True)
+
+
+def _subir_programados(url: str):
+    ahora = dt.datetime.now(dt.timezone.utc)
+    for it in _programados():
+        f = dt.datetime.fromisoformat(it["programado"])
+        if f > ahora:
+            continue
+        if ahora - f > dt.timedelta(hours=4):
+            if _tomar(it["id"], "pendiente", "programado"):
+                _decir(f"“{it['titulo']}” tenía que salir {_hora_texto(it['programado'])} y el servidor no estaba andando. ¿Qué hago?", _botones(it))
+        elif _tomar(it["id"], "subiendo", "programado"):
+            _publicar(it, url)
+
+
+# ------------------------------------------------------------------ resumen de la semana
+
+def _numeros(dias: int = 7) -> dict:
+    desde = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%S")
+    u = _ig("GET", _cfg("IG_ID"), fields="followers_count")
+    ms = _ig("GET", f"{_cfg('IG_ID')}/media", limit=50, fields="id,caption,timestamp,like_count,comments_count,permalink").get("data", [])
+    pubs = [{"titulo": (m.get("caption") or "sin texto").strip().split("\n")[0][:70], "gusta": m.get("like_count") or 0, "coment": m.get("comments_count") or 0,
+             "link": m.get("permalink", ""), "fecha": m.get("timestamp", "")} for m in ms]
+    pidio = db.ejecutar("SELECT count(DISTINCT usuario) AS n FROM of_comentarios WHERE cuando>?", (desde,), uno=True)["n"]
+    return {"seguidores": u.get("followers_count"), "semana": [p for p in pubs if p["fecha"][:19] >= desde], "todas": pubs, "pidieron": pidio}
+
+
+def _resumen(guardar: bool):
+    n = _numeros()
+    antes = _ajuste("seguidores")
+    orden = sorted(n["semana"], key=lambda p: p["gusta"] + 3 * p["coment"], reverse=True)
+    dif = f" ({int(n['seguidores']) - int(antes):+d} desde el último resumen)" if antes and n["seguidores"] is not None else ""
+    t = f"📊 *Tu semana en Instagram*\n\nSeguidores: {n['seguidores']}{dif}\nPublicaciones: {len(n['semana'])}\nPidieron la página: {n['pidieron']}"
+    if orden:
+        t += "\n\nLas que mejor anduvieron:\n" + "\n".join(f"{i}. “{p['titulo']}”: {p['gusta']} me gusta, {p['coment']} comentarios" for i, p in enumerate(orden[:3], 1))
+    if len(orden) > 3:
+        p = orden[-1]
+        t += f"\n\nLa que menos: “{p['titulo']}”, {p['gusta']} me gusta."
+    ok = _decir(t)
+    mejores = sorted(n["todas"], key=lambda p: p["gusta"] + 3 * p["coment"], reverse=True)[:4]
+    _ajuste("mejores", json.dumps([p["titulo"] for p in mejores if p["gusta"] + p["coment"]], ensure_ascii=False) or "[]")
+    if guardar and ok:
+        _ajuste("seguidores", n["seguidores"] or 0)
+        _ajuste("resumen", dt.datetime.now(AR).strftime("%G-%V"))
+
+
 # ------------------------------------------------------------------ lo que contesta el administrador
+
+COMANDOS = ("Podés escribirme:\n• *OFICINA*: lo que tenés para revisar\n• *REELS*: tus videos guardados\n• *PROGRAMADOS*: lo que va a salir\n"
+            "• *RESUMEN*: cómo viene tu semana\n• *CREAR* y tu idea: te hago un video")
+
 
 def atender(d: dict, wa_id: str, url: str) -> bool:
     """True si el mensaje era para la oficina. Solo mira los del administrador."""
@@ -477,7 +623,21 @@ def atender(d: dict, wa_id: str, url: str) -> bool:
     texto = ((d.get("text") or {}).get("body") or "").strip() if d.get("type") == "text" else ""
     t = _wa()._normalizar_comando(texto)
     esperando = _ajuste("esperando")
-    if esperando and texto:
+    if esperando.startswith("hora:") and texto:
+        it = _item(esperando[5:])
+        f = _leer_hora(texto)
+        _ajuste("esperando", "")
+        if it and it["estado"] == "pendiente" and f:
+            _programar(it, f)
+            return True
+        if t in ("CANCELAR", "NO"):
+            _decir("Listo, no programé nada.")
+            return True
+        if it and it["estado"] == "pendiente" and re.search(r"\d", texto) and len(texto) < 40:
+            _ajuste("esperando", esperando)
+            _decir("No entendí el horario. Probá así: *mañana 20*, *sábado 13:30* o *28/12 20*. Puede ser entre las 8 y las 23. Si no, poné CANCELAR.")
+            return True
+    elif esperando and texto:
         _ajuste("esperando", "")
         it = _item(esperando)
         if t in ("CANCELAR", "NO") or not it or it["estado"] != "pendiente":
@@ -490,10 +650,37 @@ def atender(d: dict, wa_id: str, url: str) -> bool:
     if t in ("REELS", "REEL", "VIDEOS", "BIBLIOTECA"):
         _lista(0)
         return True
-    if t == "OFICINA":
-        p = _pendientes()
+    if t in ("PROGRAMADOS", "PROGRAMADO", "AGENDA"):
+        p = _programados()
         if not p:
-            _decir("🏢 *Oficina*: no tenés nada para revisar. Te escribo cuando haya algo.\nEscribí *REELS* para ver tus videos guardados.")
+            _decir("No tenés nada programado.")
+        for it in p[:8]:
+            _decir(f"🗓️ “{it['titulo'].split(': ', 1)[-1]}” sale {_hora_texto(it['programado'])}.", [(f"of:desprog:{it['id']}", "Cancelar")])
+        return True
+    if t in ("RESUMEN", "NUMEROS", "NÚMEROS"):
+        try:
+            _resumen(False)
+        except Exception as e:  # noqa: BLE001
+            _decir(f"No pude leer los números ahora. {e}")
+        return True
+    m = re.match(r"(?is)\s*(?:crear|crea|creá|haceme|hacé)\b[\s:,.-]*(.*)", texto)
+    if m:
+        idea = m.group(1).strip()
+        if len(idea) < 8:
+            _decir("Contame la idea en el mismo mensaje. Por ejemplo:\n*CREAR un tipo que revisa el dólar en un casamiento*")
+            return True
+        db.ejecutar("INSERT INTO of_pedidos (id, idea, creado) VALUES (?,?,?)", (secrets.token_hex(4), idea[:500], db.ahora()))
+        _decir("🎬 ¡Anotado! Lo hace tu Mac: tiene que estar prendida con la oficina abierta. Puede tardar hasta una hora y te lo mando por acá.")
+        return True
+    if t in ("COMANDOS", "OFICINA AYUDA"):
+        _decir(COMANDOS)
+        return True
+    if t == "OFICINA":
+        p, g = _pendientes(), _programados()
+        if g:
+            _decir("🗓️ Programado:\n" + "\n".join(f"• “{x['titulo'].split(': ', 1)[-1]}”, {_hora_texto(x['programado'])}" for x in g[:10]))
+        if not p:
+            _decir("🏢 *Oficina*: no tenés nada para revisar. Te escribo cuando haya algo.\n\n" + COMANDOS)
         else:
             _decir(f"🏢 *Oficina*: tenés {len(p)} cosa{'' if len(p) == 1 else 's'} para revisar. Escribí *REELS* para ver tus videos guardados.")
             _avisar_pendientes(url, todos=True)
@@ -514,6 +701,16 @@ def _boton(accion: str, id_: str, url: str):
         _boton_video(accion, id_, url)
         return
     it = _item(id_)
+    if accion == "desprog" and it:
+        if _tomar(id_, "pendiente", "programado"):
+            db.ejecutar("UPDATE of_items SET programado=NULL WHERE id=?", (id_,))
+            _decir(f"Cancelado: “{it['titulo'].split(': ', 1)[-1]}” no sale." + ("" if id_.startswith("b_") else " Te queda en *OFICINA* para cuando quieras."))
+        else:
+            _decir("Eso ya no estaba programado.")
+        return
+    if it and it["estado"] == "programado":
+        _decir(f"Esa ya está programada: sale {_hora_texto(it['programado'])}.", [(f"of:desprog:{id_}", "Cancelar")])
+        return
     if not it or it["estado"] != "pendiente":
         _decir({"subiendo": "Ya la estoy subiendo, esperá un ratito.", "publicado": "Esa ya está publicada.", "enviado": "Esa respuesta ya se mandó.",
                 "duda": "Esa quedó en duda: fijate en Instagram si salió."}.get((it or {}).get("estado"), "Eso ya estaba resuelto."))
@@ -541,6 +738,13 @@ def _boton(accion: str, id_: str, url: str):
                 _estado(id_, "duda", str(e))
                 _decir(f"⚠️ No pude confirmar que saliera. {e}\nMiralo en Instagram antes de repetirla.")
     elif accion == "subir" and it["tipo"] == "publicacion":
+        _preguntar_cuando(it)
+    elif accion == "prog" and it["tipo"] == "publicacion":
+        _programar(it, _sugerida(it))
+    elif accion == "otra" and it["tipo"] == "publicacion":
+        _ajuste("esperando", "hora:" + id_)
+        _decir("¿Cuándo? Escribime, por ejemplo: *mañana 20*, *sábado 13:30* o *28/12 20*.")
+    elif accion == "ahora" and it["tipo"] == "publicacion":
         if _tomar(id_, "subiendo"):
             _decir("Subiendo… tarda un minuto o dos. Te aviso cuando esté.")
             _publicar(it, url)
@@ -615,6 +819,16 @@ def register(app, url_base):
             tareas.add_task(avisar, it, url_base())
         return {"ok": True, "nueva": bool(it)}
 
+    @app.post("/api/oficina/pedido/{id_}")
+    def pedido(id_: str, request: Request, tareas: BackgroundTasks, ok: int = 1):
+        clave(request)
+        x = db.ejecutar("SELECT * FROM of_pedidos WHERE id=? AND estado='pendiente'", (id_,), uno=True)
+        if x:
+            db.ejecutar("UPDATE of_pedidos SET estado=? WHERE id=?", ("hecho" if ok else "falló", id_))
+            if not ok:
+                tareas.add_task(_decir, f"No me salió bien el video de “{x['idea'][:80]}”. Probá contármelo de otra forma.")
+        return {"ok": True}
+
     @app.post("/api/oficina/video")
     def guardar_video(v: Video, request: Request):
         """Agrega un video a la biblioteca o corrige su ficha (sin medio: deja el archivo que estaba)."""
@@ -645,4 +859,5 @@ def register(app, url_base):
         clave(request)
         return {"piezas": [{k: x[k] for k in ("id", "tipo", "formato", "titulo", "estado", "avisado", "resultado")} for x in
                            db.ejecutar("SELECT * FROM of_items ORDER BY creado DESC LIMIT 60", todos=True)],
-                "videos": [{k: x[k] for k in ("id", "titulo", "publicado")} for x in _biblioteca()], "numero": bool(_wa()._admin_wa()), "comentarios": _ajuste("comentarios"), "fallas": _ajuste("fallas")}
+                "videos": [{k: x[k] for k in ("id", "titulo", "publicado")} for x in _biblioteca()], "mejores": json.loads(_ajuste("mejores") or "[]"), "privados": _ajuste("motivo_privados"),
+                "pedidos": db.ejecutar("SELECT id, idea FROM of_pedidos WHERE estado='pendiente' ORDER BY creado LIMIT 5", todos=True), "numero": bool(_wa()._admin_wa()), "comentarios": _ajuste("comentarios"), "fallas": _ajuste("fallas")}
