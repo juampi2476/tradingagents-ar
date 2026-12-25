@@ -150,6 +150,46 @@ class OficinaTest(_Base):
         of.iniciar(); of._mantener_abierto(); of._mantener_abierto()
         self.assertEqual(len(self.enviados), 1)
 
+    def _elijo(self, id_, de=WA_USUARIO):
+        self.k += 1
+        self._webhook(self._payload([{"from": de, "id": f"wamid.L{self.k}", "type": "interactive",
+                                      "interactive": {"type": "list_reply", "list_reply": {"id": id_, "title": "x"}}}]))
+
+    def test_biblioteca_de_reels(self):
+        self._conectar()
+        for i in range(11):
+            self.assertEqual(self.cli.post("/api/oficina/video", headers=H, json={"id": f"v{i}", "titulo": f"Video {i} con un título bastante largo", "texto": "Hola",
+                             "medio": self._medio(), "orden": i, "publicado": "2026-12-22T18:25:29+00:00" if i == 0 else ""}).status_code, 200)
+        self._pieza("p1")                                          # lo que hace el estudio también queda guardado
+        self.enviados.clear()
+        self._escribo("Reels")
+        i = self.enviados[-1]["json"]["interactive"]; filas = i["action"]["sections"][0]["rows"]
+        self.assertEqual((i["type"], len(filas)), ("list", 10))
+        self.assertTrue(all(len(f["title"]) <= 24 and len(f["description"]) <= 72 for f in filas))
+        self._elijo(filas[-1]["id"])
+        filas2 = self.enviados[-1]["json"]["interactive"]["action"]["sections"][0]["rows"]
+        self.assertEqual({f["id"] for f in filas[:-1] + filas2[:-1]}, {f"of:ver:v{i}" for i in range(11)} | {"of:ver:p1"})
+        self._elijo("of:ver:v3")
+        self.assertEqual(self.enviados[-1]["json"]["interactive"]["header"]["type"], "video")
+        self.assertEqual(self._publicadas(), [])
+        self._toco("vsubir", "v3"); self.assertEqual(len(self._publicadas()), 1)
+        v = of._video("v3"); self.assertTrue(v["publicado"]); self.assertTrue(db.ejecutar("SELECT id FROM of_medios WHERE id=?", (v["medio"],), uno=True))
+        self._toco("ver", "v3"); self.assertIn("Ya lo publicaste", self._cuerpos()[-1])
+        self._toco("no", "p1"); self._toco("ver", "p1")            # descartar el aviso no borra el video guardado
+        self.assertIn("video", self.enviados[-1]["json"]["interactive"]["header"])
+        n = len(self.enviados); self._toco("vsubir", "v4", de="5491100000000"); self._escribo("reels", de="5491100000000")
+        self.assertEqual(len(self._publicadas()), 1); self.assertNotIn("list", str(self.enviados[n:]))
+
+    def test_subir_dos_veces_a_la_vez_desde_la_biblioteca(self):
+        self._conectar()
+        self.cli.post("/api/oficina/video", headers=H, json={"id": "v", "titulo": "V", "medio": self._medio()})
+        real = of._publicar
+        def lento(it, url):
+            self.assertFalse(self._publicadas()); of._boton("vsubir", "v", url); real(it, url)      # segundo toque mientras se sube
+        with patch.object(of, "_publicar", side_effect=lento):
+            self._toco("vsubir", "v")
+        self.assertEqual(len(self._publicadas()), 1)
+
     def test_dos_copias_a_la_vez_se_contestan_una_vez(self):
         import threading
         from tradingagents_ar import whatsapp as wa

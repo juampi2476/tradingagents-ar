@@ -62,6 +62,11 @@ def iniciar():
         db.ejecutar("CREATE TABLE IF NOT EXISTS of_medios (id TEXT PRIMARY KEY, mime TEXT, datos BYTEA, creado TEXT)")
         db.ejecutar("CREATE TABLE IF NOT EXISTS of_comentarios (id TEXT PRIMARY KEY, usuario TEXT, estado TEXT, cuando TEXT)")
         db.ejecutar("CREATE TABLE IF NOT EXISTS of_ajustes (clave TEXT PRIMARY KEY, valor TEXT)")
+        db.ejecutar("""CREATE TABLE IF NOT EXISTS of_biblioteca (
+            id TEXT PRIMARY KEY, titulo TEXT, texto TEXT, formato TEXT, medio TEXT, publicado TEXT, veces INTEGER DEFAULT 0,
+            orden INTEGER DEFAULT 50, creado TEXT)""")
+        for it in db.ejecutar("SELECT * FROM of_items WHERE tipo='publicacion'", todos=True):      # los videos que ya habían llegado
+            _guardar_video(it)
         _LISTO = True
 
 
@@ -71,6 +76,15 @@ def _ajuste(k: str, v=None):
         return (r or {}).get("valor") or ""
     db._upsert("of_ajustes", {"clave": k}, {"valor": str(v)})
     return v
+
+
+def _guardar_video(it: dict):
+    """Todo video que hace el estudio queda también en la biblioteca."""
+    m = json.loads(it.get("medios") or "[]")
+    if len(m) != 1 or not m[0].endswith(".mp4") or it["id"].startswith("b_") or not db.ejecutar("SELECT id FROM of_medios WHERE id=?", (m[0],), uno=True):
+        return
+    db.ejecutar("INSERT INTO of_biblioteca (id, titulo, texto, formato, medio, creado) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
+                (it["id"], it["titulo"].split(": ", 1)[-1][:200], it["texto"] if it["formato"] != "historias" else "", it["formato"], m[0], db.ahora()))
 
 
 def _item(id_: str) -> dict | None:
@@ -238,6 +252,8 @@ def _publicar(it: dict, url: str):
             except Exception:  # noqa: BLE001
                 pass
         _estado(it["id"], "publicado", enlace)
+        if len(links) == 1:
+            db.ejecutar("UPDATE of_biblioteca SET publicado=?, veces=veces+1 WHERE medio=?", (db.ahora(), json.loads(it["medios"])[0]))
         _borrar_medios(it)
         _decir(f"✅ Ya está en Instagram: “{it['titulo']}”.\n{enlace}".strip())
     except Exception as e:  # noqa: BLE001
@@ -249,7 +265,7 @@ def _publicar(it: dict, url: str):
 
 def _borrar_medios(it: dict):
     for m in json.loads(it.get("medios") or "[]"):
-        db.ejecutar("DELETE FROM of_medios WHERE id=?", (m,))
+        db.ejecutar("DELETE FROM of_medios WHERE id=? AND id NOT IN (SELECT medio FROM of_biblioteca)", (m,))
 
 
 def _pide(texto: str) -> bool:
@@ -361,7 +377,7 @@ def trabajar(url: str):
             _avisar_pendientes(url)
             _mantener_abierto()
         viejo = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=20)).isoformat(timespec="seconds")
-        db.ejecutar("DELETE FROM of_medios WHERE creado<?", (viejo,))
+        db.ejecutar("DELETE FROM of_medios WHERE creado<? AND id NOT IN (SELECT medio FROM of_biblioteca)", (viejo,))
     except Exception:  # noqa: BLE001
         LOG.exception("oficina: falló el trabajo periódico")
     finally:
@@ -387,6 +403,62 @@ def _mantener_abierto():
             _ajuste("seguir", f["ultimo_entrante"])
 
 
+# ------------------------------------------------------------------ biblioteca de videos
+
+POR_PAGINA = 9
+
+
+def _biblioteca() -> list[dict]:
+    return db.ejecutar("SELECT * FROM of_biblioteca ORDER BY CASE WHEN publicado IS NULL THEN 0 ELSE 1 END, orden, creado DESC, id", todos=True)
+
+
+def _dia(iso: str) -> str:
+    return dt.datetime.fromisoformat(iso).astimezone(AR).strftime("%d/%m")
+
+
+def _lista(pag: int):
+    todos = _biblioteca()
+    pag = pag if 0 <= pag * POR_PAGINA < len(todos) else 0
+    if not todos:
+        _decir("Todavía no hay videos guardados.")
+        return
+    filas = [{"id": f"of:ver:{v['id']}", "title": v["titulo"][:24],
+              "description": (f"Ya publicado el {_dia(v['publicado'])}" if v["publicado"] else "Sin publicar") + (" · historia" if v["formato"] == "historias" else " · reel")}
+             for v in todos[pag * POR_PAGINA:(pag + 1) * POR_PAGINA]]
+    total = (len(todos) + POR_PAGINA - 1) // POR_PAGINA
+    if total > 1:
+        filas.append({"id": f"of:pag:{(pag + 1) % total}", "title": "Ver más" if pag + 1 < total else "Volver al principio", "description": f"Página {pag + 1} de {total}"})
+    libres = sum(not v["publicado"] for v in todos)
+    _mandar({"type": "interactive", "interactive": {"type": "list", "body": {"text":
+             f"🎬 *Tus videos*: {len(todos)} guardados, {libres} sin publicar.\nTocá “Elegir” para ver uno. Nada se sube hasta que lo decidas."},
+             "action": {"button": "Elegir", "sections": [{"title": f"Página {pag + 1} de {total}", "rows": filas}]}}})
+
+
+def _video(id_: str) -> dict | None:
+    return db.ejecutar("SELECT * FROM of_biblioteca WHERE id=?", (id_,), uno=True)
+
+
+def _boton_video(accion: str, id_: str, url: str):
+    v = _video(id_)
+    if not v:
+        _decir("Ese video ya no está guardado.")
+    elif accion == "ver":
+        t = f"🎬 *{v['titulo']}*" + (f"\n⚠️ Ya lo publicaste el {_dia(v['publicado'])}." if v["publicado"] else "")
+        if v["texto"]:
+            t += f"\n\nDescripción:\n{v['texto']}"
+        _decir(t, [(f"of:vsubir:{id_}", "Subir de nuevo" if v["publicado"] else "Subir a Instagram"), (f"of:vyo:{id_}", "La subo yo"), ("of:pag:0", "Ver la lista")],
+               (v["medio"], f"{url}of/{v['medio']}"))
+    elif accion == "vyo":
+        if v["texto"]:
+            _decir("Guardá el video de acá arriba. Te dejo la descripción sola para que la copies:")
+        _decir(v["texto"] or "Guardá el video de acá arriba y subilo cuando quieras.")
+    elif accion == "vsubir":
+        nuevo = f"b_{id_}_{v['veces'] or 0}"           # mismo número hasta que se publique: tocar dos veces no lo repite
+        if crear("publicacion", v["titulo"], "", v["texto"] or "", [v["medio"]], v["formato"], id_=nuevo):
+            db.ejecutar("UPDATE of_items SET avisado=1 WHERE id=?", (nuevo,))
+        _boton("subir", nuevo, url)
+
+
 # ------------------------------------------------------------------ lo que contesta el administrador
 
 def atender(d: dict, wa_id: str, url: str) -> bool:
@@ -395,7 +467,8 @@ def atender(d: dict, wa_id: str, url: str) -> bool:
         return False
     iniciar()
     if d.get("type") == "interactive":
-        id_ = str(((d.get("interactive") or {}).get("button_reply") or {}).get("id", ""))
+        i = d.get("interactive") or {}
+        id_ = str((i.get("button_reply") or i.get("list_reply") or {}).get("id", ""))
         m = re.fullmatch(r"of:(\w+):([\w.\-]{1,120})", id_)
         if not m:
             return False
@@ -410,16 +483,19 @@ def atender(d: dict, wa_id: str, url: str) -> bool:
         if t in ("CANCELAR", "NO") or not it or it["estado"] != "pendiente":
             _decir("Listo, no cambié nada.")
             return True
-        if t != "OFICINA":
+        if t not in ("OFICINA", "REELS", "REEL", "VIDEOS", "BIBLIOTECA"):
             db.ejecutar("UPDATE of_items SET texto=?, actualizado=? WHERE id=?", (texto[:2200], db.ahora(), it["id"]))
             _decir(f"Quedaría así:\n\n{texto[:900]}", _botones(it))
             return True
+    if t in ("REELS", "REEL", "VIDEOS", "BIBLIOTECA"):
+        _lista(0)
+        return True
     if t == "OFICINA":
         p = _pendientes()
         if not p:
-            _decir("🏢 *Oficina*: no tenés nada para revisar. Te escribo cuando haya algo.")
+            _decir("🏢 *Oficina*: no tenés nada para revisar. Te escribo cuando haya algo.\nEscribí *REELS* para ver tus videos guardados.")
         else:
-            _decir(f"🏢 *Oficina*: tenés {len(p)} cosa{'' if len(p) == 1 else 's'} para revisar.")
+            _decir(f"🏢 *Oficina*: tenés {len(p)} cosa{'' if len(p) == 1 else 's'} para revisar. Escribí *REELS* para ver tus videos guardados.")
             _avisar_pendientes(url, todos=True)
         return True
     _avisar_pendientes(url)          # escribió otra cosa: se abrió la ventana, sale lo que estaba esperando
@@ -430,6 +506,12 @@ def _boton(accion: str, id_: str, url: str):
     if accion == "seguir":
         _decir("¡Dale! Te sigo avisando por acá 🙌")
         _avisar_pendientes(url)
+        return
+    if accion == "pag":
+        _lista(int(id_) if id_.isdigit() else 0)
+        return
+    if accion in ("ver", "vyo", "vsubir"):
+        _boton_video(accion, id_, url)
         return
     it = _item(id_)
     if not it or it["estado"] != "pendiente":
@@ -476,6 +558,16 @@ class Pieza(BaseModel):
     medios: list[str] = Field(default_factory=list, max_length=10)
 
 
+class Video(BaseModel):
+    id: str = Field(pattern=r"^[\w\-]{1,70}$")
+    titulo: str = Field(max_length=200)
+    texto: str = Field("", max_length=2200)
+    formato: str = Field("reel", pattern=r"^(reel|historias)$")
+    medio: str = Field("", max_length=40)
+    publicado: str = Field("", pattern=r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00|)$")
+    orden: int = 50
+
+
 def register(app, url_base):
     def clave(request: Request):
         if not habilitada():
@@ -519,8 +611,20 @@ def register(app, url_base):
             raise HTTPException(400, "Falta el video o las fotos.")
         it = crear(p.tipo, p.titulo, p.detalle, p.texto, p.medios, p.formato, id_=p.id)
         if it:
+            _guardar_video(it)
             tareas.add_task(avisar, it, url_base())
         return {"ok": True, "nueva": bool(it)}
+
+    @app.post("/api/oficina/video")
+    def guardar_video(v: Video, request: Request):
+        """Agrega un video a la biblioteca o corrige su ficha (sin medio: deja el archivo que estaba)."""
+        clave(request)
+        ya = _video(v.id)
+        if not (v.medio or ya) or (v.medio and not (v.medio.endswith(".mp4") and db.ejecutar("SELECT id FROM of_medios WHERE id=?", (v.medio,), uno=True))):
+            raise HTTPException(400, "Falta el video.")
+        db._upsert("of_biblioteca", {"id": v.id}, {"titulo": v.titulo, "texto": v.texto, "formato": v.formato, "medio": v.medio or ya["medio"], "orden": v.orden,
+                                                   "publicado": v.publicado or (ya or {}).get("publicado"), "creado": (ya or {}).get("creado") or db.ahora()})
+        return {"ok": True}
 
     @app.post("/api/oficina/turno")
     @app.get("/api/oficina/turno")
@@ -541,4 +645,4 @@ def register(app, url_base):
         clave(request)
         return {"piezas": [{k: x[k] for k in ("id", "tipo", "formato", "titulo", "estado", "avisado", "resultado")} for x in
                            db.ejecutar("SELECT * FROM of_items ORDER BY creado DESC LIMIT 60", todos=True)],
-                "numero": bool(_wa()._admin_wa()), "comentarios": _ajuste("comentarios"), "fallas": _ajuste("fallas")}
+                "videos": [{k: x[k] for k in ("id", "titulo", "publicado")} for x in _biblioteca()], "numero": bool(_wa()._admin_wa()), "comentarios": _ajuste("comentarios"), "fallas": _ajuste("fallas")}
