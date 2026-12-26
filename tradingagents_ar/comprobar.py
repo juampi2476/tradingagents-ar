@@ -392,7 +392,7 @@ def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
     if ok:
         return V, f"Es así: {real} {num(abs(r), fino if a.comparador in ('>', '<', '><') else 1)}%.", regla
     if m <= 0:
-        return F, f"Fue al revés: {real} {num(abs(r), 1)}%, y dice que {dijo} {num(a.valor, 1)}%.", regla
+        return F, f"Fue al revés: {real} {num(abs(r), 1)}%, y dice que {dijo} {_dicho(a)}.", regla
     return F, f"Es verdad que {dijo}, pero no eso: fue {num(abs(r), 1)}% y dice {num(a.valor, 1)}%.", regla
 
 
@@ -417,7 +417,9 @@ def variacion(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
         if a.negada:
             e = V if (a.valor is None and abs(k[0]) < .05) else _invertir(e)
             ex = f"{'Subió' if k[0] > 0 else 'Bajó'} {num(abs(k[0]), 1)}%." if abs(k[0]) >= .05 else "Prácticamente no se movió."
-            if a.valor is not None:
+            if a.valor is None:
+                ex += f" El dato niega que haya {'subido' if a.signo > 0 else 'bajado'}{', y es así' if e == V else ', y eso es lo que pasó'}."
+            else:
                 ex += f" El dato niega que haya sido {_dicho(a)}, y {'es así' if e == V else 'sí fue eso'}."
         return e, ex, regla
     est, ex, regla = juzgar(c)
@@ -907,7 +909,7 @@ def comprobar(a: Afirmacion, activo_de, hoy: dt.date) -> dict:
     """La cuenta, más una regla de prudencia: si hay una parte del mensaje que no supimos leer, se pide que lo aclare."""
     r = _comprobar(a, activo_de, hoy)
     if a.sin_leer and r["estado"] in (V, P, F):        # ni verdadero ni falso: con una parte sin entender, cualquiera de los dos sería adivinar
-        r.update(estado=A, explica=f"No estamos seguros de entenderlo. {a.duda or 'Hay una parte que no pudimos leer.'} Escribilo en una frase corta, con un solo dato: por ejemplo, «{r['leimos'].get('activo') or 'Apple'} subió 10% este año».", calculo="", regla="", valuacion=None)
+        r.update(estado=A, explica=f"No estamos seguros de entenderlo. {a.duda or 'Hay una parte que no pudimos leer.'} Escribilo en una frase corta, con un solo dato: por ejemplo, «{r['leimos'].get('activo') or 'Apple'} subió 10% este año».", datos=[], calculo="", regla="", valuacion=None)
     return r
 
 
@@ -928,7 +930,7 @@ def _comprobar(a: Afirmacion, activo_de, hoy: dt.date) -> dict:
         if a.medida in ("barata", "cara", "endeudada", "pe", "pe_historico"):
             return valuacion(a, x, hoy)
         if a.medida == "dato":
-            return _res(a, x, A, f"Parece un dato, pero no entendimos bien qué dice. Escribilo en una frase corta: por ejemplo, «{x.nombre} subió 10% este año» o «{x.nombre} vende más que hace un año».")
+            return _res(a, x, A, f"No entendimos bien qué dice. Si habla del precio, las ventas, las ganancias o los dividendos, escribilo en una frase corta: por ejemplo, «{x.nombre} subió 10% este año». Si es una noticia de la empresa, no la podemos comprobar.")
         if not a.medida:
             return _res(a, x, N, "Con precios y balances no lo podemos comprobar. Mirá si alguna noticia seria lo cuenta.")
         if a.clase == "comparacion":

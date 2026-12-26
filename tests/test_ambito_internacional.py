@@ -278,7 +278,7 @@ class LoQueSeMuestra(unittest.TestCase):
         self.assertIn("subió 10,0% en dólares", t); self.assertNotIn("pesos", t)
 
     def test_la_version_descarta_lo_viejo(self):
-        self.assertIn("contexto-v10", grafo.VERSION_ANALISIS); self.assertEqual(S.VERSION, "p4")
+        self.assertIn("contexto-v11", grafo.VERSION_ANALISIS); self.assertEqual(S.VERSION, "p4")
 
 
 class BonosYFuturos(TRF.Base):

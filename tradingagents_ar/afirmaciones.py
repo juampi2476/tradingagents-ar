@@ -519,7 +519,7 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
 
 def extraer(texto: str, activos_de, hoy: dt.date) -> list[Afirmacion]:
     """Todas las afirmaciones del mensaje. `activos_de(tramo)` -> [(ticker, posición)]. Un tramo sin activo hereda el anterior."""
-    texto = sin_prefacio(texto)
+    texto = entero = sin_prefacio(texto)
     texto, niega = quitar_negador(texto)
     if not niega and re.search(r"(?:[,.;:]\s*(?:pero )?(?:eso )?|\s+(?:pero )?eso )(?:es (?:mentira|falso)|no es (?:cierto|verdad|asi)|mentira|falso)\W*$", norm(texto)):      # «Apple subió 30%, mentira»
         m = re.search(r"(?:[,.;:]\s*(?:pero )?(?:eso )?|\s+(?:pero )?eso )(?:es (?:mentira|falso)|no es (?:cierto|verdad|asi)|mentira|falso)\W*$", norm(texto))
@@ -572,14 +572,14 @@ def extraer(texto: str, activos_de, hoy: dt.date) -> list[Afirmacion]:
             for x in out[-len(set(a.activos)):]:
                 x.aviso = x.aviso or "varios"
     for rx, por in (DUDAS[0], DUDAS[1], DUDAS[3], DUDAS[4], DUDAS[5]):      # alcanzan a todo el mensaje: «si A, entonces B» no afirma ninguna de las dos
-        if rx.search(norm(texto)):
-            for a in out:
-                a.sin_leer, a.duda = True, por
+        if rx.search(norm(texto)) and any(a.medida for a in out):
+            a = next(a for a in out if a.medida)
+            return [replace(a, dice=entero, sin_leer=True, duda=por)]      # una sola pregunta, por la frase completa
     if niega:                                   # la negación de afuera se suma a la de adentro: dos negaciones afirman
         medibles = [a for a in out if a.medida]
+        if len(medibles) > 1:                  # «no es cierto que A y B»: alcanza con que falle una, así que no se sabe cuál se niega
+            return [replace(medibles[0], dice=entero, sin_leer=True, duda="Negás varias cosas juntas. Escribilas de a una.")]
         for a in medibles:
-            if len(medibles) > 1:              # «no es cierto que A y B»: alcanza con que falle una, así que no se sabe cuál se niega
-                a.sin_leer, a.duda = True, "Negás varias cosas juntas. Escribilas de a una."
-            a.negada = not a.negada
+            a.negada, a.dice = not a.negada, entero      # se muestra con su «no es cierto»: sin eso, el veredicto se leería al revés
     utiles = [a for a in out if a.medida]
     return (utiles or out[:1])[:4]

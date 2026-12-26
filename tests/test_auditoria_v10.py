@@ -170,6 +170,7 @@ class TextosDeLaIA(unittest.TestCase):
         f = ambito.Filtro(I.resolver_analisis("GGAL"))
         f.diferencia_sector({"partes": [{"datos": [{"id": "m12", "valor": "-52,5%"}]}]})
         self.assertEqual(f("Acumula una caída del 52,5% en el último año, lo que confirma la baja. El VIX está en 14,8."), "Acumula una caída del 52,5% (sin contar el último mes) en el último año, lo que confirma la baja. El VIX está en 14,8.")
+        self.assertIn("(sin contar el último mes)", f("Lo que más pesa es la baja anual del 52,5%."))       # v11: caso real de SPY con IA
         for igual in ("Último año (sin contar el último mes): -52,5%", "El margen es de 52,5%.", "Bajó 152,5% en un año."):
             self.assertEqual(f(igual), igual)
         self.assertIn("sin contar el último mes", S._simple({"id": "m12", "valor": "+39,7%", "lectura": "a favor"}))

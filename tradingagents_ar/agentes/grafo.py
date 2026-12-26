@@ -32,7 +32,7 @@ from . import prompts as P_BASE
 from . import puntaje as S
 from . import puntaje_bono as B
 
-VERSION_ANALISIS = "2026-12-26-contexto-v10"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-26-contexto-v11"      # cambiarla descarta los análisis del día ya guardados
 
 
 class TradingAgentsAR:

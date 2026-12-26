@@ -102,6 +102,8 @@ def activos_de(texto: str) -> list:
         t = m[0].strip(".")
         if t in validos and t not in COMUNES and (not grito or len(t) >= 4):
             hay.append((m.start(), m.start() + len(t), {"BTC": "BTC-USD", "ETH": "ETH-USD", "YPF": "YPFD"}.get(t, t)))
+    for m in re.finditer(r"(?<!\w)(Meta|Vista)(?= (?:no |ya |se )?(?:est[aá]|sub[ei]|baj[oóa]|ca[eyí]|gan[aoó]|perd|pierde|vend|vol[oó]|factur|pag[aoó]|val[ei]|cotiz|cuest|tiene|rind|cerr|cay))", texto):      # palabras comunes: valen con mayúscula y seguidas del verbo
+        hay.append((m.start(), m.end(), {"Meta": "META", "Vista": "VIST"}[m[1]]))
     for t, p in _macro_de(n):
         hay.append((p, p + 6, t))
     nombres = _tabla()

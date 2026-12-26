@@ -113,6 +113,25 @@ class Reglas(unittest.TestCase):
         self.assertIn("en la última cotización", revisar("Bitcoin vale 49.500 dólares")["puntos"][0]["datos"][0]["texto"])
 
 
+class SeEntiende(unittest.TestCase):
+    def test_la_negacion_se_ve(self):
+        """Encontrado en la página de prueba: «No es cierto que Apple subió» mostraba «Apple subió: Falso»."""
+        for t in ("No es cierto que Apple subió este año", "Apple subió 30% este año, mentira", "Es mentira que Coca-Cola paga dividendos"):
+            p = revisar(t)["puntos"]
+            self.assertEqual((len(p), p[0]["dice"], p[0]["estado"]), (1, t, "falso"))
+            self.assertIn(" no ", " " + p[0]["afirma"] + " ")
+        self.assertIn("El dato niega que haya subido", revisar("No es cierto que Apple subió este año")["puntos"][0]["explica"])
+
+    def test_nombres_que_son_palabras_comunes(self):
+        for t, e in (("Meta está cara", ["META"]), ("Vista subió en el último mes", ["VIST"]), ("La meta es ganar 10% este año", []), ("A simple vista subió mucho", [])):
+            self.assertEqual([x for x, _ in chequeo.activos_de(t)], e, t)
+
+    def test_una_sola_pregunta(self):
+        for t in ("Apple y Tesla subieron 30% y 10% respectivamente este año", "No es cierto que Apple subió 30% y Tesla bajó 9,3% este año", "Si Apple subió 30% este año, Tesla bajó"):
+            p = revisar(t)["puntos"]
+            self.assertEqual((len(p), p[0]["dice"], p[0]["estado"], p[0]["datos"]), (1, t, "aclarar", []))
+
+
 class IA(unittest.TestCase):
     def test_la_ia_no_puede_llevar_a_un_veredicto(self):
         """Diga lo que diga la IA, lo que las reglas no entendieron no termina ni en verdadero ni en falso."""

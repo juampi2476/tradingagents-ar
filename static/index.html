@@ -2891,7 +2891,7 @@ function evaluacion(k){
     ${p.stop ? `<div class="ev-n"><span>Entrada</span><b>${pr(p.entrada)}${arsN(p.entrada)}</b></div>
       <div class="ev-n"><span>Stop: salir si baja a</span><b class="neg">${pr(p.stop)} (−${nf(p.stop_pct, 1)}%)${arsN(p.stop)}</b></div>
       <div class="ev-n"><span>Objetivo</span><b class="pos">${pr(p.objetivo)} (+${nf(p.objetivo_pct, 1)}%)${arsN(p.objetivo)}</b></div>
-      <div class="sub" style="margin:10px 0;line-height:1.5">Si llega al objetivo se gana ${nf(p.ratio, 1)} por cada 1 que se arriesga, ya con comisiones. El stop está más cerca que el objetivo, así que es más común que se toque primero.</div>` : ""}
+      <div class="sub" style="margin:10px 0;line-height:1.5">Si llega al objetivo se gana ${nf(p.ratio, 1)} por cada 1 que se arriesga, ya con comisiones. El stop está más cerca que el objetivo, así que es más común que se toque primero. El objetivo es dónde vender si sale bien: no es lo que esperamos que rinda.</div>` : ""}
     ${cambia ? `<h4 style="margin:18px 0 0">Qué precio cambiaría el cartel</h4>${cambia}<div class="sub" style="margin-top:8px">Si todo lo demás sigue igual.</div>` : `<div class="sub" style="margin-top:12px;line-height:1.5">Un cambio de precio solo no alcanza para cambiar el cartel: tendrían que cambiar también los balances o el contexto.</div>`}`;
   if(B) $("#evPrecios").innerHTML = boPagos();
   // el porqué

@@ -120,7 +120,7 @@ class Filtro:
             ini, fin = max(t.rfind(c, 0, m.start()) for c in ".;\n") + 1, m.end()
             corte = re.search(r"[.;\n](?!\d)", t[fin:])
             f = t[ini:fin + (corte.start() if corte else len(t) - fin)]
-            if not re.search(r"\ba[ñn]o\b|12 meses|doce meses|interanual", f, re.I) or re.search(r"[uú]ltimo mes", f, re.I):
+            if not re.search(r"\ba[ñn]o\b|12 meses|doce meses|\b(?:inter)?anual", f, re.I) or re.search(r"[uú]ltimo mes", f, re.I):
                 return m[0]
             self.corregidos += 1
             return m[0] + " (sin contar el último mes)"

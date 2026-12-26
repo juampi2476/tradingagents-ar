@@ -290,7 +290,7 @@ EXPLICA = (
     "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado ni aconsejes: no escribas 'recomendada', 'ganga', 'conviene', 'aprovechá' ni órdenes al lector. NUNCA digas cuántos puntos sumaría o restaría algo, ni qué puntaje haría falta: eso lo calcula la página y lo muestra aparte. "
     "Decí 'el cartel' o 'la evaluación', no 'la recomendación'. Escribí todo en castellano (contra un año atrás, no YoY). Hablá del plazo elegido y no "
     "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias{y_ccl} y el riesgo "
-    "no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. {ccl}La entrada, el stop y el objetivo son del "
+    "no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. {ccl}El objetivo es dónde se vendería si sale bien: nunca lo presentes como lo que el activo va a valer ni como la ganancia esperada. La entrada, el stop y el objetivo son del "
     "plazo elegido, no de otro. Para decir cuánto se mueve o cuánto riesgo tiene usá solo los números de la línea 'Riesgo' de la evaluación. "
     "Separá siempre tres cosas: el HECHO (un dato que recibiste, con su fecha si la tiene), lo que INTERPRETÁS de ese hecho ('esto sugiere', 'puede deberse a') y "
     "el ESCENARIO (qué pasaría si algo cambia: siempre en condicional). Si citás una noticia, poné entre paréntesis el medio y la fecha. Un rendimiento "
