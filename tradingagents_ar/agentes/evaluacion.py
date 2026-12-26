@@ -188,9 +188,21 @@ def limpiar(t: str, informe: bool = False) -> str:
     # los rótulos sirven para que la IA separe el dato de la opinión; a quien lee se le muestran en palabras comunes
     t = re.sub(r"\bHECHO:\s*(\w)", lambda m: m[1].upper(), t)
     t = re.sub(r"\bINTERPRETACI[OÓ]N:\s*", "Cómo lo leemos: ", re.sub(r"\bESCENARIO:\s*", "Un caso posible: ", t))
+    t = sin_promesas(t)
     if informe and 0 < t.find("**Qué muestran los datos") < 400:       # saludos y presentaciones ("Como analista de la mesa...")
         t = t[t.find("**Qué muestran los datos"):]
     return t
+
+
+_LLEGA = r"(?:buscará|alcanzará|tocará|llegará (?:a|al|hasta)|irá (?:a|al|hacia|hasta)|subirá (?:a|al|hasta)|bajará (?:a|al|hasta)|caerá (?:a|al|hasta))"      # solo con tilde: «si alcanzara» ya es condicional
+
+
+def sin_promesas(t: str) -> str:
+    """El objetivo es un precio para ordenar la salida y el que cambia el cartel es una cuenta: ninguno es un pronóstico. La IA a veces los escribe como si lo fueran."""
+    t = re.sub(rf"\b(?:{_LLEGA}) (?:el |la |un |una )?(objetivo|stop)\b", lambda m: f"podría llegar al {m[1].lower()}", t, flags=re.I)
+    t = re.sub(rf"\b{_LLEGA}(?= (?:los |las |la zona de |los? )?(?:US\$|USD|\$)? ?\d)", "podría llegar a", t, flags=re.I)
+    t = re.sub(r"\b(p)recio (?:proyectado|esperado|objetivo)\b", r"\1recio de salida", t, flags=re.I)
+    return re.sub(r",? como objetivo(?= (?:a un|a \d|de largo|de mediano|donde|\.|,)|[.,;])", "", t, flags=re.I)
 
 
 def solo_perfil(t: str) -> str:

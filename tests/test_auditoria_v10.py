@@ -175,6 +175,14 @@ class TextosDeLaIA(unittest.TestCase):
             self.assertEqual(f(igual), igual)
         self.assertIn("sin contar el último mes", S._simple({"id": "m12", "valor": "+39,7%", "lectura": "a favor"}))
 
+    def test_el_objetivo_no_es_un_pronostico(self):
+        """v11, casos reales con IA: NVDA, IBIT y la tabla de noticias."""
+        for a, b in (("Si las ventas siguen subiendo, la cotización buscará el objetivo de 244,88 USD; si frenan, tocará el stop de 90,73 USD.", "Si las ventas siguen subiendo, la cotización podría llegar al objetivo de 244,88 USD; si frenan, podría llegar al stop de 90,73 USD."),
+                     ("| Objetivo US$ 244,88 | Precio proyectado para evaluar una salida |", "| Objetivo US$ 244,88 | Precio de salida para evaluar una salida |"),
+                     ("Puede buscar los USD 37,68 (nivel donde la evaluación pasa a MANTENER) como objetivo a un año.", "Puede buscar los USD 37,68 (nivel donde la evaluación pasa a MANTENER) a un año."),
+                     ("Si el precio alcanzara los 856,34 USD, pasaría a COMPRAR.", "Si el precio alcanzara los 856,34 USD, pasaría a COMPRAR."), ("El precio alcanzará los 300 USD.", "El precio podría llegar a los 300 USD."), ("La inflación alcanzó 3,7% y el precio tocó los 50.000 USD.", "La inflación alcanzó 3,7% y el precio tocó los 50.000 USD.")):
+            self.assertEqual(EV.sin_promesas(a), b)
+
     def test_rotulos_en_palabras_comunes(self):
         self.assertEqual(EV.limpiar("HECHO: el ETF vale 28. INTERPRETACIÓN: viene en baja. ESCENARIO: si sube, cambia."), "El ETF vale 28. Cómo lo leemos: viene en baja. Un caso posible: si sube, cambia.")
 
