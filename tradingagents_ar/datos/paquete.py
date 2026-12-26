@@ -173,7 +173,7 @@ def _fundamentos(inst, hasta: str) -> dict | None:
     try:
         q = fundamentales._trimestrales(tk)
         if q is not None and not q.empty:
-            cols = [c for c in q.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=45)][:6][::-1]
+            cols = fundamentales._publicados(q, t)[:6][::-1]
             filas = [f for f in ["Total Revenue" if "Total Revenue" in q.index else "Operating Revenue", "Gross Profit", "Operating Income", "Net Income", "EBITDA"]
                      if f in q.index]
             nombres = {"Total Revenue": "Ingresos", "Operating Revenue": "Ingresos", "Gross Profit": "Ganancia bruta",

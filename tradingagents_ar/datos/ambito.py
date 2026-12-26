@@ -9,18 +9,22 @@ from __future__ import annotations
 
 import re
 
-# Empresas que cotizan afuera y tienen un negocio importante en la Argentina. Es una lista corta, a mano y comprobable: lo que no
-# está acá se analiza sin contexto argentino. "alta": su negocio está sobre todo en el país. "parcial": es uno de sus mercados.
+# Cuándo la Argentina es relevante para una empresa de afuera. Tres criterios, en orden:
+#   1. Es el ADR de una empresa argentina (lista de instrumentos.py): "alta".
+#   2. Su propio balance informa a la Argentina por separado, o ahí está su producción: la tabla de abajo, con su motivo y su fuente.
+#      Es el criterio de las normas contables (un país se informa aparte cuando es material). "alta" si es casi todo su negocio.
+#   3. El registro de la SEC dice que su sede está en la Argentina: "parcial", automático (datos/sec.py).
+# Lo que no cumple ninguno se analiza sin contexto argentino. Si no se puede comprobar, no se supone.
 EXPOSICION_AR = {
-    "VIST": ("alta", "produce petróleo y gas en Vaca Muerta"),
+    "VIST": ("alta", "produce petróleo y gas en Vaca Muerta", "20-F de Vista Energy"),
     "MELI": ("parcial", "la Argentina es uno de los tres países que informa por separado en su balance, con Brasil y México; en 2025 fue "
-                        "cerca del 14% de los ingresos por servicios de comercio (10-K 2025)"),
-    "CAAP": ("parcial", "opera aeropuertos en la Argentina, además de Brasil, Uruguay, Ecuador, Armenia e Italia"),
-    "AGRO": ("parcial", "produce en la Argentina, Brasil y Uruguay"),
+                        "cerca del 14% de los ingresos por servicios de comercio (10-K 2025)", "10-K 2025, nota de segmentos"),
+    "CAAP": ("parcial", "opera aeropuertos en la Argentina, además de Brasil, Uruguay, Ecuador, Armenia e Italia", "20-F, segmentos por país"),
+    "AGRO": ("parcial", "produce en la Argentina, Brasil y Uruguay", "20-F, tierras y producción por país"),
 }
 
-_OPERATIVO = r"\bCCL\b|contado con liq\w*|d[óo]lar(?:es)? (?:MEP|bolsa|blue)|\bMEP\b|\bBYMA\b|\bCEDEARs?\b|brecha (?:cambiaria|del d[óo]lar|CCL)|brecha entre (?:el )?(?:oficial|d[óo]lar)"
-_PAIS = (r"\bargentin[oa]s?\b|\bArgentina\b|\bBCRA\b|\bBanco Central de la Rep[úu]blica\b|riesgo pa[íi]s(?! (?:de |del |en )?(?:Brasil|M[ée]xico|Chile|Colombia|Per[úu]|Turqu[íi]a))|\bMerval\b|\bINDEC\b|\bREM\b|"
+_OPERATIVO = r"\bCCL\b|contado con liq\w*|blue[- ]chip swap|d[óo]lar(?:es)? (?:MEP|bolsa|blue)|\bMEP\b|\bBYMA\b|\bCEDEARs?\b|brecha (?:cambiaria|del d[óo]lar|CCL)|brecha entre (?:el )?(?:oficial|d[óo]lar)"
+_PAIS = (r"\bargentin(?:[oae]s?|ean|ians?)\b|\bBuenos Aires\b|\bBCRA\b|\bBanco Central de la Rep[úu]blica\b|riesgo pa[íi]s(?! (?:de |del |en )?(?:Brasil|M[ée]xico|Chile|Colombia|Per[úu]|Turqu[íi]a))|\bMerval\b|\bINDEC\b|\bREM\b|"
          r"\bbrecha\b.{0,25}\b(?:oficial|blue|paralelo)|\b(?:en|a) pesos\b(?! mexicanos| chilenos| colombianos| uruguayos| filipinos)")
 RE_OPERATIVO = re.compile(_OPERATIVO, re.I)
 RE_LOCAL = re.compile(_OPERATIVO + "|" + _PAIS, re.I)
@@ -36,7 +40,18 @@ def exposicion(inst) -> tuple[str, str] | None:
     sim = (inst.yahoo_externo or inst.ticker or "").upper()
     if sim in _adrs():
         return "alta", "es una empresa argentina"
-    return EXPOSICION_AR.get(sim)
+    if sim in EXPOSICION_AR:
+        return EXPOSICION_AR[sim][:2]
+    if not sim or "." in sim or "-" in sim or "=" in sim or inst.tipo not in ("cedear", "exterior"):
+        return None
+    from ..expectativas import META
+    from .contexto import _sp500
+    if sim in _sp500() or (sim in META and META[sim][2] != "acción"):      # no hace falta consultar
+        return None
+    from . import sec
+    if "ARGENTINA" in (sec.sede(sim) or "").upper():
+        return "parcial", "el registro oficial de la SEC dice que su sede está en la Argentina; no tenemos cuánto pesa en sus ventas"
+    return None
 
 
 def internacional(inst) -> bool:
@@ -116,6 +131,31 @@ class Filtro:
         t, n = limpiar(t, self.patron)
         self.quitados += n
         return self._sector(t)
+
+
+def noticias_limpias(notas: list, inst) -> list:
+    """Antes de que las lea nadie: afuera las noticias cuyo título habla de lo que no corresponde, y de los resúmenes, esas oraciones."""
+    patron, out = filtro_de(inst), []
+    for n in notas:
+        if noticia_local(n["titulo"]) or (patron is not None and patron.search(n["titulo"])):
+            continue
+        out.append({**n, "resumen": limpiar(n["resumen"], patron)[0]} if n.get("resumen") else n)
+    return out
+
+
+CLAVES_IA = ("tecnico", "fundamentos", "noticias", "macro", "contexto")
+
+
+def entrada_limpia(d: dict, inst) -> int:
+    """La última puerta antes de los agentes: revisa TODO lo que van a leer, venga de donde venga. Devuelve cuántos renglones sacó."""
+    if not internacional(inst):
+        return 0
+    patron, n = RE_OPERATIVO if exposicion(inst) else RE_LOCAL, 0
+    for k in CLAVES_IA:
+        if d.get(k):
+            d[k], q = limpiar(d[k], patron)
+            n += q
+    return n
 
 
 def noticia_local(titulo: str) -> bool:

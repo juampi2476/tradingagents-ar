@@ -2875,7 +2875,7 @@ function evaluacion(k){
     <div class="sub" style="margin-top:14px">Es una evaluación de la página, no una predicción ni un consejo.</div>`;
   $("#evPuntaje").innerHTML = `<div class="ctit"><h4>El puntaje, ${esc(B ? aA(k) : "a " + p.nombre)}</h4></div><div class="ev-t" style="margin-top:0"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
     ${p.partes.map(x => `<div class="ev-b"><span>${esc(x.nombre)}</span><i><u style="width:${x.puntos}%;background:${evCol(x.puntos)}"></u></i><b>${x.puntos}</b><span>${esc(x.razon)}</span></div>`).join("")}
-    ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.decision === "COMPRAR" && ((d.operar || {}).no_cubre || []).includes(p.nombre) ? `<div class="ev-av">🇦🇷 El cartel es para el activo en su mercado. Comprado como CEDEAR para ${esc(p.nombre)}, la comisión de acá se come buena parte de lo que se podría ganar.</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
+    ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.decision === "COMPRAR" && ((d.operar || {}).no_cubre || []).includes(p.nombre) ? `<div class="ev-av">🇦🇷 El cartel es para el activo en su mercado. Comprado en BYMA para ${esc(p.nombre)}, la comisión de acá se come buena parte de lo que se podría ganar.</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
   $("#rContexto").innerHTML = ""; $("#rPlazos").innerHTML = "";
   // precios
   const R = p.rango, pos = Math.min(96, Math.max(4, (d.precio - R.bajo) / (R.alto - R.bajo) * 100)), chico = p.normal_pct < p.costo_pct;
@@ -2920,7 +2920,7 @@ function evaluacion(k){
     <div class="card"><div class="ctit"><h4>Qué tan confiable es</h4></div>
       <div class="ev-d" style="border:0"><div class="l"><span><b>✅ Cuánto se puede mover</b></span></div><p>Comprobado. Lo calibramos con precios de 2010 a 2018 y lo probamos de 2019 a 2026 con 334 empresas de EE.UU.: el precio terminó adentro del rango entre el 86% de las veces (a un año) y el 89% (a un día). En acciones argentinas, cripto y oro acertó menos desde un mes en adelante: unas 8 de cada 10 veces.</p></div>
       <div class="ev-d"><div class="l"><span><b>⚠️ COMPRAR, MANTENER o VENDER</b></span></div><p>Es una forma ordenada de mirar los datos, no una predicción. En nuestras pruebas no pudimos demostrar que reglas de este tipo elijan mejor que el azar. Usalo para entender el activo y no como única razón para operar.</p></div>
-      <div class="ev-d"><div class="l"><span><b>De dónde salen los datos</b></span></div><p>Precios y balances de Yahoo Finance, completados con la SEC (el organismo que controla la bolsa de EE.UU.). Dólar y riesgo país de ArgentinaDatos. Se analiza siempre el activo original, no el volumen de BYMA.</p></div></div></div>`;
+      <div class="ev-d"><div class="l"><span><b>De dónde salen los datos</b></span></div><p>Precios y balances de Yahoo Finance, completados con la SEC (el organismo que controla la bolsa de EE.UU.). Dólar y riesgo país de ArgentinaDatos. Se analiza siempre el activo original, no el volumen de BYMA.</p>${(d.fuentes || []).length ? `<ul style="margin:8px 0 0;padding-left:18px;line-height:1.6">${d.fuentes.map(f => `<li>${esc(f.dato)}: ${/^https:\/\//.test(f.link || "") ? `<a href="${esc(f.link)}" target="_blank" rel="noopener nofollow">${esc(f.fuente)}</a>` : esc(f.fuente)}, ${esc(f.fecha)}</li>`).join("")}</ul>` : ""}</div></div></div>`;
   if(B){
     const [conf, otras] = document.querySelectorAll("#p-como .g2 > .card"), sb = conf.querySelectorAll(".sub"), usd = B.tipo === "soberano_usd";
     sb[1].textContent = "Si pensás vender pronto, manda cómo viene el precio y el riesgo país. Si lo guardás hasta el final, el precio del medio no importa: importa cuánto paga y si te pagan.";
@@ -3086,13 +3086,13 @@ function operarAR(O){
   $("#opeBox").innerHTML = ""; if(!O) return;
   const f = O.fecha ? `${O.fecha.slice(8, 10)}/${O.fecha.slice(5, 7)}` : "", fila = (a, b, c) => `<div class="ev-n"><span>${a}${c ? `<small>${c}</small>` : ""}</span><b>${b}</b></div>`, nd = "sin dato hoy";
   const L = O.liquidez, Pt = O.puntas || {}, p = O.prima_pct;
-  $("#opeBox").innerHTML = `<div class="card"><div class="ctit"><h4>🇦🇷 Operar desde Argentina</h4><span class="sub">CEDEAR ${esc(O.ticker)}</span></div>
+  $("#opeBox").innerHTML = `<div class="card"><div class="ctit"><h4>🇦🇷 Operar desde Argentina</h4><span class="sub">${O.tipo === "local" ? "Acción" : "CEDEAR"} ${esc(O.ticker)}</span></div>
     <div class="ev-av" style="margin:0 0 10px">Esto es para mandar la orden. No cambia el cartel ni el puntaje, que hablan de ${esc(O.original)} donde cotiza.</div>
-    ${fila("Precio del CEDEAR", O.precio ? "$ " + nf(O.precio) : nd, f ? "cierre del " + f : "")}
-    ${fila("Ratio", O.ratio ? nf(O.ratio, O.ratio < 1 ? 2 : 0) + " a 1" : nd, "cuántos CEDEARs hacen una acción de afuera")}
+    ${fila(O.tipo === "local" ? "Precio en BYMA" : "Precio del CEDEAR", O.precio ? "$ " + nf(O.precio) : nd, f ? "cierre del " + f : "")}
+    ${fila("Ratio", O.ratio ? nf(O.ratio, O.ratio < 1 ? 2 : 0) + " a 1" : nd, `cuánt${O.tipo === "local" ? "as acciones" : "os CEDEARs"} hacen un papel de afuera`)}
     ${fila("Precio justo según el dólar CCL", O.valor_teorico ? "$ " + nf(O.valor_teorico) : nd, O.ccl ? "con el CCL a $ " + nf(O.ccl) : "")}
     ${fila("Diferencia contra ese precio", p != null ? pc(p, 1) : nd, p == null ? "" : p > 1 ? "hoy se paga un poco más caro" : p < -1 ? "hoy se paga un poco más barato" : "está en línea")}
-    ${fila("CCL implícito", O.ccl_implicito ? "$ " + nf(O.ccl_implicito) : nd, "el dólar que pagás al comprar este CEDEAR")}
+    ${fila("CCL implícito", O.ccl_implicito ? "$ " + nf(O.ccl_implicito) : nd, "el dólar que pagás al comprarlo en BYMA")}
     ${fila("Cuánto se opera por día", L ? "$ " + nf(L.pesos_por_dia / 1e6, 0) + " millones" : nd, L ? esc(L.texto) : "")}
     ${fila("Diferencia entre compra y venta", Pt.spread_pct != null ? nf(Pt.spread_pct, 2) + "%" : "sin puntas ahora", Pt.spread_pct != null ? `compra $ ${nf(Pt.compra)} · venta $ ${nf(Pt.venta)}` : esc(Pt.texto || ""))}
     ${fila("Costo de comprar y vender", nf(O.costo_pct, 2) + "%", "comisión, IVA y derechos. Depende de tu broker")}

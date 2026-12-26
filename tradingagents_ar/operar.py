@@ -7,13 +7,16 @@ from . import instrumentos as I
 
 
 def papel(inst):
-    """El CEDEAR del activo, también si se lo pidió como activo del exterior. None si no hay."""
-    if inst.tipo == "cedear":
+    """El CEDEAR del activo (o la acción local, si es una empresa argentina), también si se lo pidió como activo del exterior. None si no hay."""
+    if inst.tipo == "cedear" or (inst.tipo == "local" and inst.yahoo_externo):
         return inst
     if inst.tipo != "exterior":
         return None
+    local = next((t for t, (adr, _) in I.LOCALES_ADR.items() if adr == inst.ticker), None)
+    if local:
+        return I.resolver_analisis(local)
     t = I.ALIAS_BYMA.get(inst.ticker, inst.ticker)
-    return I.resolver_analisis(t, "cedear") if (t in I.CEDEARS or t in I.EXTERNO_DISTINTO or t in I._panel("arg_cedears")) else None
+    return I.resolver_analisis(t, "cedear") if I._es_cedear(t) else None
 
 
 def _liquidez(df) -> dict | None:
@@ -28,8 +31,8 @@ def _liquidez(df) -> dict | None:
         "baja": "Se opera poco: puede costar vender rápido o a buen precio."}[nivel]}
 
 
-def _puntas(ticker: str) -> dict:
-    x = I._panel("arg_cedears").get(ticker) or {}
+def _puntas(ticker: str, tipo: str = "cedear") -> dict:
+    x = I._panel("arg_cedears" if tipo == "cedear" else "arg_stocks").get(ticker) or {}
     try:
         c, v = float(x.get("px_bid") or 0), float(x.get("px_ask") or 0)
     except (TypeError, ValueError):
@@ -50,8 +53,8 @@ def desde_argentina(inst, fecha: str, movimientos: dict | None = None) -> dict |
         return None
     loc = mercado.precios(p.yahoo_local, fecha, 400)
     a = _arbitraje(p, fecha)
-    out = {"ticker": p.ticker, "original": p.yahoo_externo, "precio": None, "fecha": None, "ratio": None, "ccl": None, "ccl_implicito": None,
-           "prima_pct": None, "valor_teorico": None, "liquidez": _liquidez(loc), "puntas": _puntas(p.ticker), "faltan": []}
+    out = {"ticker": p.ticker, "tipo": p.tipo, "original": p.yahoo_externo, "precio": None, "fecha": None, "ratio": None, "ccl": None, "ccl_implicito": None,
+           "prima_pct": None, "valor_teorico": None, "liquidez": _liquidez(loc), "puntas": _puntas(p.ticker, p.tipo), "faltan": []}
     if not loc.empty:
         out.update(precio=round(float(loc["Close"].iloc[-1]), 2), fecha=loc.index[-1].date().isoformat())
     else:

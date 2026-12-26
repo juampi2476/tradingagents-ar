@@ -306,7 +306,8 @@ class BalancesDeLaSEC(unittest.TestCase):
         px = pd.DataFrame({"Close": [769.32]}, index=[pd.Timestamp(hoy)])
         with patch.object(sec, "_cik", return_value="1"), patch.object(sec, "_concepto", side_effect=self.datos), \
                 patch.object(F, "cacheado", side_effect=lambda k, f, ttl_horas=0: yahoo if k == "qfin|MU" else None), \
-                patch.object(mercado, "precios", return_value=px), patch.object(F.pd.Timestamp, "today", return_value=pd.Timestamp("2026-12-23")):
+                patch.object(mercado, "precios", return_value=px), patch.object(F.pd.Timestamp, "today", return_value=pd.Timestamp("2026-12-23")), \
+                patch("tradingagents_ar.datos.tiempo.hoy_ar", return_value=pd.Timestamp("2026-12-23").date()):
             t = F._trimestrales("MU")
             self.assertEqual(len(t.columns), 5)                                   # no duplica 31/08 con 03/09
             m = F.multiplos("MU", "2026-12-23")
@@ -517,7 +518,8 @@ class Noticias(unittest.TestCase):
 
 
 class VolumenDelSubyacente(unittest.TestCase):
-    """Pedido de Juampi: IBIT se lee con bitcoin y Apple con Nueva York; el volumen de BYMA no decide nada."""
+    """El CEDEAR se lee con el activo de afuera; el volumen de BYMA no decide nada. Desde p4 (auditoría del 26/12) IBIT se evalúa con el precio de
+    IBIT y bitcoin queda como complemento: antes se evaluaba con bitcoin y daba distinto que pidiéndolo como ETF."""
 
     def _datos(self, tk):
         vol = {f"{tk}.BA": 111.0, "BTC-USD": 7e9, "AAPL": 5e7, "IBIT": 6e7}
@@ -536,7 +538,7 @@ class VolumenDelSubyacente(unittest.TestCase):
             return grafo.TradingAgentsAR("mock", verbose=False)._datos(i, "2026-12-21")["tecnico"], paquete.armar(i, "2026-12-21")
 
     def test_ibit_y_apple(self):
-        for tk, sim, v in (("IBIT", "BTC-USD", 7e9), ("AAPL", "AAPL", 5e7)):
+        for tk, sim, v in (("IBIT", "IBIT", 6e7), ("AAPL", "AAPL", 5e7)):
             tec, paq = self._datos(tk)
             self.assertIn(sim, tec.split("\n")[0])
             self.assertNotIn("111", tec)                              # el volumen de BYMA no aparece en ningún lado
@@ -552,9 +554,9 @@ class VolumenDelSubyacente(unittest.TestCase):
     def test_niveles_en_dolares_y_equivalente_en_pesos(self):
         r, vistos = correr("IBIT", {"IBIT.BA": 5000.0, "BTC-USD": 47000.0, "IBIT": 26.0})
         d = r["decision"]
-        self.assertEqual(d["original"]["simbolo"], "BTC-USD")
+        self.assertEqual(d["original"]["simbolo"], "IBIT")
         if d["niveles"]:
-            self.assertGreater(d["entrada"], 40000)
+            self.assertLess(d["entrada"], 200)
             self.assertAlmostEqual(d["en_pesos"]["entrada"], r["_local"], delta=1)
         todo = "\n".join(s + u for s, u in vistos)
         self.assertNotIn("IBIT en BYMA (ARS)", todo)
@@ -594,7 +596,7 @@ class SinCartera(unittest.TestCase):
             r = grafo.TradingAgentsAR("mock", verbose=False).decidir("IBIT", "2026-12-21", "local")
         todo = "\n".join(u for _, u in vistos)
         self.assertEqual(r["tipo"], "cedear")
-        for x in ("BTC-USD", "Largo plazo", "Mercados del mundo", "Economía de EE.UU.", "Ficha del fondo", "Precio de referencia"):
+        for x in ("COMPLEMENTO: Bitcoin", "Largo plazo", "Mercados del mundo", "Economía de EE.UU.", "Ficha del fondo", "Precio de referencia"):
             self.assertIn(x, todo)
         for x in ("Papel en BYMA", "REM", "MACRO", "CCL"):          # lo local no llega a ningún agente
             self.assertNotIn(x, todo)

@@ -292,6 +292,9 @@ EXPLICA = (
     "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias{y_ccl} y el riesgo "
     "no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. {ccl}La entrada, el stop y el objetivo son del "
     "plazo elegido, no de otro. Para decir cuánto se mueve o cuánto riesgo tiene usá solo los números de la línea 'Riesgo' de la evaluación. "
+    "Separá siempre tres cosas: el HECHO (un dato que recibiste, con su fecha si la tiene), lo que INTERPRETÁS de ese hecho ('esto sugiere', 'puede deberse a') y "
+    "el ESCENARIO (qué pasaría si algo cambia: siempre en condicional). Si citás una noticia, poné entre paréntesis el medio y la fecha. Un rendimiento "
+    "'contra' otro activo es una diferencia, no lo que subió o bajó. Si un dato falta, decí cuál. "
     "Escribí los números con punto para los miles y coma para los decimales (1.751,30 y 37,59). No afirmes nada que no esté en los datos (rankings, historia, productos). "
     "Empezá directo, sin saludar ni presentarte."
 )

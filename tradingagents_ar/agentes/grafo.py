@@ -22,16 +22,17 @@ import numpy as np
 import pandas as pd
 
 from ..config import CONFIG
-from ..instrumentos import LOCALES_ADR, LOCALES_SIN_ADR, Instrumento, resolver, resolver_analisis
+from ..instrumentos import LOCALES_ADR, LOCALES_SIN_ADR, Instrumento, nombre_fondo, resolver, resolver_analisis
 from ..llm import LLM, extraer_json
 from ..datos import ambito, contexto, fundamentales, macro, mercado, noticias, rofex
+from ..datos.tiempo import hoy_ar
 from . import decision as D
 from . import evaluacion as EV
 from . import prompts as P_BASE
 from . import puntaje as S
 from . import puntaje_bono as B
 
-VERSION_ANALISIS = "2026-12-26-contexto-v9b"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-26-contexto-v10"      # cambiarla descarta los análisis del día ya guardados
 
 
 class TradingAgentsAR:
@@ -69,17 +70,18 @@ class TradingAgentsAR:
                 tec = mercado.reporte_tecnico(df, f"Futuro {inst.ticker}") if not df.empty else "Sin serie del futuro."
                 return df, tec + "\n" + rofex.reporte_futuro(inst, fecha)
             df = mercado.precios(inst.yahoo_local, fecha, 400)
+
+            def con_lo_que_copia(tec):
+                detras = contexto.subyacente(inst)
+                return tec if not detras else tec + "\n" + mercado.reporte_tecnico(
+                    mercado.precios_usd(detras[0], fecha, 400), f"COMPLEMENTO: {detras[1]}, lo que copia el fondo. NO son precios de {contexto.propia(inst)}", 5)
             if inst.es_exterior:
-                return df, mercado.reporte_tecnico(df, f"{_nombre_simbolo(inst.ticker, inst.nombre_busqueda)} ({inst.moneda})")
+                return df, con_lo_que_copia(mercado.reporte_tecnico(df, f"{_nombre_simbolo(inst.ticker, inst.nombre_busqueda)} ({inst.moneda})"))
             sen, sim, nombre = mercado.senales_de(inst, fecha)
             if not sen.empty:                    # siempre el activo original; de BYMA solo la prima
                 original.update(df=sen, simbolo=sim, nombre=nombre)
                 if inter:
-                    tec = mercado.reporte_tecnico(sen, f"{_nombre_simbolo(sim, inst.nombre_busqueda)} (USD)")
-                    if inst.yahoo_externo != sim:    # el ETF que copia a bitcoin: cuánto se opera y si sigue bien el precio
-                        tec += "\n" + mercado.reporte_tecnico(mercado.precios_usd(inst.yahoo_externo, fecha, 400),
-                                                              f"{inst.yahoo_externo}, el ETF que lo replica, en Nueva York (USD)", 5)
-                    return df, tec
+                    return df, con_lo_que_copia(mercado.reporte_tecnico(sen, f"{_nombre_simbolo(sim, inst.nombre_busqueda)} (USD)"))
                 tec = mercado.reporte_tecnico(sen, f"SEÑALES: {nombre}, {sim} (USD)")
                 return df, tec + "\n" + mercado.analisis_arbitraje(inst, fecha, solo_prima=True)
             tec = mercado.reporte_tecnico(df, f"{inst.ticker} en BYMA (ARS)")
@@ -99,11 +101,13 @@ class TradingAgentsAR:
                 ref = resolver(sub) if sub in LOCALES_ADR or sub in LOCALES_SIN_ADR else None
                 return fundamentales.reporte_fundamental(ref, fecha) if ref else \
                     "Derivado de tipo de cambio/commodity: ver macro."
-            fondo, que = contexto.serie_de_fondo(inst)
-            return "\n".join([fundamentales.reporte_fundamental(inst, fecha), contexto.largo_plazo(fondo, fecha, que),
+            fondo, detras = contexto.propia(inst), contexto.subyacente(inst)
+            return "\n".join([fundamentales.reporte_fundamental(inst, fecha),
+                              contexto.largo_plazo(fondo, fecha, nombre_fondo(fondo) or (_nombre_simbolo(fondo, inst.nombre_busqueda) if fondo else "")),
+                              contexto.largo_plazo(detras[0], fecha, f"{detras[1]}, lo que copia el fondo: NO es la historia de {fondo}") if detras else "",
                               contexto.ficha_fondo(inst, fecha) if inter and _es_fondo(inst) else "",
                               contexto.proximo_balance(fondo, fecha),
-                              "" if fondo != (inst.yahoo_externo or inst.ticker) else contexto.contra_sector(fondo, fecha)])
+                              "" if detras else contexto.contra_sector(fondo, fecha)])
 
         def macro_del_activo():
             if inter:
@@ -124,7 +128,7 @@ class TradingAgentsAR:
             d = {"df": df, "tecnico": tec, "fundamentos": f_fun.result(),
                  "noticias": f_n1.result() + "\n" + f_n2.result(),
                  "macro": f_mac.result() + "\n" + (f_n3 or f_n2).result(), "contexto": f_mac.result(), "ficha": ficha}
-        d["original"] = original
+        d["original"], d["entrada_filtrada"] = original, ambito.entrada_limpia(d, inst)
         d["puntaje"] = _puntaje_tecnico(original.get("df", d["df"]))
         return d
 
@@ -141,7 +145,7 @@ class TradingAgentsAR:
         from concurrent.futures import ThreadPoolExecutor
         rapido = modo != "completo"
         pool = ThreadPoolExecutor(max_workers=4)
-        fecha = fecha or dt.date.today().isoformat()
+        fecha = fecha or hoy_ar().isoformat()
         inst = _nombre_unico(resolver_analisis(ticker, tipo))
         avisar = progreso or (lambda etapa, texto: None)
         acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
@@ -280,8 +284,9 @@ class TradingAgentsAR:
                            filtro=limpio, con_argentina=not inter or bool(expo and expo[0] == "alta"))
             dec["ambito"] = "internacional" if inter else "argentina"
             dec["exposicion_ar"] = {"nivel": expo[0], "porque": expo[1]} if inter and expo else None
+            dec["filtrado_entrada"] = d.get("entrada_filtrada", 0)
             dec["filtrado_local"], dec["corregido_sector"] = limpio.quitados, limpio.corregidos
-            if inter:
+            if inter or orig:
                 try:
                     from ..operar import desde_argentina
                     dec["operar"] = desde_argentina(inst, fecha, cal.get("movimientos"))
@@ -290,6 +295,12 @@ class TradingAgentsAR:
             dec["medicion"] = {"simbolo": orig["simbolo"] if orig else inst.yahoo_local, "precio": ultimo, "version": VERSION_ANALISIS}
             dec["atr_pct"] = round(atr / ultimo * 100, 2) if atr and ultimo else None
             if not inst.es_bono:
+                try:
+                    from ..fuentes import del_analisis
+                    ser = orig["df"] if orig else d["df"]
+                    dec["fuentes"] = del_analisis(inst, cal["clase"], ser.index[-1], dec["medicion"]["simbolo"], fecha)
+                except Exception as e:  # noqa: BLE001
+                    self._log(f"[fuentes] {str(e)[:80]}")
                 try:
                     from ..dividendos import importante
                     dec["dividendos"] = importante(inst, dec["precio"], dec["moneda"], dec["clase"], dt.date.fromisoformat(fecha[:10]))

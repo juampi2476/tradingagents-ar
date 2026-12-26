@@ -264,6 +264,13 @@ def _es_cedear(t: str) -> bool:
         return False
 
 
+def nombre_fondo(simbolo: str | None) -> str | None:
+    """"IBIT, ETF de Bitcoin": un fondo no se llama como lo que copia, porque su precio es otro. None si no es un fondo conocido."""
+    from .expectativas import META
+    m = META.get(simbolo or "")
+    return f"{simbolo}, ETF de {m[0].split(' (')[0]}" if m and m[2] != "acción" else None
+
+
 def nombre_empresa(simbolo: str) -> str:
     """Nombre propio de la empresa o de lo que replica el ETF (si no se conoce, el símbolo)."""
     from .expectativas import META

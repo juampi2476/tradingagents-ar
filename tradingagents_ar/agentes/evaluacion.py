@@ -11,6 +11,26 @@ from . import decision as D
 from . import puntaje as S
 
 
+HISTORIA_MINIMA = 500      # ruedas (dos años) para estimar cuánto se mueve un activo con su propia historia
+
+
+def _poca_historia(s: pd.Series, sim: str, detras, prestada: bool, t: pd.Timestamp) -> str:
+    """Si el activo cotiza hace menos de cinco años, se dice desde cuándo y qué se hizo."""
+    if not len(s) or (t - s.index[0]).days > 365 * 5:
+        return ""
+    txt = f"{sim} tiene precios desde el {s.index[0]:%m/%Y}: las caídas y los máximos son de ese tiempo, no de más atrás."
+    return txt + (f" Como es poco para estimar cuánto se mueve, para eso se usó también la historia de {detras[1]}, que es lo que copia." if prestada else "")
+
+
+def _del_subyacente(detras, base: pd.Series, sim) -> list:
+    """Lo que copia el fondo, como dato aparte y con su nombre: no es historia del fondo."""
+    if not detras or len(base) < 300:
+        return []
+    c = base / base.cummax() - 1
+    return [{"nombre": f"Lo que copia: {detras[1]}", "valor": f"llegó a caer {S._p(-c.min() * 100, 0, False)}",
+             "porque": f"Es la historia de {detras[1]} desde {base.index[0]:%m/%Y}, no la de {sim}. Sirve para ver qué puede pasar con lo que hay adentro del fondo."}]
+
+
 def _balances(inst, fecha: str, clase: str) -> dict:
     if clase in ("cripto", "oro", "etf"):
         return {}
@@ -22,7 +42,7 @@ def _balances(inst, fecha: str, clase: str) -> dict:
     f = {k: v[0] for k, v in m.items()}
     f["_pierde"] = "P/E (12 meses)" in m and m["P/E (12 meses)"][0] is None
     f["_aviso"] = "Aviso" in m
-    f["_pesos"] = inst.tipo == "local" and not fundamentales._en_usd(tk)
+    f["_pesos"] = clase == "argentina" and not fundamentales._en_usd(tk)
     return f
 
 
@@ -55,20 +75,26 @@ def reunir(inst, d: dict, fecha: str) -> dict:
         ctx = contexto.numeros(inst, fecha)
     except Exception:  # noqa: BLE001
         ctx = {"clase": contexto.clase_de(inst)}
-    fondo = contexto.serie_de_fondo(inst)[0]
+    fondo, detras = contexto.propia(inst), contexto.subyacente(inst)
     larga = contexto._cierre(fondo, fecha, 365 * 6) if fondo else larga
     siete = sim.endswith("-USD")
-    # Un ETF negociado en bolsa tiene ruedas, aunque su subyacente cripto opere 24/7.
-    # Muestrear la referencia larga en días hábiles antes de mezclar volatilidades.
-    if not siete and fondo and fondo.endswith("-USD") and len(larga):
+    # Un ETF negociado en bolsa tiene ruedas, aunque lo que copia opere 24/7: todo se mira en días hábiles.
+    if not siete and len(larga):
         larga = larga[larga.index.dayofweek < 5]
-    ins = {"serie": S.medir(c, siete, larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
+    base = contexto._cierre(detras[0], fecha, 365 * 6) if detras else pd.Series(dtype=float)
+    base = base[base.index.dayofweek < 5] if not siete and len(base) else base
+    # Un fondo nuevo no tiene años de historia: su movimiento habitual se estima con lo que copia, y se avisa. Precios y caídas, nunca.
+    prestada = detras is not None and len(larga) < HISTORIA_MINIMA and len(base) >= HISTORIA_MINIMA
+    ins = {"serie": S.medir(c, siete, base if prestada else larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
            "moneda": moneda, "factor_pesos": factor, "clase": ctx["clase"]}
-    ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
+    ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, None if orig else local, fondo, fecha, ctx["clase"]) + _del_subyacente(detras, base, fondo)})
     # la serie larga tiene que ser del mismo precio que se muestra arriba
     igual = len(larga) and abs(float(larga.iloc[-1]) / float(c.iloc[-1]) - 1) < .1
-    ins["historia"] = S.historia(larga if igual else None, moneda, (orig.get("nombre") or "").split(" en ")[0].split(" (")[0] if orig else inst.nombre_busqueda.split(" (")[0] if inst.es_exterior else "",
+    from ..instrumentos import nombre_fondo
+    ins["historia"] = S.historia(larga if igual else None, moneda, nombre_fondo(fondo) or (
+        (orig.get("nombre") or "").split(" en ")[0].split(" (")[0] if orig else inst.nombre_busqueda.split(" (")[0] if inst.es_exterior else ""),
                                  negocio=ctx["clase"] not in ("cripto", "oro", "etf"))
+    ins["poca_historia"] = _poca_historia(larga if fondo else c, fondo or inst.ticker, detras, prestada, pd.Timestamp(fecha))
     ins["balance"] = contexto.balance_en_dias(fondo, fecha) if ctx["clase"] in ("empresa", "argentina") else None
     return ins
 
@@ -78,7 +104,7 @@ def _otros_riesgos(inst, local, fondo, fecha, clase) -> list:
     b = contexto.balance_en_dias(fondo, fecha) if clase in ("empresa", "argentina") else None
     if b:
         out.append({"nombre": "Próximo balance", "valor": f"en {b[0]} días", "porque": f"Presenta resultados alrededor del {b[1]}. Ese día el precio puede saltar para cualquier lado y pasar de largo un stop."})
-    # en un CEDEAR, la liquidez, el CCL y los costos de BYMA van en "Operar desde Argentina" (operar.py): no son riesgo del activo
+    # en un CEDEAR y en una acción que también cotiza afuera, la liquidez, el CCL y los costos de BYMA van en "Operar desde Argentina" (operar.py): no son riesgo del activo
     if inst.tipo == "local" and local is not None and len(local) > 20 and "Volume" in local:
         v = float((local["Close"] * local["Volume"]).tail(20).median())
         if v > 0:
@@ -90,10 +116,10 @@ def _otros_riesgos(inst, local, fondo, fecha, clase) -> list:
     return out
 
 
-def _en_su_mercado(inst):
+def _en_su_mercado(inst, original: bool = True):
     """El costo que entra en el cartel es el de operar el activo original donde cotiza. El de BYMA se informa aparte: si no, la misma
-    NVIDIA podía dar COMPRAR como acción y MANTENER como CEDEAR."""
-    if inst.tipo != "cedear":
+    NVIDIA podía dar COMPRAR como acción y MANTENER como CEDEAR, y Galicia distinto por su ADR que por su acción."""
+    if inst.tipo not in ("cedear", "local") or not original:
         return inst
     from ..instrumentos import Instrumento
     return Instrumento(inst.yahoo_externo, "exterior", inst.yahoo_externo, None, None, inst.nombre_busqueda)
@@ -102,7 +128,7 @@ def _en_su_mercado(inst):
 def calcular(inst, d: dict, fecha: str) -> dict:
     """Los seis plazos ya decididos, más el riesgo. Sin IA."""
     ins = reunir(inst, d, fecha)
-    costo = S.costo_ida_vuelta(_en_su_mercado(inst), ins["serie"]["ultimo"])
+    costo = S.costo_ida_vuelta(_en_su_mercado(inst, bool(d.get("original"))), ins["serie"]["ultimo"])
     plazos, acarreo = {}, {}
     for k in S.PLAZOS:
         p = S.un_plazo(ins, k, costo)
@@ -121,8 +147,11 @@ def calcular(inst, d: dict, fecha: str) -> dict:
         nota = f"{que}: el puntaje sale sin {' ni '.join(x.lower() for x in falta)}. Lo que falta no suma ni resta: su peso se reparte entre lo demás."
     if inst.tipo == "local" and not d.get("original"):
         nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL (con cobertura reciente), y se muestran en pesos de hoy."
-    if inst.es_exterior and ins["clase"] == "cripto" and not inst.ticker.endswith("-USD"):
-        nota = (nota + " " if nota else "") + "Los niveles corresponden al ETF; la referencia histórica de riesgo es el criptoactivo, muestreado en días hábiles."
+    detras = contexto.subyacente(inst)
+    if detras:
+        nota = (nota + " " if nota else "") + f"El precio, el puntaje y los niveles son los de {contexto.propia(inst)}, no los de {detras[1]}."
+    if ins["poca_historia"]:
+        nota = (nota + " " if nota else "") + ins["poca_historia"]
     return {"plazos": plazos, "riesgo": ins["riesgo"], "historia": ins["historia"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
             "clase": ins["clase"], "movimientos": acarreo}
 

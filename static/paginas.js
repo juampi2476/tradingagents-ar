@@ -4,43 +4,47 @@ const guardar = (k, v) => { try { v === undefined ? 0 : localStorage.setItem(k, 
 const pct = (x) => { const r = Math.round(x * 10) / 10 || 0; return (r > 0 ? "+" : "") + r.toFixed(1).replace(".", ",") + "%"; }, dia = (s) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) : "";
 // De dónde viene: el primer link con el que entró. Solo se cuenta, no se guarda quién es.
 (() => { const q = new URLSearchParams(location.search), de = q.get("de") || document.body.dataset.de; if (!guardar("ta_de")) guardar("ta_de", de);
-  if (q.has("de")) { q.delete("de"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "")); }
+  if (q.has("de")) { q.delete("de"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
   fetch("/api/visita", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ de }) }).catch(() => {}); })();
 async function compartir(texto) { const url = location.origin + location.pathname; try { if (navigator.share) await navigator.share({ text: texto, url }); else { await navigator.clipboard.writeText(texto + " " + url); return true; } } catch { } }
 document.addEventListener("click", async (e) => { const b = e.target.closest("[data-compartir]"); if (b && await compartir(b.dataset.compartir)) { const t = b.textContent; b.textContent = "Copiado"; setTimeout(() => b.textContent = t, 1800); } });
 
-const fp = $("#fp");
-if (fp) {
-  const V = { cierto: "si", "a medias": "medio", falso: "no", "nadie sabe": "duda" }, S = { cierto: ["Cierto", "si"], falso: ["Falso", "no"], "no se sabe": ["No se puede confirmar", "duda"] };
-  document.querySelectorAll(".ej button").forEach((b) => b.onclick = () => { $("#dato").value = b.textContent; fp.requestSubmit(); });
-  fp.onsubmit = async (e) => {
-    e.preventDefault(); const texto = $("#dato").value.trim(), b = $("#bp"); $("#ep").textContent = ""; if (texto.length < 8) { $("#ep").textContent = "Contame un poco más: qué te dijeron y de qué empresa."; return; }
-    b.disabled = true; b.innerHTML = '<i class="spin"></i>Buscando los números…'; $("#rp").innerHTML = "";
-    try {
-      const r = await fetch("/api/chequeo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texto }) }), j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.detail || "No pudimos revisarlo ahora. Probá en unos minutos.");
-      $("#rp").innerHTML = `<div class="card sello"><small>${esc(j.nombre)} (${esc(j.ticker)})</small><b class="${V[j.veredicto]}">${esc(j.titulo)}</b><p>${esc(j.frase)}</p></div>
-<div class="card">${j.puntos.map((p) => `<div class="punto"><h3>“${esc(p.dice)}”</h3><span class="est ${S[p.estado][1]}">${S[p.estado][0]}</span><p>${esc(p.explica)}</p>${p.datos.map((d) => `<blockquote>${esc(d)}</blockquote>`).join("")}</div>`).join("")}</div>
-<div class="card"><h2>Lo que dicen los números hoy</h2><ul>${j.contexto.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>${j.notas.length ? `<p class="nota">Últimas noticias: ${j.notas.map((n) => `<a href="${esc(n.link)}" target="_blank" rel="noopener nofollow">${esc(n.titulo)}</a>`).join(" · ")}</p>` : ""}</div>
-<div class="cta"><a class="btn" href="/?v=analizar&t=${encodeURIComponent(j.ticker)}&de=chequeo">Ver el análisis completo de ${esc(j.nombre)}</a><button class="btn2" type="button" data-compartir="${esc(`Me pasaron un dato de ${j.nombre} y lo revisé: ${j.titulo.toLowerCase()}. ¿Chequeaste el tuyo?`)}">Compartir</button></div>`;
-      $("#rp").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" });
-    } catch (x) { $("#ep").textContent = x.message; } finally { b.disabled = false; b.textContent = "Revisar el dato"; }
-  };
+const num = (x, d = 2) => Number(x).toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }), diaL = (s) => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
+const CLASE = { COMPRAR: "si", MANTENER: "medio", VENDER: "no" }, cartel = (d) => `<b class="cartel ${CLASE[d] || "medio"}">${esc(d)}</b>`;
+
+// Un gráfico de líneas simple: se puede recorrer con el mouse, el dedo o las flechas. series: [{nombre, color, v: [...]}], todas con las mismas fechas.
+function lineas(el, fechas, series, op = {}) {
+  if (!el || fechas.length < 2) { if (el) el.innerHTML = '<p class="nota">Todavía no hay datos para dibujar.</p>'; return; }
+  const W = Math.max(300, el.clientWidth || 700), H = op.alto || 230, L = 8, R = 62, T = 12, B = 24, fmt = op.fmt || ((v) => num(v));
+  const todos = series.flatMap((s) => s.v).filter((v) => v != null); let lo = Math.min(...todos, ...(op.cero != null ? [op.cero] : [])), hi = Math.max(...todos, ...(op.cero != null ? [op.cero] : []));
+  const m = (hi - lo || Math.abs(hi) || 1) * .06; lo -= m; hi += m;
+  const X = (i) => L + i / (fechas.length - 1) * (W - L - R), Y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const marcas = [0, 1, 2, 3].map((k) => lo + m + (hi - lo - 2 * m) * k / 3), ejeX = [0, Math.floor((fechas.length - 1) / 2), fechas.length - 1];
+  const camino = (s) => s.v.map((v, i) => v == null ? "" : `${i && s.v[i - 1] != null ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join("");
+  el.innerHTML = `${series.length > 1 ? `<div class="leyenda">${series.map((s) => `<span><i style="background:${s.color}"></i>${esc(s.nombre)}</span>`).join("")}</div>` : ""}
+<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" tabindex="0" role="img" aria-label="${esc(op.desc || "")}">${marcas.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="gr"/><text x="${W - R + 8}" y="${Y(v) + 4}">${esc(fmt(v, true))}</text>`).join("")}
+${op.cero != null ? `<line x1="${L}" x2="${W - R}" y1="${Y(op.cero)}" y2="${Y(op.cero)}" class="cero"/>` : ""}${ejeX.map((i, k) => `<text x="${X(i)}" y="${H - 6}" text-anchor="${["start", "middle", "end"][k]}">${diaL(fechas[i])}</text>`).join("")}
+${series.map((s) => `<path d="${camino(s)}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`).join("")}<line class="cruz" y1="${T}" y2="${H - B}" style="display:none"/></svg><div class="globo" style="display:none"></div>`;
+  const svg = el.querySelector("svg"), cruz = el.querySelector(".cruz"), g = el.querySelector(".globo"); let i = fechas.length - 1;
+  const ver = () => { cruz.setAttribute("x1", X(i)); cruz.setAttribute("x2", X(i)); cruz.style.display = g.style.display = ""; const e = svg.clientWidth / W;
+    g.innerHTML = `<small>${diaL(fechas[i])}</small>${series.map((s) => s.v[i] == null ? "" : `<div>${series.length > 1 ? `<i style="background:${s.color}"></i>${esc(s.nombre)} ` : ""}<b>${esc(fmt(s.v[i]))}</b></div>`).join("")}`;
+    g.style.left = Math.max(0, Math.min(X(i) * e + 10, svg.clientWidth - g.offsetWidth)) + "px"; }, fuera = () => cruz.style.display = g.style.display = "none";
+  svg.onpointermove = svg.onpointerdown = (e) => { const r = svg.getBoundingClientRect(); i = Math.max(0, Math.min(fechas.length - 1, Math.round(((e.clientX - r.left) * W / r.width - L) / (W - L - R) * (fechas.length - 1)))); ver(); };
+  svg.onpointerleave = svg.onblur = fuera; svg.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); i = Math.max(0, Math.min(fechas.length - 1, i + d)); ver(); } };
 }
 
-if ($("#ra")) {
-  const C = { COMPRAR: "si", MANTENER: "medio", VENDER: "no" }, car = (d) => `<b class="cartel ${C[d]}">${d}</b>`;
-  const ver = async (plazo) => {
-    let j; try { j = await (await fetch("/api/aciertos?plazo=" + plazo)).json(); } catch { $("#ra").innerHTML = '<p class="err">No pudimos traer los datos. Probá en unos minutos.</p>'; return; }
-    $("#pl").innerHTML = j.plazos.map((p) => `<button type="button" data-p="${p.id}" class="${p.id === j.plazo ? "on" : ""}" aria-pressed="${p.id === j.plazo}">${p.nombre}</button>`).join("");
-    document.querySelectorAll("#pl button").forEach((b) => b.onclick = () => ver(b.dataset.p));
-    const falta = !j.desde ? "Empezamos a anotar en el próximo cierre de mercado." : !j.cerrados ? `Empezamos el ${dia(j.desde)}. Los primeros resultados a ${j.nombre} aparecen cuando pasen ${j.ruedas} ${j.ruedas === 1 ? "rueda" : "ruedas"} de mercado.` : j.jugados < j.minimo ? `Hay ${j.jugados} carteles de COMPRAR o VENDER con resultado. No mostramos porcentajes descriptivos antes de ${j.minimo} casos. Esto no demuestra eficacia estadística.` : "";
-    const nums = falta ? `<div class="card"><p style="margin:0">${falta}</p></div>` : `<div class="nums"><div><b>${Math.round(100 * j.aciertos / j.jugados)}%</b><span>de los COMPRAR y VENDER acertó (${j.aciertos} de ${j.jugados})</span></div>
-<div><b>${Math.round(100 * j.referencia_comprar.subieron / j.referencia_comprar.n)}%</b><span>aciertos de comprar siempre en esos mismos casos</span></div></div>`;
-    const G = j.por_cartel, tabla = j.cerrados >= j.minimo ? `<div class="card ancho"><h2>Qué hizo el precio según el cartel</h2><table><tr><th>Cartel</th><th>Casos</th><th>Subió</th><th>Promedio</th></tr>${Object.keys(G).filter((k) => G[k].n).map((k) => `<tr><td>${car(k)}</td><td>${G[k].n}</td><td>${Math.round(100 * G[k].subieron / G[k].n)}%</td><td>${pct(G[k].promedio)}</td></tr>`).join("")}<tr><td><b>Todos</b></td><td>${j.todos.n}</td><td>${Math.round(100 * j.todos.subieron / j.todos.n)}%</td><td>${pct(j.todos.promedio)}</td></tr></table></div>` : "";
-    const ult = j.ultimos.length ? `<div class="card ancho"><h2>Los últimos resultados</h2><table class="ult"><tr><th>Activo</th><th>Cartel</th><th>Del</th><th>Al</th><th>Precio</th><th></th></tr>${j.ultimos.map((u) => `<tr><td>${esc(u.ticker)}</td><td>${car(u.decision)}</td><td>${dia(u.fecha)}</td><td>${dia(u.cierre)}</td><td>${pct(u.final_pct)}</td><td>${u.bien === null ? "" : u.bien ? '<span class="si">Acertó</span>' : '<span class="no">Erró</span>'}</td></tr>`).join("")}</table></div>` : "";
-    const hoy = j.hoy.filas.length ? `<div class="card ancho"><h2>Lo que quedó anotado el ${dia(j.hoy.fecha)}, a ${esc(j.nombre)}</h2><table><tr><th>Activo</th><th>Cartel</th><th>Puntaje</th></tr>${j.hoy.filas.map((f) => `<tr><td>${esc(f.nombre)} <span style="color:var(--mut)">${esc(f.ticker)}</span></td><td>${car(f.decision)}</td><td>${f.puntaje}</td></tr>`).join("")}</table><p class="nota">Lo dejamos a la vista para que lo puedas controlar después.</p></div>` : "";
-    $("#ra").innerHTML = nums + (j.registros_previos_excluidos ? '<p class="nota">' + j.registros_previos_excluidos + ' registros anteriores excluidos de la muestra prospectiva (se conservan en la base).</p>' : "") + tabla + ult + hoy;
-  };
-  ver("1s");
+// La imagen para compartir. Solo recibe textos que armó la página: nunca lo que escribió la persona.
+async function imagen(archivo, dibujar) {
+  try { await document.fonts?.ready; } catch { }
+  const W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d"), F = "Inter, system-ui, -apple-system, sans-serif";
+  const f = g.createLinearGradient(0, 0, W, H); f.addColorStop(0, "#070b17"); f.addColorStop(1, "#111933"); g.fillStyle = f; g.fillRect(0, 0, W, H); g.textBaseline = "alphabetic";
+  const t = (s, x, y, px, peso = 400, color = "#e6e9f5", alin = "left") => { g.font = `${peso} ${px}px ${F}`; g.fillStyle = color; g.textAlign = alin; g.fillText(s, x, y); };
+  // parte en renglones; si no entra en `max`, achica la letra antes que cortar el texto
+  const parrafo = (s, x, y, ancho, px, peso, color, max = 4, piso = 24) => { let R; for (;; px -= 2) { g.font = `${peso} ${px}px ${F}`; R = [""]; for (const p of String(s).split(/\s+/)) { const q = (R[R.length - 1] + " " + p).trim(); if (g.measureText(q).width > ancho && R[R.length - 1]) R.push(p); else R[R.length - 1] = q; } if (R.length <= max || px <= piso) break; }
+    if (R.length > max) { R = R.slice(0, max); R[max - 1] = R[max - 1].replace(/\s*\S*$/, "…"); } R.forEach((r, i) => t(r, x, y + i * px * 1.28, px, peso, color)); return y + R.length * px * 1.28; };
+  g.fillStyle = "#6366f1"; g.beginPath(); g.roundRect(70, 66, 72, 72, 18); g.fill(); t("TA", 106, 114, 32, 800, "#fff", "center"); t("TradingAgents AR", 162, 114, 38, 800);
+  dibujar({ g, t, parrafo, W, H, x: 70, ancho: W - 140, color: { si: "#4ade80", no: "#fb7185", medio: "#fbbf24", duda: "#93c5fd", mut: "#aab1cf" } });
+  const blob = await new Promise((r) => cv.toBlob(r, "image/png")), arch = new File([blob], archivo + ".png", { type: "image/png" });
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [arch] })) { try { await navigator.share({ files: [arch] }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = arch.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }

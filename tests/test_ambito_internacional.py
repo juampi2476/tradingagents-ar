@@ -179,7 +179,7 @@ class LoQueRecibenLosAgentes(unittest.TestCase):
             u = "\n".join(x for _, x in vistos)
             for x in ("Riesgo país", "Inflación mensual", "MEP", "CCL", "REM"):
                 self.assertIn(x, u, tk)
-            self.assertIn("argentina", r["decision"]["contexto"]); self.assertEqual(r["decision"]["ambito"], "argentina"); self.assertNotIn("operar", r["decision"])
+            self.assertIn("argentina", r["decision"]["contexto"]); self.assertEqual(r["decision"]["ambito"], "argentina"); self.assertEqual(r["decision"]["operar"]["tipo"], "local")      # desde p4 se puntúa con el costo de su ADR y el local va aparte
 
     def test_sin_datos_del_mundo_lo_dice(self):
         u = "\n".join(x for _, x in correr("NVDA", "exterior")[1])
@@ -278,7 +278,7 @@ class LoQueSeMuestra(unittest.TestCase):
         self.assertIn("subió 10,0% en dólares", t); self.assertNotIn("pesos", t)
 
     def test_la_version_descarta_lo_viejo(self):
-        self.assertIn("contexto-v9", grafo.VERSION_ANALISIS); self.assertEqual(S.VERSION, "p3")
+        self.assertIn("contexto-v10", grafo.VERSION_ANALISIS); self.assertEqual(S.VERSION, "p4")
 
 
 class BonosYFuturos(TRF.Base):
@@ -306,7 +306,8 @@ class SinMirarElFuturo(unittest.TestCase):
         ipc = pd.Series(np.linspace(300, 330, len(m)), index=m); ipc.iloc[-1] = 9999.; ipc.iloc[-2] = 8888.
         des = pd.Series(4.1, index=m); des.iloc[-1] = 77.
         fed = pd.Series(3.75, index=pd.date_range("2026-01-01", "2026-12-31")); fed["2026-12-22":] = 55.
-        with patch.object(contexto, "_eeuu", side_effect=lambda s: {"CPIAUCNS": ipc, "UNRATE": des, "DFEDTARU": fed}[s]):
+        with patch.object(contexto, "_eeuu", side_effect=lambda s: {"CPIAUCNS": ipc, "UNRATE": des, "DFEDTARU": fed}[s]), \
+                patch.object(contexto, "es_hoy", return_value=True):       # el desempleo se revisa: solo se usa si se analiza hoy
             t = contexto.economia_eeuu("2026-12-10")
             self.assertIn("(10/2026)", t); self.assertIn("3.75%", t); self.assertIn("(11/2026): 4.1%", t)
             for x in ("8888", "9999", "77.0", "55.0"):
@@ -341,7 +342,7 @@ class SinMirarElFuturo(unittest.TestCase):
         m = pd.date_range("2024-01-01", "2026-11-01", freq="MS").drop(pd.Timestamp("2025-10-01"))
         des = pd.Series(4.0, index=m); des["2025-11-01"] = 4.6; des["2025-09-01"] = 9.9
         nada = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-        with patch.object(contexto, "_eeuu", side_effect=lambda s: des if s == "UNRATE" else nada):
+        with patch.object(contexto, "_eeuu", side_effect=lambda s: des if s == "UNRATE" else nada), patch.object(contexto, "es_hoy", return_value=True):
             self.assertIn("(11/2026): 4.0% (un año antes: 4.6%", contexto.economia_eeuu("2026-12-26"))
         with patch.object(contexto, "_de_origen", side_effect=OSError), patch.object(contexto, "_de_fred", return_value=des), \
                 patch("tradingagents_ar.datos.cache.cacheado", side_effect=lambda k, f, **kw: f()):

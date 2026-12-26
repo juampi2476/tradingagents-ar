@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pandas as pd
 
-VERSION = "p3"      # p3: el cartel de un CEDEAR usa el costo del mercado original
+VERSION = "p4"      # p4: un fondo se puntúa con su propio precio y un ADR argentino igual que su acción. p3: costo del mercado original
 DEFECTO = "1a"
 # clave: (nombre, ruedas de bolsa, días corridos)
 PLAZOS = {"1d": ("1 día", 1, 1), "1s": ("1 semana", 5, 7), "1m": ("1 mes", 21, 30), "3m": ("3 meses", 63, 91),

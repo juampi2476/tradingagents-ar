@@ -7,6 +7,7 @@ from __future__ import annotations
 import pandas as pd
 
 from . import mercado
+from .tiempo import es_hoy
 
 MUNDO = [("^GSPC", "S&P 500", "pct"), ("^IXIC", "Nasdaq", "pct"), ("^VIX", "VIX (miedo en Wall Street)", "nivel"),
          ("^TNX", "Tasa de EE.UU. a 10 años (%)", "nivel"), ("DX-Y.NYB", "Dólar contra monedas fuertes (DXY)", "pct"),
@@ -152,7 +153,7 @@ def economia_eeuu(hasta: str) -> str:
     antes = fed[fed.index <= t - pd.DateOffset(months=3)]
     if len(antes) and (t - fed.index[-1]).days < 15:
         L.append(f"- Tasa de la Reserva Federal (techo del rango): {fed.iloc[-1]:.2f}% (hace tres meses: {antes.iloc[-1]:.2f}%)")
-    des = _eeuu("UNRATE")
+    des = _eeuu("UNRATE") if es_hoy(hasta) else pd.Series(dtype=float, index=pd.DatetimeIndex([]))      # se revisa todos los años: para atrás no es el que se conocía
     des = des[des.index + pd.offsets.MonthEnd(0) + pd.Timedelta(days=9) <= t]
     antes = des[des.index == des.index[-1] - pd.DateOffset(years=1)] if len(des) else des      # por fecha: hay meses que no se publicaron
     if len(des) and (t - des.index[-1]).days < 120:
@@ -213,7 +214,7 @@ def ficha_fondo(inst, hasta: str) -> str:
         except Exception:  # noqa: BLE001
             pass
         return out if out.get("mayores") or out.get("costo") else None
-    actual = abs((pd.Timestamp.today().normalize() - pd.Timestamp(hasta)).days) <= 7       # la composición de hoy no sirve para una fecha vieja
+    actual = es_hoy(hasta)       # la composición de hoy no se conocía ayer: para cualquier fecha pasada, se dice que falta
     try:
         d = (cacheado(f"fondo|{sim}", bajar, ttl_horas=48) or {}) if actual else {}
     except Exception:  # noqa: BLE001
@@ -261,7 +262,7 @@ def _seguimiento_indice(sim: str, ind: str, hasta: str) -> list:
 
 def expectativas_rem(hasta: str) -> str:
     """REM del BCRA. Solo si se analiza hoy: en un backtest sería mirar el futuro."""
-    if abs((pd.Timestamp.today().normalize() - pd.Timestamp(hasta)).days) > 7:
+    if not es_hoy(hasta):
         return ""
     try:
         from .. import renta_fija
@@ -297,11 +298,11 @@ def proximo_balance(simbolo: str | None, hasta: str) -> str:
     if not simbolo or simbolo.endswith("-USD"):
         return ""
     try:
-        from .balances_nasdaq import balances
+        from .balances_nasdaq import ACTUALIZADO, balances
         f, hora = balances().get(simbolo, (None, None))
     except Exception:  # noqa: BLE001
         return ""
-    if not f or f < hasta:
+    if not f or f < hasta or hasta < ACTUALIZADO:       # antes de esa fecha este calendario no existía
         return ""
     dias = (pd.Timestamp(f) - pd.Timestamp(hasta)).days
     return (f"### Próximo evento\n- Presenta balance alrededor del {pd.Timestamp(f):%d/%m/%Y} (en {dias} días{', ' + hora if hora else ''}): "
@@ -351,8 +352,32 @@ def largo_plazo(simbolo: str | None, hasta: str, nombre: str = "") -> str:
     return "\n".join(txt) + "\n"
 
 
+def propia(inst) -> str | None:
+    """El símbolo del activo que se evalúa: el ETF, la acción o el ADR donde cotiza. Es el mismo se compre como CEDEAR o afuera."""
+    return inst.yahoo_externo or (inst.ticker if inst.es_exterior else None)
+
+
+REPLICA = {"GLD": ("GC=F", "Oro (futuro)"), "IAU": ("GC=F", "Oro (futuro)"), "SLV": ("SI=F", "Plata (futuro)")}
+
+
+def subyacente(inst) -> tuple[str, str] | None:
+    """Lo que copia un fondo cuando cotiza aparte: (símbolo, nombre). Es información complementaria: sus precios nunca son los del fondo."""
+    from ..expectativas import META
+    sim = propia(inst) or ""
+    if sim in REPLICA:
+        return REPLICA[sim]
+    m = META.get(sim)
+    return (m[1], "Bitcoin" if m[1] == "BTC-USD" else "Ether" if m[1] == "ETH-USD" else m[0].split(" (")[0]) if m and m[1] != sim else None
+
+
+def adr_argentino(inst) -> bool:
+    from .ambito import _adrs
+    return (propia(inst) or "") in _adrs()
+
+
 def serie_de_fondo(inst) -> tuple[str | None, str]:
-    """Qué serie larga representa al activo: bitcoin para IBIT, el papel de Nueva York para un CEDEAR, etc."""
+    """Qué hay detrás del activo: bitcoin para IBIT, el papel de Nueva York para un CEDEAR, etc. Sirve para saber de qué clase es y para el
+    contexto; el precio, el puntaje, los niveles y la medición salen siempre de `propia`."""
     from ..expectativas import META
     sim = inst.yahoo_externo or (inst.ticker if inst.es_exterior else None)
     base = (sim or "").replace("-USD", "")
@@ -405,7 +430,7 @@ def clase_de(inst) -> str:
         return "cripto"
     if (inst.yahoo_externo or inst.ticker) in ("GLD", "IAU", "SLV") or sim in ("GC=F", "SI=F"):
         return "oro"
-    if inst.tipo == "local":
+    if inst.tipo == "local" or adr_argentino(inst):       # GGAL en Nueva York y en BYMA son la misma empresa
         return "argentina"
     # Los ETF conocidos no dependen de que la fuente de perfiles esté disponible.
     from ..expectativas import META
@@ -467,8 +492,8 @@ def balance_en_dias(simbolo: str | None, hasta: str) -> tuple[int, str] | None:
     if not simbolo or simbolo.endswith("-USD"):
         return None
     try:
-        from .balances_nasdaq import balances
+        from .balances_nasdaq import ACTUALIZADO, balances
         f, _ = balances().get(simbolo, (None, None))
     except Exception:  # noqa: BLE001
         return None
-    return ((pd.Timestamp(f) - pd.Timestamp(hasta)).days, f"{pd.Timestamp(f):%d/%m/%Y}") if f and f >= hasta else None
+    return ((pd.Timestamp(f) - pd.Timestamp(hasta)).days, f"{pd.Timestamp(f):%d/%m/%Y}") if f and f >= hasta >= ACTUALIZADO else None

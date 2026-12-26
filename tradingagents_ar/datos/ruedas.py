@@ -1,0 +1,49 @@
+"""Qué días abre la bolsa de Nueva York, por regla (sin depender de una fuente). Ahí cotizan todos los activos de Aciertos y del análisis del
+día, incluidas las argentinas por su ADR. No contempla cierres extraordinarios (duelo nacional, tormentas): esos días no hay precio y se anotan
+como faltantes con su motivo."""
+from __future__ import annotations
+
+import datetime as dt
+from functools import lru_cache
+
+
+def _pascua(a: int) -> dt.date:
+    g, c = a % 19, a // 100
+    h = (c - c // 4 - (8 * c + 13) // 25 + 19 * g + 15) % 30
+    i = h - (h // 28) * (1 - (h // 28) * (29 // (h + 1)) * ((21 - g) // 11))
+    j = (a + a // 4 + i + 2 - c + c // 4) % 7
+    m = 3 + (i - j + 40) // 44
+    return dt.date(a, m, i - j + 28 - 31 * (m // 4))
+
+
+def _n(a: int, mes: int, dia: int, n: int) -> dt.date:
+    """El n-ésimo `dia` (0 = lunes) del mes; n = -1, el último."""
+    if n > 0:
+        p = dt.date(a, mes, 1)
+        return p + dt.timedelta(days=(dia - p.weekday()) % 7 + 7 * (n - 1))
+    u = dt.date(a, mes + 1, 1) - dt.timedelta(days=1)
+    return u - dt.timedelta(days=(u.weekday() - dia) % 7)
+
+
+@lru_cache(maxsize=32)
+def feriados(a: int) -> dict:
+    out = {_n(a, 1, 0, 3): "Martin Luther King", _n(a, 2, 0, 3): "Día de los Presidentes", _pascua(a) - dt.timedelta(days=2): "Viernes Santo",
+           _n(a, 5, 0, -1): "Memorial Day", _n(a, 9, 0, 1): "Día del Trabajo de EE.UU.", _n(a, 11, 3, 4): "Acción de Gracias"}
+    for m, d, n in ((1, 1, "Año Nuevo"), (6, 19, "Juneteenth"), (7, 4, "Independencia de EE.UU."), (12, 25, "Navidad")):
+        f = dt.date(a, m, d)
+        if f.weekday() == 5:                  # sábado: se pasa al viernes, salvo Año Nuevo, que no se recupera
+            if (m, d) == (1, 1):
+                continue
+            f -= dt.timedelta(days=1)
+        elif f.weekday() == 6:
+            f += dt.timedelta(days=1)
+        out[f] = n
+    return out
+
+
+def abre(d: dt.date) -> bool:
+    return d.weekday() < 5 and d not in feriados(d.year)
+
+
+def entre(desde: dt.date, hasta: dt.date) -> list[dt.date]:
+    return [d for i in range((hasta - desde).days + 1) if abre(d := desde + dt.timedelta(days=i))]

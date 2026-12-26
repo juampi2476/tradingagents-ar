@@ -168,7 +168,7 @@ def _operar(o: dict) -> str:
     L, u = o.get("liquidez"), o.get("puntas") or {}
     pesos = lambda x: f"$ {_num(x)}" if x else nd  # noqa: E731
     return ("<p style='font-size:13px;color:#6b7280'>Es para mandar la orden. No cambia el cartel ni el puntaje.</p>" + _tabla([
-        [f"Precio del CEDEAR {e(o['ticker'])}", pesos(o.get("precio"))], ["Ratio", f"{o['ratio']:g} a 1" if o.get("ratio") else nd],
+        [f"Precio de {e(o['ticker'])} en BYMA", pesos(o.get("precio"))], ["Ratio", f"{o['ratio']:g} a 1" if o.get("ratio") else nd],
         ["Precio justo según el dólar CCL", pesos(o.get("valor_teorico"))], ["Diferencia contra ese precio", _signo(o["prima_pct"]) if o.get("prima_pct") is not None else nd],
         ["CCL implícito", pesos(o.get("ccl_implicito"))], ["Cuánto se opera por día", f"$ {_num(L['pesos_por_dia'] / 1e6, 0)} millones. {e(L['texto'])}" if L else nd],
         ["Diferencia entre compra y venta", f"{_num(u['spread_pct'])}%" if u.get("spread_pct") is not None else e(u.get("texto") or nd)],
@@ -372,6 +372,10 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     if not inter:
         partes.append(_seccion("Mercado argentino", _noticias(n.get("local"))))
     partes.append(_seccion("Contexto global", _noticias(n.get("global"))))
+    fu = d.get("fuentes") or []
+    if fu:
+        partes.append(_seccion("De dónde salen los datos", "<ul style='font-size:13px'>" + "".join(
+            f"<li>{html.escape(x['dato'])}: {html.escape(x['fuente'])}, {html.escape(x['fecha'])}</li>" for x in fu) + "</ul>"))
 
     cuerpo = (
         '<html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937">'

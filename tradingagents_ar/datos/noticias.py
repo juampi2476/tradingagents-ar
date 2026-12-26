@@ -41,7 +41,8 @@ def _buscar(consulta: str, desde: pd.Timestamp, hasta: pd.Timestamp, maximo: int
 
     items = cacheado(f"news|{q}", bajar, ttl_horas=3) or []
     # doble filtro por si Google devuelve algo fuera de rango
-    items = [i for i in items if i["fecha"] is None or i["fecha"] <= hasta + pd.Timedelta(days=1)]
+    from .tiempo import es_hoy
+    items = [i for i in items if (i["fecha"] is None and es_hoy(hasta)) or (i["fecha"] is not None and i["fecha"] < hasta + pd.Timedelta(days=1))]
     items.sort(key=lambda i: i["fecha"] or pd.Timestamp(0), reverse=True)
     return items[:maximo]
 
@@ -231,13 +232,17 @@ def lista_activo(inst, hasta: str, dias: int = 14, maximo: int = 10) -> list:
     consulta = "(" + " OR ".join(f'"{n}"' for n in nombres) + ") (acciones OR bolsa OR resultados OR ETF OR inversores OR precio)"
     from .ambito import internacional
     crudas = lista(consulta, hasta, dias, 60)
-    if internacional(inst):          # "los CEDEARs que más subieron en pesos" no es una noticia de la empresa
-        crudas = [x for x in crudas if not _es_local(x["titulo"])]
+    from .ambito import noticias_limpias
+    inter = internacional(inst)
+    if inter:                        # "los CEDEARs que más subieron en pesos" no es una noticia de la empresa
+        crudas = noticias_limpias(crudas, inst)
     es = filtrar(crudas, nombres, maximo)
     from .contexto import serie_de_fondo
     ya = []
     for sim in dict.fromkeys([inst.yahoo_externo or (inst.ticker if inst.tipo == "exterior" else None), serie_de_fondo(inst)[0]]):
         ya += _resumenes_yahoo(sim, hasta, dias)
+    if inter:                        # Yahoo trae título Y resumen: los dos pueden hablar del CCL o de BYMA
+        ya = noticias_limpias(ya, inst)
     ya = filtrar(ya, nombres + tuple(x for x in (inst.yahoo_externo,) if x and len(x) > 2), 5)
     return es[: maximo - min(len(ya), 4)] + ya[:4]
 

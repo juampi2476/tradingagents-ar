@@ -89,7 +89,8 @@ def importante(inst, precio: float | None, moneda: str, clase: str, hoy: dt.date
                  + f"Por cada {moneda} {_d(base, 0)} puestos al precio de hoy, son unos {moneda} {_d(total / precio * base, 0)} por año ({_d(total / precio * 100, 1)}%).")
     else:
         texto = f"En el último año pagó {veces}."
-    ex = d.get("ex")
+    from .datos.tiempo import es_hoy
+    ex = d.get("ex") if es_hoy(hoy) else None       # el próximo pago que se conoce hoy no se conocía en una fecha pasada
     if ex and ex > hoy.isoformat():
         texto += f" El próximo lo cobra quien la tenga comprada antes del {ex[8:10]}/{ex[5:7]}/{ex[:4]}."
     return {"titulo": titulo, "texto": texto, "ojo": "Es antes de impuestos y comisiones. El monto puede cambiar o cortarse. No cambia el puntaje.",
