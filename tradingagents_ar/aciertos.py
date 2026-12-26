@@ -36,11 +36,19 @@ def hoy() -> str:
     return dt.datetime.now(AR).date().isoformat()
 
 
+def nombre_corto(inst) -> str:
+    """Primero el nombre del papel local (Pampa Energía, no PAM) y sin la aclaración entre paréntesis."""
+    from .instrumentos import nombre_empresa
+    n = nombre_empresa(inst.ticker)
+    n = n if n != inst.ticker else nombre_empresa(inst.yahoo_externo or inst.ticker)
+    return n.split(" (")[0]
+
+
 def cartel_de(ticker: str, fecha: str) -> dict | None:
     """Los seis carteles del día, sin IA. None si no hay precio del activo original."""
     from .agentes import evaluacion
     from .datos import mercado
-    from .instrumentos import nombre_empresa, resolver_analisis
+    from .instrumentos import resolver_analisis
     inst = resolver_analisis(ticker)
     serie, simbolo, _ = mercado.senales_de(inst, fecha)
     if serie.empty:
@@ -48,7 +56,7 @@ def cartel_de(ticker: str, fecha: str) -> dict | None:
     cal = evaluacion.calcular(inst, {"original": {"df": serie, "simbolo": simbolo, "nombre": inst.nombre_busqueda},
                                      "df": mercado.precios(inst.yahoo_local, fecha, 400)}, fecha)
     c = serie["Close"].dropna()
-    return {"simbolo": simbolo, "nombre": nombre_empresa(inst.yahoo_externo or ticker), "fecha": c.index[-1].date().isoformat(), "precio": float(c.iloc[-1]),
+    return {"simbolo": simbolo, "nombre": nombre_corto(inst), "fecha": c.index[-1].date().isoformat(), "precio": float(c.iloc[-1]),
             "plazos": {k: (p["decision"], p["puntaje"]) for k, p in cal["plazos"].items()}}
 
 
@@ -143,6 +151,8 @@ def resumen(plazo: str = "1s") -> dict:
     if plazo not in PLAZOS:
         plazo = "1s"
     filas = db.ejecutar("SELECT ticker, nombre, fecha, decision, puntaje, precio, cierre, final_pct FROM aciertos WHERE plazo=? ORDER BY fecha DESC, ticker", (plazo,), todos=True)
+    for f in filas:
+        f["nombre"] = "Pampa Energía" if f["nombre"] == "PAM" else (f["nombre"] or f["ticker"]).split(" (")[0]     # los primeros se anotaron con el nombre viejo
     cerrados = [f for f in filas if f["final_pct"] is not None]
     jugados = [f for f in cerrados if f["decision"] != "MANTENER"]
     ultimo = filas[0]["fecha"] if filas else None

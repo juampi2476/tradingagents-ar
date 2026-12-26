@@ -50,13 +50,14 @@ def _ratio(inst, precio_local: float, ccl: float, hasta: str) -> float | None:
 
 
 def _uno(p: dict, ccl: float | None, hoy: dt.date) -> dict | None:
-    from .instrumentos import nombre_empresa, resolver_analisis
+    from .aciertos import nombre_corto
+    from .instrumentos import resolver_analisis
     if p["tipo"] not in ("cedear", "local"):
         return None
     inst = resolver_analisis(p["ticker"])
     afuera = bool(inst.yahoo_externo)
     d = _bajar(inst.yahoo_externo or inst.yahoo_local)
-    base = {"ticker": p["ticker"], "nombre": nombre_empresa(inst.yahoo_externo or p["ticker"]), "cantidad": p["cantidad"]}
+    base = {"ticker": p["ticker"], "nombre": nombre_corto(inst), "cantidad": p["cantidad"]}
     if d is None:
         return {**base, "estado": "sin_datos"}
     desde = (hoy - dt.timedelta(days=365)).isoformat()

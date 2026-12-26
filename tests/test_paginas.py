@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from tradingagents_ar import aciertos, db, dividendos, origen, paginas, chequeo, publicos
 
 HECHOS = {"ticker": "TSLA", "nombre": "Tesla", "datos": ["Vale US$ 400,00.", "En el último mes bajó 12,0%.", "En el último año subió 3,0%."],
-          "notas": [{"fecha": "2026-12-20", "titulo": "Tesla entrega menos autos", "fuente": "Diario", "link": "https://x.y/z"}]}
+          "n": {"1m": (-12.0, 1), "1a": (3.0, 2)}, "notas": [{"fecha": "2026-12-20", "titulo": "Tesla entrega menos autos", "fuente": "Diario", "link": "https://x.y/z"}]}
 
 
 class Paginas(unittest.TestCase):
@@ -70,15 +70,27 @@ class Paginas(unittest.TestCase):
                      "no se nada": None, "la macro del país": None, "mi meta es ahorrar": None, "ggal está regalada": "GGAL"}.items():
             self.assertEqual(chequeo.activo_de(t), e, t)
 
-    def test_los_numeros_salen_de_la_lista_y_el_futuro_no_es_cierto(self):
-        j = {"puntos": [{"dice": "Bajó este mes", "estado": "cierto", "datos": [2], "explica": "Viene cayendo."},
-                        {"dice": "Va a explotar", "estado": "cierto", "datos": [1], "explica": "Sube 900% seguro"},
-                        {"dice": "Perdió en el año", "estado": "falso", "datos": [3, 99], "explica": "Comprá ya"}], "frase": "Comprala que vuela"}
-        r = chequeo.armar(j, HECHOS, "x")
-        self.assertEqual([p["estado"] for p in r["puntos"]], ["cierto", "no se sabe", "falso"])
-        self.assertEqual(r["puntos"][0]["datos"], [HECHOS["datos"][1]]); self.assertEqual(r["puntos"][2]["datos"], [HECHOS["datos"][2]])
-        self.assertNotIn("900", str(r)); self.assertNotIn("Compr", str(r)); self.assertEqual(r["veredicto"], "a medias")
-        self.assertEqual(chequeo.armar({"puntos": [{"dice": "Es buena", "estado": "cierto", "datos": []}]}, HECHOS, "x")["veredicto"], "nadie sabe")
+    def _j(self, *puntos, n=None):
+        h = {**HECHOS, "datos": [f"d{i}" for i in range(9)], "n": n or HECHOS["n"]}
+        return chequeo.armar({"puntos": [dict(zip(("dice", "tema", "plazo", "mucho"), p)) for p in puntos]}, h, "x")
+
+    def test_decide_la_cuenta_y_no_la_ia(self):
+        caro = {"P/E (12 meses)": (432.7, 4), "P/E típico de sus últimos años (aprox.)": (127.9, 5)}
+        r = self._j(("Tesla está regalada", "barata"), ("Tesla cayó este mes", "bajo", "1m"), ("va a explotar", "subio"), n={**caro, "1m": (2.3, 1)})      # el caso real que la IA juzgó mal
+        self.assertEqual([p["estado"] for p in r["puntos"]], ["falso", "falso", "no se sabe"]); self.assertEqual(r["puntos"][0]["datos"], ["d4", "d5"]); self.assertEqual(r["veredicto"], "falso")
+        e = lambda *p, n=None: self._j(p, n=n)["puntos"][0]["estado"]  # noqa: E731
+        self.assertEqual(e("está regalada", "cara", n=caro), "falso")                   # manda la palabra, no el tema de la IA
+        self.assertEqual(e("está carísima", "otro", n=caro), "cierto")
+        self.assertEqual(e("está barata", "barata", n={"P/E (12 meses)": (10, 0), "P/E típico de sus últimos años (aprox.)": (20, 1)}), "cierto")
+        self.assertEqual(e("está barata", "barata", n={"P/E (12 meses)": (None, 0)}), "falso")
+        self.assertEqual(e("está barata", "barata", n={"P/E (12 meses)": (5, 0), "P/E típico de sus últimos años (aprox.)": (20, 1), "aviso": (None, 2)}), "no se sabe")
+        self.assertEqual(e("está barata", "barata"), "no se sabe")
+        self.assertEqual((e("bajó este mes", "bajo", "1m"), e("subió este mes", "subio", "1m"), e("subió un montón", "subio", "1a", True), e("subió", "subio", "")), ("cierto", "falso", "falso", "cierto"))
+        self.assertEqual(e("vende menos", "vende_menos", n={"Ventas vs. un año atrás": (0.12, 0)}), "falso")
+        self.assertEqual(e("está en máximos", "maximo", n={"max": (1.2, 0), "min": (80, 0)}), "cierto")
+        self.assertEqual(e("pierde plata", "pierde_plata", n={"Margen neto": (0.2, 0)}), "falso")
+        self.assertEqual(e("echó a mil personas", "otro"), "no se sabe"); self.assertEqual(e("cualquiera", "inventado"), "no se sabe")
+        self.assertIsNone(chequeo.armar({"puntos": []}, HECHOS, "x"))
 
     def test_que_habla_del_futuro(self):
         for t, e in {"Va a explotar": 1, "Sube sí o sí": 1, "Subirá mucho": 1, "Va a duplicar en un mes": 1, "Bajó 10% en un mes": 0, "Ahora está cara": 0, "Es la primera en ventas": 0, "Compra otras empresas": 0, "Duplicó las ventas": 0}.items():
@@ -86,7 +98,7 @@ class Paginas(unittest.TestCase):
 
     def test_api_chequeo_y_su_tope(self):
         with patch.object(chequeo, "hechos", return_value=HECHOS), patch.object(chequeo, "cacheado", lambda k, f, ttl_horas: f()), patch("tradingagents_ar.llm.LLM") as L:
-            L.return_value.chat.return_value = '{"puntos":[{"dice":"Bajó","estado":"cierto","datos":[2],"explica":"Sí."}],"frase":"Tu tío hizo los deberes esta vez"}'
+            L.return_value.chat.return_value = '{"puntos":[{"dice":"Bajó","tema":"bajo","plazo":"1m","mucho":false}]}'
             r = self.cli.post("/api/chequeo", json={"texto": "Tesla bajó este mes"})
             self.assertEqual((r.status_code, r.json()["veredicto"]), (200, "cierto"))
             L.return_value.chat.return_value = '{"ticker":""}'
@@ -103,8 +115,9 @@ class Paginas(unittest.TestCase):
         def analizar(t, f):
             n.append(t); db.guardar_analisis(an["id"] if len(n) == 1 else "b" * 32, None, {**an, "ticker": t}); return an
         lunes = dt.datetime(2026, 12, 28, 9, 0)
-        self.assertEqual(publicos.tarea(lunes.replace(hour=7), analizar), "no toca"); self.assertEqual(publicos.tarea(dt.datetime(2026, 12, 27, 9), analizar), "no toca")
+        self.assertEqual(publicos.tarea(lunes.replace(hour=7), analizar), "no toca")
         self.assertEqual(publicos.tarea(lunes, analizar), "listo AAPL"); self.assertEqual(publicos.tarea(lunes, analizar), "ya estaba"); self.assertEqual(n, ["AAPL"])
+        self.assertEqual(publicos.tarea(dt.datetime(2027, 1, 2, 9), analizar), "no toca")
         s = publicos.lista()[0]["slug"]; h = self.cli.get("/analisis/" + s)
         self.assertEqual(h.status_code, 200); self.assertIn("COMPRAR", h.text); self.assertIn("&lt;b&gt;anda", h.text); self.assertNotIn("<script>\"", h.text); self.assertIn(s, self.cli.get("/sitemap.xml").text)
         self.assertEqual(self.cli.get("/analisis/no-existe-2026").status_code, 404)

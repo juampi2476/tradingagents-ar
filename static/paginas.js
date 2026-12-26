@@ -11,7 +11,7 @@ document.addEventListener("click", async (e) => { const b = e.target.closest("[d
 
 const fp = $("#fp");
 if (fp) {
-  const V = { cierto: "si", "a medias": "medio", falso: "no", "nadie sabe": "duda" }, S = { cierto: ["Cierto", "si"], falso: ["Falso", "no"], "no se sabe": ["No se puede saber", "duda"] };
+  const V = { cierto: "si", "a medias": "medio", falso: "no", "nadie sabe": "duda" }, S = { cierto: ["Cierto", "si"], falso: ["Falso", "no"], "no se sabe": ["No se puede confirmar", "duda"] };
   document.querySelectorAll(".ej button").forEach((b) => b.onclick = () => { $("#dato").value = b.textContent; fp.requestSubmit(); });
   fp.onsubmit = async (e) => {
     e.preventDefault(); const texto = $("#dato").value.trim(), b = $("#bp"); $("#ep").textContent = ""; if (texto.length < 8) { $("#ep").textContent = "Contame un poco más: qué te dijeron y de qué empresa."; return; }

@@ -42,19 +42,21 @@ def tarea(ahora: dt.datetime | None = None, analizar=_analizar) -> str:
     iniciar()
     ahora = ahora or dt.datetime.now(AR)
     f = ahora.date().isoformat()
-    if ahora.weekday() > 4 or ahora.hour < 8:
+    primero = not lista(1)                # el primero sale cualquier día, para que la página no arranque vacía
+    if ahora.hour < 8 or (ahora.weekday() > 4 and not primero):
         return "no toca"
     if db.ejecutar("SELECT 1 AS x FROM publicos WHERE fecha=?", (f,), uno=True):
         return "ya estaba"
     if db.contar_intento(f"publico|{f}", 86400) > 3:
         return "sin más intentos"
-    from .instrumentos import nombre_empresa, resolver_analisis
-    t = de_que_toca(ahora.date())
+    from .aciertos import nombre_corto
+    from .instrumentos import resolver_analisis
+    t = "KO" if ahora.weekday() > 4 else de_que_toca(ahora.date())
     r = analizar(t, f)
     d = r["decision"]
     if not d.get("plazos"):
         raise ValueError(f"{t}: el análisis salió sin plazos")
-    n = nombre_empresa(resolver_analisis(t).yahoo_externo or t)
+    n = nombre_corto(resolver_analisis(t))
     db.ejecutar("INSERT INTO publicos (fecha, slug, ticker, nombre, analisis, decision, resumen, creado) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (fecha) DO NOTHING",
                 (f, slug(n, t, f), t, n, r["id"], d["decision"], str(d.get("resumen") or "")[:600], db.ahora()))
     return f"listo {t}"
