@@ -90,11 +90,23 @@ class Paginas(unittest.TestCase):
         self.assertEqual(e("está en máximos", "maximo", n={"max": (1.2, 0), "min": (80, 0)}), "cierto")
         self.assertEqual(e("pierde plata", "pierde_plata", n={"Margen neto": (0.2, 0)}), "falso")
         self.assertEqual(e("echó a mil personas", "otro"), "no se sabe"); self.assertEqual(e("cualquiera", "inventado"), "no se sabe")
+        self.assertEqual(e("subió este año", "subio", "1a", n={"1a": (20, 0), "ytd": (-5, 1)}), "falso")
+        self.assertEqual(self._j(("x", "otro"), ("bajó", "bajo", "1m"))["titulo"], "Lo comprobable es cierto")
+        self.assertEqual(r["titulo"], "Lo comprobable es falso")
         self.assertIsNone(chequeo.armar({"puntos": []}, HECHOS, "x"))
 
     def test_que_habla_del_futuro(self):
         for t, e in {"Va a explotar": 1, "Sube sí o sí": 1, "Subirá mucho": 1, "Va a duplicar en un mes": 1, "Bajó 10% en un mes": 0, "Ahora está cara": 0, "Es la primera en ventas": 0, "Compra otras empresas": 0, "Duplicó las ventas": 0}.items():
             self.assertEqual(bool(chequeo.FUTURO.search(chequeo._norm(t))), bool(e), t)
+
+    def test_sin_ia_igual_contesta(self):
+        f = lambda t: [(p["dice"], p["tema"], p.get("mucho")) for p in chequeo._sin_ia(t)["puntos"]]  # noqa: E731
+        self.assertEqual([x[1] for x in f("Mi cuñado dice que Tesla está regalada, que cayó este mes y que va a explotar")], ["barata", "bajo", "futuro"])
+        self.assertEqual([x[1:] for x in f("Mercado Libre subió un montón este año y vende cada vez más")], [("subio", True), ("vende_mas", False)])
+        self.assertEqual([x[1] for x in f("Galicia está carísima y pierde plata")], ["cara", "pierde_plata"]); self.assertEqual(f("Apple echó gente")[0][1], "otro")
+        with patch.object(chequeo, "hechos", return_value=HECHOS), patch.object(chequeo, "cacheado", lambda k, f, ttl_horas: f()):
+            def nada(*a): raise RuntimeError("sin cupo")
+            self.assertEqual(chequeo.revisar("Tesla bajó este mes", nada)["veredicto"], "cierto"); self.assertIn("error", chequeo.revisar("no se nada", nada))
 
     def test_api_chequeo_y_su_tope(self):
         with patch.object(chequeo, "hechos", return_value=HECHOS), patch.object(chequeo, "cacheado", lambda k, f, ttl_horas: f()), patch("tradingagents_ar.llm.LLM") as L:
