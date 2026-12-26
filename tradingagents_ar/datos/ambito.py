@@ -44,11 +44,18 @@ def internacional(inst) -> bool:
     return inst.tipo in ("cedear", "exterior")
 
 
+_VENTAS = r"\bventas (?:frente a|contra|respecto (?:a|de)l?|en comparaci[oó]n con|interanuales)\b(?:[^.;]{0,12}\baño)?"
+
+
 def filtro_de(inst):
     """Qué no puede aparecer en los textos de este activo. None: no se filtra nada."""
     if not internacional(inst):
         return None
-    return RE_OPERATIVO if exposicion(inst) else RE_LOCAL
+    from .contexto import clase_de
+    base = RE_OPERATIVO if exposicion(inst) else RE_LOCAL
+    if clase_de(inst) in ("cripto", "oro", "etf"):      # con IA real, a la caída de un año del bitcoin la llamó "las ventas contra un año atrás"
+        return re.compile(f"{base.pattern}|{_VENTAS}", base.flags | re.I)
+    return base
 
 
 def _sin(t: str, patron) -> str:
@@ -78,14 +85,37 @@ def limpiar(t: str | None, patron) -> tuple[str, int]:
 class Filtro:
     """Aplica limpiar() y lleva la cuenta, para poder controlarlo después."""
     def __init__(self, inst):
-        self.patron, self.quitados = filtro_de(inst), 0
+        self.patron, self.quitados, self.dif, self.corregidos = filtro_de(inst), 0, None, 0
+
+    def diferencia_sector(self, plazo: dict):
+        """Guarda cuánto más o menos rindió que su sector, para que ningún texto lo cuente como la suba o la baja DEL sector."""
+        for x in (y for p in plazo.get("partes", []) for y in p.get("datos", []) if y.get("id") == "sector"):
+            m = re.search(r"\d+,\d", x["valor"])
+            self.dif = m and m[0]
+
+    def _sector(self, t: str) -> str:
+        if not self.dif or "sector" not in t.lower():
+            return t
+        num = re.compile(rf"(?<!\d){self.dif.replace(',', '[.,]')}\s?%")
+
+        def mal(f):
+            return (num.search(f) and re.search(r"sector", f, re.I) and re.search(r"\b(?:ca[eyí]\w*|baj\w+|retroc\w+|pierd\w+|sub\w+|gan[aó]\w*|avanz\w+)", f, re.I)
+                    and not re.search(r"(?:menos|m[aá]s|mejor|peor) que|(?:contra|frente a|respecto (?:de|a))l? (?:su |el )?(?:propio )?sector|relativ|diferencia", f, re.I))
+        L = []
+        for linea in t.split("\n"):
+            fs = re.split(r"(?<=[.!?;])\s+(?=[^a-záéíóúñ])", linea)
+            bien = [f for f in fs if not mal(f)]
+            self.corregidos += len(fs) - len(bien)
+            if bien or not linea:
+                L.append(" ".join(bien))
+        return "\n".join(L)
 
     def __call__(self, t):
         if not isinstance(t, str):
             return t
         t, n = limpiar(t, self.patron)
         self.quitados += n
-        return t
+        return self._sector(t)
 
 
 def noticia_local(titulo: str) -> bool:

@@ -560,13 +560,17 @@ def _lapso(dias: int) -> str:
     return f"{dias} días" if dias < 60 else f"{round(dias / 30.4)} meses" if dias < 700 else f"{_d(dias / 365.25, 1)} años"
 
 
+# con IA real, "Contra su sector (XLK): -22,4%" terminaba contado como "el sector cayó 22,4%"
+_ACLARA = {"sector": " (es la DIFERENCIA: cuánto más o menos rindió el activo que su sector; NO es lo que subió o bajó el sector)"}
+
+
 def texto(p: dict, rg: dict, sim: str = "US$") -> str:
     """El resultado ya calculado, para que la IA lo explique."""
     t = [f"## EVALUACIÓN YA CALCULADA POR LA PÁGINA (a {p['nombre']}): {p['decision']}, {p['puntaje']} de 100",
          "La calculó una regla fija y no se cambia. Tu trabajo es explicar POR QUÉ, con los datos."]
     for x in p["partes"]:
         t.append(f"- {x['nombre']}: {x['puntos']}/100, pesa {x['peso']:.0f}%")
-        t += [f"  - {y['nombre']}: {y['valor']} → {y['puntos']}/100 ({y['lectura']})" for y in x["datos"]]
+        t += [f"  - {y['nombre']}: {y['valor']}{_ACLARA.get(y['id'], '')} → {y['puntos']}/100 ({y['lectura']})" for y in x["datos"]]
     if p["aviso"]:
         t.append("- " + p["aviso"])
     r = p["rango"]

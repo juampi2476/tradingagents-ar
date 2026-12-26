@@ -312,6 +312,30 @@ class SinMirarElFuturo(unittest.TestCase):
             for x in ("8888", "9999", "77.0", "55.0"):
                 self.assertNotIn(x, t)
 
+    def test_un_cripto_no_tiene_ventas(self):
+        """Encontrado con IA real el 26/12: "las ventas frente a un año atrás muestran una baja del 30,7%", en Bitcoin."""
+        from tradingagents_ar.datos import ambito
+        malo = "El precio está bajo su media. A esto se suma que las ventas frente a un año atrás muestran una baja del 30,7%. Hay presión de ventas en el mercado."
+        for tk in ("BTC-USD", "SPY"):
+            r = ambito.Filtro(I.resolver_analisis(tk, "exterior"))(malo)
+            self.assertNotIn("30,7", r); self.assertIn("bajo su media", r); self.assertIn("presión de ventas", r)
+        self.assertEqual(ambito.Filtro(I.resolver_analisis("NVDA", "exterior"))(malo), malo)
+        self.assertNotIn("ventas contra un año atrás", prompts.EXPLICA)
+
+    def test_la_diferencia_con_el_sector_no_es_la_caida_del_sector(self):
+        """Encontrado con IA real en NVDA y MELI (y ya pasaba en la versión anterior): "el sector tecnológico (XLK) cae un 22,4%"."""
+        from tradingagents_ar.agentes import puntaje
+        from tradingagents_ar.datos import ambito
+        dato = {"id": "sector", "nombre": "Contra su sector (XLK)", "valor": "-22,4% en tres meses", "puntos": 8, "lectura": "en contra"}
+        f = ambito.Filtro(I.resolver_analisis("NVDA", "exterior")); f.diferencia_sector({"partes": [{"datos": [dato]}]})
+        for malo in ("El sector tecnológico (XLK) cae un 22,4% en tres meses.", "En contra juega una caída sectorial del 22.4% en tres meses.",
+                     "El sector (XLK) cayó 22,4% en tres meses."):
+            self.assertEqual(f("El P/E es 15,2. " + malo), "El P/E es 15,2.", malo)
+        for bien in ("Rinde 22,4% menos que su sector (XLK) en tres meses.", "Cayó 22,4% contra su sector.", "El sector bajó 3,1% en el mes.", "| Contra su sector | -22,4% |"):
+            self.assertEqual(f(bien), bien)
+        self.assertEqual(f.corregidos, 3)
+        self.assertIn("NO es lo que subió o bajó el sector", puntaje._ACLARA["sector"])
+
     def test_mes_sin_publicar_y_fuentes(self):
         """En 2025 hubo meses sin dato: la comparación es por fecha, no contando filas. Y si falla el organismo se prueba FRED."""
         m = pd.date_range("2024-01-01", "2026-11-01", freq="MS").drop(pd.Timestamp("2025-10-01"))

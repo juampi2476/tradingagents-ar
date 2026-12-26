@@ -31,7 +31,7 @@ from . import prompts as P_BASE
 from . import puntaje as S
 from . import puntaje_bono as B
 
-VERSION_ANALISIS = "2026-12-26-contexto-v9"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-26-contexto-v9b"      # cambiarla descarta los análisis del día ya guardados
 
 
 class TradingAgentsAR:
@@ -166,6 +166,7 @@ class TradingAgentsAR:
         elif not inst.es_futuro:
             avisar("datos", "Calculando el puntaje en los seis plazos")
             cal = EV.calcular(inst, d, fecha)
+            limpio.diferencia_sector(cal["plazos"][plazo])
             P = P_BASE.explicar(P, partes=tuple(x["id"] for x in cal["plazos"][plazo]["partes"]))
         f_paquete = None
         if incluir_paquete:   # los gráficos se arman mientras la IA trabaja
@@ -276,10 +277,10 @@ class TradingAgentsAR:
         if cal:
             avisar("gestor", "Escribiendo el porqué del resultado")
             dec = EV.armar(cal, plazo, self._explicacion(P, cab, informes, plan, hist_r, cal, plazo),
-                           filtro=limpio if inter else None, con_argentina=not inter or bool(expo and expo[0] == "alta"))
+                           filtro=limpio, con_argentina=not inter or bool(expo and expo[0] == "alta"))
             dec["ambito"] = "internacional" if inter else "argentina"
             dec["exposicion_ar"] = {"nivel": expo[0], "porque": expo[1]} if inter and expo else None
-            dec["filtrado_local"] = limpio.quitados
+            dec["filtrado_local"], dec["corregido_sector"] = limpio.quitados, limpio.corregidos
             if inter:
                 try:
                     from ..operar import desde_argentina

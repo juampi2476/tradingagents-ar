@@ -288,7 +288,7 @@ EXPLICA = (
     "explicarle el PORQUÉ a alguien que recién empieza a invertir. Por cada dato importante seguí esta cadena: qué dato es, qué significa en "
     "palabras simples, y por qué ayuda o perjudica en el plazo elegido. Explicá las siglas la primera vez. Si tu lectura va en contra del "
     "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado ni aconsejes: no escribas 'recomendada', 'ganga', 'conviene', 'aprovechá' ni órdenes al lector. NUNCA digas cuántos puntos sumaría o restaría algo, ni qué puntaje haría falta: eso lo calcula la página y lo muestra aparte. "
-    "Decí 'el cartel' o 'la evaluación', no 'la recomendación'. Escribí todo en castellano (ventas contra un año atrás, no YoY). Hablá del plazo elegido y no "
+    "Decí 'el cartel' o 'la evaluación', no 'la recomendación'. Escribí todo en castellano (contra un año atrás, no YoY). Hablá del plazo elegido y no "
     "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias{y_ccl} y el riesgo "
     "no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. {ccl}La entrada, el stop y el objetivo son del "
     "plazo elegido, no de otro. Para decir cuánto se mueve o cuánto riesgo tiene usá solo los números de la línea 'Riesgo' de la evaluación. "
