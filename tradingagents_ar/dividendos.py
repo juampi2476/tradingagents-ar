@@ -40,6 +40,62 @@ def _bajar(simbolo: str) -> dict | None:
     return cacheado(f"dividendos|{simbolo}|{dt.datetime.now(AR).date().isoformat()}", f, ttl_horas=20)
 
 
+def _d(x: float, nd: int = 2) -> str:
+    return f"{x:,.{nd}f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+CADA = [(25, 38, 12, "todos los meses"), (55, 70, 6, "cada 2 meses"), (80, 100, 4, "cada 3 meses"), (110, 132, 3, "cada 4 meses"),
+        (160, 205, 2, "cada 6 meses"), (330, 400, 1, "una vez por año")]
+
+
+def _cada(fechas: list[dt.date], hoy: dt.date) -> tuple[int, str] | None:
+    """(pagos por año, "cada 3 meses") solo si de verdad paga con un ritmo parejo y no se cortó. Si no, None."""
+    if len(fechas) < 3:
+        return None
+    ult = fechas[-9:]
+    huecos = sorted((b - a).days for a, b in zip(ult, ult[1:]))
+    medio = huecos[len(huecos) // 2]
+    for lo, hi, n, frase in CADA:
+        if lo <= medio <= hi:
+            parejos = sum(abs(h - medio) <= medio * .3 for h in huecos)
+            return (n, frase) if parejos >= len(huecos) - (len(huecos) >= 6) and (hoy - fechas[-1]).days <= medio * 1.5 else None
+    return None
+
+
+def importante(inst, precio: float | None, moneda: str, clase: str, hoy: dt.date | None = None) -> dict | None:
+    """El aviso del resumen del análisis: cuánto paga de dividendos y cada cuánto. None si no paga o no hay dato."""
+    if clase in ("cripto", "oro") or getattr(inst, "es_futuro", False) or getattr(inst, "es_bono", False):
+        return None
+    sim = inst.yahoo_externo or inst.yahoo_local
+    d = _bajar(sim) if sim else None
+    if not d:
+        return None
+    hoy = hoy or dt.datetime.now(AR).date()
+    pagos = [(dt.date.fromisoformat(f), v) for f, v in d["pagos"] if f <= hoy.isoformat()]
+    ultimos = [x for x in pagos if x[0] > hoy - dt.timedelta(days=365)]
+    if not ultimos:
+        return None
+    cada = _cada([f for f, _ in pagos], hoy)
+    if cada:                         # un año corrido puede agarrar un pago de más o de menos: se cuentan los que tocan
+        ultimos = pagos[-cada[0]:]
+    n, total = len(ultimos), sum(v for _, v in ultimos)
+    veces = "1 vez" if n == 1 else f"{n} veces"
+    # en San Pablo se paga en reales y acá se muestra en otra moneda: se dice cada cuánto, sin inventar un monto
+    con_monto = bool(precio) and not (inst.yahoo_externo and "." in inst.yahoo_externo)
+    titulo = f"Es importante: paga dividendos {cada[1]}" if cada else "Es importante: paga dividendos, sin fecha fija"
+    if con_monto:
+        base = 1000 if moneda != "$" else 100000
+        texto = (f"En el último año pagó {moneda} {_d(total)} por acción" + (f", en {n} pagos. " if n > 1 else ", en un solo pago. ")
+                 + f"Por cada {moneda} {_d(base, 0)} puestos al precio de hoy, son unos {moneda} {_d(total / precio * base, 0)} por año ({_d(total / precio * 100, 1)}%).")
+    else:
+        texto = f"En el último año pagó {veces}."
+    ex = d.get("ex")
+    if ex and ex > hoy.isoformat():
+        texto += f" El próximo lo cobra quien la tenga comprada antes del {ex[8:10]}/{ex[5:7]}/{ex[:4]}."
+    return {"titulo": titulo, "texto": texto, "ojo": "Es antes de impuestos y comisiones. El monto puede cambiar o cortarse. No cambia el puntaje.",
+            "cada": cada[1] if cada else None, "pagos": n, "rinde_pct": round(total / precio * 100, 2) if con_monto else None}
+
+
 def _ratio(inst, precio_local: float, ccl: float, hasta: str) -> float | None:
     """Papeles de BYMA por cada acción de afuera, controlado contra los precios de hoy."""
     from .datos import mercado

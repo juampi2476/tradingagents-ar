@@ -88,8 +88,10 @@ def html_uno(p: dict) -> str:
     s = pl[k].get("simple") or {}
     filas = "".join(f"<tr><td>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td>{int(x['puntaje'])} de 100</td></tr>" for x in pl.values())
     n, t = E(p["nombre"]), E(p["ticker"])
+    v = d.get("dividendos")
+    div = f'<section class="card div"><h2>💸 {E(v["titulo"])}</h2><p>{E(v["texto"])}</p><p class="nota">{E(v["ojo"])}</p></section>' if v else ""
     return f"""<p class="migas"><a href="/analisis">Análisis del día</a> · {fecha_larga(p['fecha'])}</p><h1>{n} <span class="tk">{t}</span></h1>
-<section class="card grande"><small>A {E(pl[k]['nombre'])}</small>{_cartel(pl[k]['decision'])}<p>{E(str(s.get('texto') or d.get('resumen') or ''))}</p></section>
+<section class="card grande"><small>A {E(pl[k]['nombre'])}</small>{_cartel(pl[k]['decision'])}<p>{E(str(s.get('texto') or d.get('resumen') or ''))}</p></section>{div}
 <section class="card dos">{_motivos("A favor", s.get("favor") or [])}{_motivos("En contra", s.get("contra") or [])}</section>
 <section class="card"><h2>En cada plazo</h2><table><tr><th>Plazo</th><th>Cartel</th><th>Puntaje</th></tr>{filas}</table>
 <p class="nota">El puntaje ordena los datos de hoy: tendencia, empresa, precio y contexto. No predice el futuro. <a href="/aciertos">Mirá cómo nos fue antes</a>.</p></section>

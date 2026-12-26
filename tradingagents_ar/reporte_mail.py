@@ -125,6 +125,8 @@ def _evaluacion(d: dict) -> list:
     out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción ni un consejo.</p>',
            (f'<div style="background:#f3f4f6;padding:12px 14px;border-radius:12px;font-size:14px"><b style="font-size:16px">📏 {e(d["historia"]["titulo"])}</b>'
             f'<br>{e(d["historia"]["texto"])}<br><span style="{gris}">{e(d["historia"]["ojo"])}</span></div>') if d.get("historia") else "",
+           (f'<div style="background:#ecfdf5;padding:12px 14px;border-radius:12px;font-size:14px;margin-top:10px"><b style="font-size:16px">💸 {e(d["dividendos"]["titulo"])}</b>'
+            f'<br>{e(d["dividendos"]["texto"])}<br><span style="{gris}">{e(d["dividendos"]["ojo"])}</span></div>') if d.get("dividendos") else "",
            f'<p style="font-size:17px;line-height:1.6;margin:14px 0">{e(s["texto"])}</p>',
            f'<table width="100%" cellspacing="6"><tr>{lado("👍 A favor", s["favor"], "#f0fdf4")}{lado("👎 En contra", s["contra"], "#fff1f2")}</tr></table>',
            quedaria,

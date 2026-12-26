@@ -714,7 +714,7 @@ def armar(perfil: str, meses: int, presupuesto: float, moneda_presupuesto: str, 
     mu_m = {k: (1 + E[k]) ** (1 / 12) - 1 for k in IDS}
     return {"fecha": dt.date.today().isoformat(), "perfil": perfil, "meses": meses, "moneda": moneda_medida,
             "presupuesto": presupuesto, "moneda_presupuesto": moneda_presupuesto, "presupuesto_ars": presupuesto_ars,
-            "mep_hoy": mep_hoy, "clases": clases, "cartera": opt, "ordenes": ins, "supuestos": s,
+            "mep_hoy": mep_hoy, "mep_del": macro.fecha_vieja("bolsa", pd.Timestamp.today()), "clases": clases, "cartera": opt, "ordenes": ins, "supuestos": s,
             "tasas": {k: v for k, v in t.items() if k != "cer"}, "cer": t.get("cer"),
             "historia": {"fechas": [d.strftime("%Y-%m") for d in H.index],
                          "series": {k: [round(float(x), 5) for x in H[k].values] for k in IDS}, "mu_mensual": mu_m},

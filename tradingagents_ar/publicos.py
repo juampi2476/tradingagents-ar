@@ -45,8 +45,14 @@ def _con_numeros(ticker: str, fecha: str) -> dict:
     if not c:
         raise ValueError(f"{ticker}: sin precio para analizarlo")
     p = c["plazos"]["1a"]
+    try:
+        from .dividendos import importante
+        from .instrumentos import resolver_analisis
+        div = importante(resolver_analisis(ticker), c["precio"], c["moneda"], c["clase"])
+    except Exception:  # noqa: BLE001
+        div = None
     r = {"id": uuid.uuid4().hex, "ticker": ticker, "fecha": fecha, "solo_numeros": True, "decision": {
-        "decision": p["decision"], "plazo": "1a", "resumen": (p.get("simple") or {}).get("texto") or "", "plazos": {
+        "decision": p["decision"], "plazo": "1a", "dividendos": div, "resumen": (p.get("simple") or {}).get("texto") or "", "plazos": {
             k: {"nombre": x["nombre"], "decision": x["decision"], "puntaje": x["puntaje"], "simple": x.get("simple")} for k, x in c["plazos"].items()}}}
     db.guardar_analisis(r["id"], None, r)
     return r

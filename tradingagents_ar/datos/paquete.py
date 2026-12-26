@@ -112,6 +112,9 @@ def _macro(hasta: str) -> dict:
         if hoy:
             out["dolares"][casa] = {"nombre": nombre, "valor": _lim(hoy),
                                     "var_30d": _lim((hoy / h30 - 1) * 100) if h30 else None}
+            vieja = macro.fecha_vieja(casa, t)
+            if vieja:
+                out["dolares"][casa]["del"] = vieja
         if casa in ("oficial", "contadoconliqui", "blue") and s is not None and not s.empty:
             ss = s[(s.index <= t) & (s.index >= t - pd.Timedelta(days=365))]
             out["series"][casa] = {"fechas": _fechas(ss.index), "valores": _lista(ss)}

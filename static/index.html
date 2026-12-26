@@ -97,7 +97,7 @@ input:focus,select:focus{border-color:var(--ind);box-shadow:0 0 0 3px rgba(99,10
 @media(max-width:640px){.bo-t .bo-ve{display:none}.bo-t td,.bo-t th{padding-left:6px;padding-right:6px}}.bo-t td{white-space:nowrap}.bo-t tr.yo td{background:rgba(120,215,201,.1)}.bo-van summary{cursor:pointer;font-weight:700;font-size:16px;padding:4px 0}.bo-van input{width:110px;font-size:18px;font-weight:700;text-align:right}
 #resultado.uno>.top:first-child{grid-template-columns:1fr}
 #resultado.corto #evDet,#resultado.corto #kpis,#resultado.corto #tabs,#resultado.corto .panel,#resultado.corto #rIA{display:none}
-.ev-hi{margin:16px 0 4px;padding:14px 16px;border:1px solid rgba(125,150,255,.28);border-radius:14px;background:rgba(125,150,255,.07)}.ev-hi h4{font-size:16px;margin:0}.ev-hi p{margin:8px 0 0;line-height:1.5;font-size:14px}.ev-hi p.sub{font-size:12.5px;margin-top:4px}.ev-hc{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ev-hc span{padding:6px 11px;border-radius:99px;background:rgba(125,150,255,.14);font-size:13px}.ev-hb{position:relative;height:8px;border-radius:9px;background:rgba(140,155,200,.3);margin:32px 6px 24px}.ev-hb i{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff;border:4px solid #6d7dff}.ev-hb u{position:absolute;top:-5px;width:3px;height:18px;margin-left:-1px;background:#fff;opacity:.75;border-radius:2px}.ev-hb em,.ev-hb small{position:absolute;transform:translateX(-50%);font-style:normal;font-size:12px;white-space:nowrap}.ev-hb em{top:-26px;font-weight:700}.ev-hb small{top:14px;color:var(--mut)}.ev-hx{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut)}
+.ev-dv.ev-dv{margin-top:12px;border-color:rgba(74,222,128,.32);background:rgba(74,222,128,.07)}.ev-hi{margin:16px 0 4px;padding:14px 16px;border:1px solid rgba(125,150,255,.28);border-radius:14px;background:rgba(125,150,255,.07)}.ev-hi h4{font-size:16px;margin:0}.ev-hi p{margin:8px 0 0;line-height:1.5;font-size:14px}.ev-hi p.sub{font-size:12.5px;margin-top:4px}.ev-hc{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ev-hc span{padding:6px 11px;border-radius:99px;background:rgba(125,150,255,.14);font-size:13px}.ev-hb{position:relative;height:8px;border-radius:9px;background:rgba(140,155,200,.3);margin:32px 6px 24px}.ev-hb i{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff;border:4px solid #6d7dff}.ev-hb u{position:absolute;top:-5px;width:3px;height:18px;margin-left:-1px;background:#fff;opacity:.75;border-radius:2px}.ev-hb em,.ev-hb small{position:absolute;transform:translateX(-50%);font-style:normal;font-size:12px;white-space:nowrap}.ev-hb em{top:-26px;font-weight:700}.ev-hb small{top:14px;color:var(--mut)}.ev-hx{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--mut)}
 .ev-s{font-size:18px;line-height:1.6;margin:18px 0 20px;max-width:760px}
 .ev-m{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ev-m>div{border-radius:14px;padding:16px 18px;border:1px solid rgba(74,222,128,.28);background:rgba(74,222,128,.06)}.ev-m>div+div{border-color:rgba(251,113,133,.28);background:rgba(251,113,133,.06)}
 .ev-m h4{margin:0 0 10px;font-size:15px}.ev-m p{margin:0;padding:7px 0;font-size:15.5px;font-weight:600;line-height:1.4}.ev-m p.sub{font-weight:400}.ev-m small{display:block;font-weight:400;font-size:13.5px;color:var(--mut);margin-top:2px}
@@ -2829,6 +2829,7 @@ function evHistoria(H, pr){
     <div class="ev-hx"><span>mínimo ${pr(H.minimo)}</span><span>máximo ${pr(H.maximo)}</span></div>
     <p>${esc(H.texto)}</p><p class="sub">${esc(H.ojo)}</p></div>`;
 }
+const evDividendos = V => V ? `<div class="ev-hi ev-dv"><h4>💸 ${esc(V.titulo)}</h4><p>${esc(V.texto)}</p><p class="sub">${esc(V.ojo)}</p></div>` : "";
 const evIA = (t, tit) => t ? `<div class="ev-ia"><b>🤖 ${tit || "Lo que explica la IA"}</b>${t}</div>` : "";
 function evaluacion(k){
   const d = RES.decision, nuevo = !!d.plazos;
@@ -2851,7 +2852,7 @@ function evaluacion(k){
   $("#rBadge").className = "badge b-" + p.decision; $("#rBadge").textContent = p.decision;
   $("#rFecha").innerHTML = `${k === "venc" ? "" : "a "}<b style="color:var(--txt);font-size:16px">${esc(p.nombre)}</b><br>${esc(RES.fecha)}${RES.hora_analisis ? " " + esc(RES.hora_analisis) : ""}`;
   const S = p.simple || {texto: p.resumen, favor: [], contra: []}, plata = x => "$ " + nf(100000 * (1 + x / 100), 0), balance = d.riesgo.datos.find(x => x.nombre === "Próximo balance");
-  $("#evSimple").innerHTML = `${evHistoria(d.historia, pr)}<p class="ev-s">${esc(S.texto)}</p>
+  $("#evSimple").innerHTML = `${evHistoria(d.historia, pr)}${evDividendos(d.dividendos)}<p class="ev-s">${esc(S.texto)}</p>
     <div class="ev-m"><div><h4>👍 A favor</h4>${S.favor.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div><div><h4>👎 En contra</h4>${S.contra.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div></div>
     <div class="ev-f">${B ? boFichas(p, k) : `<div><h4>Si ponés $ 100.000 a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
       <div><h4>Riesgo</h4><b>${esc(d.riesgo.nivel[0] + d.riesgo.nivel.slice(1).toLowerCase())}</b><p>${{BAJO:"Se mueve poco. Igual podés perder plata.", MEDIO:"Se mueve como una empresa grande y conocida.", ALTO:"Sube y baja fuerte. Solo plata que no necesites pronto.", "MUY ALTO":"Se mueve muchísimo. Podés perder una parte grande."}[d.riesgo.nivel]}</p></div>
@@ -3334,7 +3335,7 @@ function vista(v){
 async function cargarMercado(){
   try {
     const m = await api("mercado"), D = m.dolares || {}, it = [];
-    const dol = (k, n) => D[k] && it.push([n, "$ " + nf(D[k].valor, 0), D[k].var_30d != null ? `<span class="${cls(D[k].var_30d)}">${pc(D[k].var_30d,1)} 30d</span>` : ""]);
+    const dol = (k, n) => D[k] && it.push([n, "$ " + nf(D[k].valor, 0), D[k].del ? "del " + esc(D[k].del) : D[k].var_30d != null ? `<span class="${cls(D[k].var_30d)}">${pc(D[k].var_30d,1)} 30d</span>` : ""]);
     dol("contadoconliqui", "Dólar CCL"); dol("bolsa", "Dólar MEP"); dol("blue", "Dólar blue"); dol("oficial", "Dólar oficial");
     if(m.brecha != null) it.push(["Brecha CCL", nf(m.brecha,1) + "%", ""]);
     if(m.riesgo_pais?.valor) it.push(["Riesgo país", nf(m.riesgo_pais.valor,0), m.riesgo_pais.hace_30d ? `<span class="${cls(-(m.riesgo_pais.valor - m.riesgo_pais.hace_30d))}">${m.riesgo_pais.valor - m.riesgo_pais.hace_30d > 0 ? "+" : ""}${nf(m.riesgo_pais.valor - m.riesgo_pais.hace_30d,0)} pb 30d</span>` : ""]);
@@ -4984,7 +4985,7 @@ function pintarMercado(){
   $("#mPorClase").innerHTML = cl.map(c => `<div style="display:flex;gap:10px;align-items:flex-start;margin:6px 0"><span style="width:12px;height:12px;border-radius:3px;background:${MCOL[c.id]};margin-top:4px;flex:none"></span><div><b>${nf(c.peso,0)} % — ${esc(c.nombre)}</b><div class="sub">${esc(c.explica)}</div></div></div>`).join("");
   // órdenes
   const O = R.ordenes, simb = R.moneda_presupuesto === "USD" ? "US$" : "$";
-  $("#mOrdInfo").textContent = `presupuesto ${simb} ${nf(R.presupuesto,0)}${R.moneda_presupuesto === "USD" ? ` (≈ $ ${nf(R.presupuesto_ars,0)} al MEP de $ ${nf(R.mep_hoy,0)})` : ""}`;
+  $("#mOrdInfo").textContent = `presupuesto ${simb} ${nf(R.presupuesto,0)}${R.moneda_presupuesto === "USD" ? ` (≈ $ ${nf(R.presupuesto_ars,0)} al MEP de $ ${nf(R.mep_hoy,0)}${R.mep_del ? " del " + esc(R.mep_del) : ""})` : ""}`;
   let t = `<tr><th>Tipo</th><th>Qué comprar</th><th>Monto aprox. (pesos)</th><th>Unidades</th><th>Cómo</th></tr>`;
   O.filas.forEach(f => f.items.forEach((it, i) => { t += `<tr><td>${i === 0 ? `<b style="color:${MCOL[f.clase]}">●</b> ${esc(f.nombre)} <span class="sub">${nf(f.peso_final * 100,0)} %</span>` : ""}</td><td><b>${esc(it.que)}</b></td><td>$ ${nf(it.monto,0)}</td><td>${it.unidades == null ? "–" : nf(it.unidades,0) + (it.por100 ? " VN" : "")}</td><td class="sub" style="max-width:360px;white-space:normal">${esc(it.detalle || "")}</td></tr>`; }));
   if((O.sin_precio || []).length) t += `<tr><td colspan="5" class="sub">⚠️ Sin precio vigente hoy, no se recomiendan: ${O.sin_precio.map(esc).join(", ")}. Su parte va a la caución.</td></tr>`;

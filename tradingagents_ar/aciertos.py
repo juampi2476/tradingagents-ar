@@ -63,7 +63,7 @@ def evaluar(ticker: str, fecha: str) -> dict | None:
                                      "df": mercado.precios(inst.yahoo_local, fecha, 400)}, fecha)
     c = serie["Close"].dropna()
     return {"simbolo": simbolo, "nombre": nombre_corto(inst), "fecha": c.index[-1].date().isoformat(), "precio": float(c.iloc[-1]),
-            "plazos": cal["plazos"]}
+            "plazos": cal["plazos"], "moneda": cal["moneda"], "clase": cal["clase"]}
 
 
 def _mercado_abierto(ahora: dt.datetime) -> bool:

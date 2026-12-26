@@ -233,6 +233,26 @@ class OficinaTest(_Base):
         self._toco("prog", "p1"); self._reloj(2026, 12, 26, 9, 0); of._subir_programados("https://x/")
         self.assertEqual((self._publicadas(), of._item("p1")["estado"]), ([], "pendiente"))
 
+    def test_cancelar_no_desconecta_y_baja_pregunta(self):
+        self._conectar(); self._escribo("Cancelar")
+        self.assertIn("No hay nada", self._cuerpos()[-1]); self.assertEqual(of._wa()._admin_wa(), WA_USUARIO)
+        self._pieza("p1"); self._reloj(2026, 12, 25, 15, 0); self._toco("prog", "p1"); self._escribo("cancelar")
+        self.assertEqual(self.enviados[-1]["json"]["interactive"]["action"]["buttons"][0]["reply"]["id"], "of:desprog:p1")
+        self._escribo("BAJA"); self.assertIn("¿Seguro?", self._cuerpos()[-1]); self.assertEqual(of._wa()._admin_wa(), WA_USUARIO)
+        self._toco("baja", "no"); self.assertEqual(of._wa()._admin_wa(), WA_USUARIO)
+        self._toco("baja", "si"); self.assertIsNone(of._wa()._admin_wa())
+
+    def test_cancelar_mientras_se_prepara_frena_la_subida(self):
+        self._conectar(); self._pieza("p1"); real = of._esperar
+        def cancela(c):
+            of._cancelar(); return real(c)
+        with patch.object(of, "_esperar", cancela):
+            self._toco("ahora", "p1")
+        self.assertEqual((self._publicadas(), of._item("p1")["estado"]), ([], "pendiente"))
+        self.assertIn("no se publicó", self._cuerpos()[-1])
+        self._toco("ahora", "p1"); self.assertEqual(len(self._publicadas()), 1)
+        self._toco("frenar", "p1"); self.assertIn("ya salió", self._cuerpos()[-1])
+
     def test_crear_y_resumen(self):
         self._conectar()
         self._escribo("crear"); self.assertIn("Contame", self._cuerpos()[-1])

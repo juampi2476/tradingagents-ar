@@ -296,6 +296,12 @@ class TradingAgentsAR:
             dec = EV.armar(cal, plazo, self._explicacion(P, cab, informes, plan, hist_r, cal, plazo))
             dec["medicion"] = {"simbolo": orig["simbolo"] if orig else inst.yahoo_local, "precio": ultimo, "version": VERSION_ANALISIS}
             dec["atr_pct"] = round(atr / ultimo * 100, 2) if atr and ultimo else None
+            if not inst.es_bono:
+                try:
+                    from ..dividendos import importante
+                    dec["dividendos"] = importante(inst, dec["precio"], dec["moneda"], dec["clase"], dt.date.fromisoformat(fecha[:10]))
+                except Exception as e:  # noqa: BLE001
+                    self._log(f"[dividendos] {str(e)[:80]}")
             if orig:
                 dec["original"] = {"simbolo": orig["simbolo"], "nombre": orig["nombre"], "moneda": "USD"}
         else:

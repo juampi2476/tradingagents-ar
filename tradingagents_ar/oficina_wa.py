@@ -245,8 +245,16 @@ def _publicar(it: dict, url: str):
             conts = [arma(image_url=links[0], caption=it["texto"])]
     except Exception as e:  # noqa: BLE001 — todavía no se publicó nada: se puede volver a intentar
         LOG.warning("oficina: no se pudo preparar %s: %s", it["id"], e)
+        if _tomar(it["id"], "pendiente", "frenada"):
+            _decir("Cancelada: no se publicó nada.")
+            return
         _estado(it["id"], "pendiente", str(e))
         _decir(f"No pude subir “{it['titulo']}”. {e}\nNo se publicó nada. ¿Pruebo de nuevo?", _botones(it))
+        return
+    if not _tomar(it["id"], "saliendo", "subiendo"):      # tocó Cancelar mientras se preparaba
+        if _tomar(it["id"], "pendiente", "frenada"):
+            _decir(f"Cancelada: “{it['titulo'].split(': ', 1)[-1]}” no se publicó."
+                   + ("" if it["id"].startswith("b_") else " Te queda en *OFICINA* para cuando quieras."))
         return
     try:
         enlace = ""
@@ -385,7 +393,7 @@ def trabajar(url: str):
     try:
         iniciar()
         hora = dt.datetime.now(AR).hour
-        for it in db.ejecutar("SELECT * FROM of_items WHERE estado='subiendo'", todos=True):     # se reinició el servidor a mitad de camino
+        for it in db.ejecutar("SELECT * FROM of_items WHERE estado IN ('subiendo','saliendo','frenada')", todos=True):     # se reinició el servidor a mitad de camino
             if (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(it["actualizado"])).total_seconds() > 1500:
                 _estado(it["id"], "duda", "se cortó")
                 _decir(f"⚠️ Se cortó la subida de “{it['titulo']}”. Fijate en Instagram si salió; no la repito sola.")
@@ -646,13 +654,37 @@ def _como_viene():
     """«¿Subiste?»: lo último que salió, lo que se está subiendo y lo que falta."""
     corto = lambda x: x["titulo"].split(": ", 1)[-1]  # noqa: E731
     L = []
-    for x in db.ejecutar("SELECT * FROM of_items WHERE tipo='publicacion' AND estado IN ('subiendo','publicado','duda') ORDER BY actualizado DESC LIMIT 3", todos=True):
+    for x in db.ejecutar("SELECT * FROM of_items WHERE tipo='publicacion' AND estado IN ('subiendo','saliendo','publicado','duda') ORDER BY actualizado DESC LIMIT 3", todos=True):
         f = dt.datetime.fromisoformat(x["actualizado"]).astimezone(AR)
-        L.append({"subiendo": f"⏳ “{corto(x)}” se está subiendo ahora.", "publicado": f"✅ “{corto(x)}” salió el {f:%d/%m} a las {f:%H:%M}.",
+        L.append({"subiendo": f"⏳ “{corto(x)}” se está subiendo ahora.", "saliendo": f"⏳ “{corto(x)}” está saliendo ahora.", "publicado": f"✅ “{corto(x)}” salió el {f:%d/%m} a las {f:%H:%M}.",
                   "duda": f"⚠️ “{corto(x)}”: no pude confirmar si salió. Fijate en Instagram."}[x["estado"]])
     L += [f"🗓️ “{corto(x)}” sale {_hora_texto(x['programado'])}." if dt.datetime.fromisoformat(x["programado"]) > dt.datetime.now(dt.timezone.utc)
           else f"⏳ “{corto(x)}” estaba para {_hora_texto(x['programado'])}. La subo ahora." for x in _programados()[:5]]
     _decir("\n".join(L) or "Todavía no subí nada y no hay nada programado.")
+
+
+def _frenar(it: dict):
+    """Mientras Instagram prepara el video todavía se puede frenar; una vez que se mandó a publicar, no."""
+    t = it["titulo"].split(": ", 1)[-1]
+    if _tomar(it["id"], "frenada", "subiendo"):
+        _decir(f"Dale, freno “{t}”. Te confirmo en un minuto.")
+    elif (_item(it["id"]) or {}).get("estado") in ("saliendo", "publicado"):
+        _decir(f"“{t}” ya salió y no la puedo frenar. Si no la querías, borrala desde Instagram.")
+    else:
+        _decir("Esa no se está subiendo.")
+
+
+def _cancelar():
+    """El administrador escribe CANCELAR por una publicación, no para darse de baja del bot."""
+    corto = lambda x: x["titulo"].split(": ", 1)[-1]  # noqa: E731
+    sub = db.ejecutar("SELECT * FROM of_items WHERE tipo='publicacion' AND estado IN ('subiendo','saliendo') ORDER BY actualizado DESC LIMIT 3", todos=True)
+    for x in sub:
+        _frenar(x)
+    prog = _programados()[:8]
+    for x in prog:
+        _decir(f"🗓️ “{corto(x)}” sale {_hora_texto(x['programado'])}. ¿La cancelo?", [(f"of:desprog:{x['id']}", "Cancelar")])
+    if not sub and not prog:
+        _decir("No hay nada subiéndose ni programado para cancelar.")
 
 
 def _sin_tildes(t: str) -> str:
@@ -755,6 +787,13 @@ def _atender(d: dict, url: str) -> bool:
         for it in p[:8]:
             _decir(f"🗓️ “{it['titulo'].split(': ', 1)[-1]}” sale {_hora_texto(it['programado'])}.", [(f"of:desprog:{it['id']}", "Cancelar")])
         return True
+    if t in ("CANCELAR", "CANCELA", "CANCELÁ", "CANCELALO", "CANCELALA", "STOP", "DESUSCRIBIR", "PARA", "PARÁ", "FRENA", "FRENÁ"):
+        _cancelar()
+        return True
+    if t == "BAJA":
+        _decir("¿Seguro? Si seguís, dejo de avisarte por acá y no vas a poder manejar la oficina hasta que conectes el número de nuevo desde la página.",
+               [("of:baja:si", "Desconectar"), ("of:baja:no", "No, seguir igual")])
+        return True
     if t in ("RESUMEN", "NUMEROS", "NÚMEROS"):
         try:
             _resumen(False)
@@ -800,6 +839,13 @@ def _atender(d: dict, url: str) -> bool:
 
 
 def _boton(accion: str, id_: str, url: str):
+    if accion == "baja":
+        if id_ == "si":
+            _decir("Listo, no te mando más mensajes. Para volver, conectá el número de nuevo desde la página: Mis estrategias → WhatsApp.")
+            _wa().dar_de_baja(os.getenv("WA_ADMIN_EMAIL", "").strip().lower())
+        else:
+            _decir("Perfecto, seguimos igual.")
+        return
     if accion == "idea":
         ideas = json.loads(_ajuste("ideas") or "[]")
         if id_.isdigit() and 1 <= int(id_) <= len(ideas):
@@ -824,6 +870,9 @@ def _boton(accion: str, id_: str, url: str):
         _boton_video(accion, id_, url)
         return
     it = _item(id_)
+    if accion == "frenar" and it:
+        _frenar(it)
+        return
     if accion == "desprog" and it:
         if _tomar(id_, "pendiente", "programado"):
             db.ejecutar("UPDATE of_items SET programado=NULL WHERE id=?", (id_,))
@@ -835,7 +884,7 @@ def _boton(accion: str, id_: str, url: str):
         _decir(f"Esa ya está programada: sale {_hora_texto(it['programado'])}.", [(f"of:desprog:{id_}", "Cancelar")])
         return
     if not it or it["estado"] != "pendiente":
-        _decir({"subiendo": "Ya la estoy subiendo, esperá un ratito.", "publicado": "Esa ya está publicada.", "enviado": "Esa respuesta ya se mandó.",
+        _decir({"subiendo": "Ya la estoy subiendo, esperá un ratito.", "saliendo": "Ya está saliendo, esperá un ratito.", "frenada": "La estoy frenando, esperá un ratito.", "publicado": "Esa ya está publicada.", "enviado": "Esa respuesta ya se mandó.",
                 "duda": "Esa quedó en duda: fijate en Instagram si salió."}.get((it or {}).get("estado"), "Eso ya estaba resuelto."))
     elif accion == "no":
         if _tomar(id_, "descartado"):
@@ -869,7 +918,7 @@ def _boton(accion: str, id_: str, url: str):
         _decir("¿Cuándo? Escribime, por ejemplo: *mañana 20*, *sábado 13:30* o *28/12 20*.")
     elif accion == "ahora" and it["tipo"] == "publicacion":
         if _tomar(id_, "subiendo"):
-            _decir("Subiendo… tarda un minuto o dos. Te aviso cuando esté.")
+            _decir("Subiendo… tarda un minuto o dos. Te aviso cuando esté.", [(f"of:frenar:{id_}", "Cancelar")])
             _publicar(it, url)
 
 
