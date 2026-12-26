@@ -124,7 +124,7 @@ def _eeuu(serie: str) -> pd.Series:
                 print(f"[contexto] {de} {serie}: {type(e).__name__}")
         _EEUU_FALLO[serie] = time.time()
         return None
-    s = cacheado(f"eeuu|{serie}", bajar, ttl_horas=12)
+    s = cacheado(f"eeuu2|{serie}", bajar, ttl_horas=12)
     return s if s is not None else vacia
 
 

@@ -122,6 +122,14 @@ class SeEntiende(unittest.TestCase):
             self.assertIn(" no ", " " + p[0]["afirma"] + " ")
         self.assertIn("El dato niega que haya subido", revisar("No es cierto que Apple subió este año")["puntos"][0]["explica"])
 
+    def test_si_falta_el_numero_no_dice_que_no_se_puede_medir(self):
+        """Encontrado en la página de prueba con la tasa de la Fed: la frase decía «eso no es un dato que se pueda medir»."""
+        class Corta(M.activo("TASA_FED").__class__):
+            def mensual(self):
+                return M.activo("TASA_FED").mensual().iloc[-20:]
+        r = revisar("La Fed bajó la tasa este año", activo=lambda t: Corta(t, M.HOY))
+        self.assertEqual((r["veredicto"], r["frase"]), ("no verificable", "Nos falta un número para confirmarlo."))
+
     def test_nombres_que_son_palabras_comunes(self):
         for t, e in (("Meta está cara", ["META"]), ("Vista subió en el último mes", ["VIST"]), ("La meta es ganar 10% este año", []), ("A simple vista subió mucho", [])):
             self.assertEqual([x for x, _ in chequeo.activos_de(t)], e, t)

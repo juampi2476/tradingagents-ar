@@ -266,6 +266,8 @@ def revisar(texto: str, chat=None, activo=None, hoy: dt.date | None = None, nota
     tk = next((p["ticker"] for p in puntos if p["ticker"]), "")
     cual = para_analizar(tk)
     frase = FRASES[v][sum(map(ord, texto)) % len(FRASES[v])]
+    if v == C.N and any(p["estado"] == C.N and p["clase"] in ("hecho", "comparacion") for p in puntos):      # se puede medir, pero hoy falta el número
+        frase = "Nos falta un número para confirmarlo."
     if titulo.startswith("Lo comprobable"):
         frase = {C.V: "Lo que se puede medir, cierra. Lo demás, tomalo con pinzas.", C.F: "Lo que se puede medir no cierra. Lo demás, tomalo con pinzas.", C.P: "Lo que se puede medir cierra en parte. Lo demás, tomalo con pinzas."}[v]
     return {"ticker": tk, "nombre": activo(tk).nombre if tk else "", "analizar": cual, "veredicto": v, "titulo": titulo, "frase": frase, "puntos": puntos,
