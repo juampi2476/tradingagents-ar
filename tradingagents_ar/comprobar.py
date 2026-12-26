@@ -625,7 +625,7 @@ def balance(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
         if not a.periodo and otro and otro[1] != elegido[1]:
             return _res(a, x, A, f"Depende del período: {elegido[2][0].lower() + elegido[2][1:]} {otro[2]} ¿Cuál querés revisar?", opciones=[{"boton": "Último trimestre", "agrega": "en el último trimestre"}, {"boton": "Último año", "agrega": "en el último año"}])
         r, est, ex, regla, v1, v0 = elegido
-        return _res(a, x, est, ex, [d(f"{n1.capitalize()}: {plata(v1, mon)}, contra {plata(v0, mon)} un año antes")], f"({plata(v1, mon)} ÷ {plata(v0, mon)}) − 1 = {pct(r, 1)}", lim, regla,
+        return _res(a, x, est, ex, [d(f"{n1.capitalize()}: {plata(v1, mon)}, contra {plata(v0, mon)} un año antes", k["cierre_anual"] if "año cerrado" in ex else fin)], f"({plata(v1, mon)} ÷ {plata(v0, mon)}) − 1 = {pct(r, 1)}", lim, regla,
                     f"Las {n1} de {x.nombre} {'no ' if a.negada else ''}{'crecieron' if a.signo > 0 else 'cayeron'}" + (f" {num(a.valor, 1).removesuffix(',0')}%" if a.valor is not None else ""), medido=round(r, 2))
     if m in ("ventas_nivel", "ganancia_nivel"):
         q = "ventas" if m == "ventas_nivel" else "ganancia"

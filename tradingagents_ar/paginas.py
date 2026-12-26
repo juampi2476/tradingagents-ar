@@ -161,10 +161,10 @@ def _seguimiento(p: dict, f: dict) -> str:
             bien = aciertos._bien(x["decision"], r["final_pct"])
             como = "" if bien is None else '<span class="si">Acertó</span>' if bien else '<span class="no">Erró</span>'
             v = f"{E(NOMBRE_VARA.get(r['vara'], r['vara']))} {_pct(r['vara_pct'])}" if r["vara_pct"] is not None else "sin dato"
-            filas += f"<tr><td>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td>{_d(r['cierre'])}</td><td>{_pct(r['final_pct'])}</td><td>{v}</td><td>{como}</td></tr>"
+            filas += f"<tr><td class=nw>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td>{_d(r['cierre'])}</td><td>{_pct(r['final_pct'])}</td><td>{v}</td><td>{como}</td></tr>"
         else:
             n = PLAZOS[k][1] if k in PLAZOS else 0
-            filas += f"<tr><td>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td colspan=4 class=mut>Pendiente: se mide {'1 rueda' if n == 1 else f'{n} ruedas'} después</td></tr>"
+            filas += f"<tr><td class=nw>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td colspan=4 class=mut>Pendiente: se mide {'1 rueda' if n == 1 else f'{n} ruedas'} después</td></tr>"
     avisos = "".join(f'<p class="nota">{E(r["aviso"])}</p>' for r in p["resultados"].values() if r.get("aviso"))
     return f"""<section class="card ancho" id="resultado"><h2>Qué pasó después</h2><p class="nota arriba">Se mide desde el precio de este análisis: {_precio(f['precio'], f['moneda'])}, el cierre del {_d(f['dato_del'])}. La señal que anotamos después de cada cierre es otra y está en <a href="/aciertos?ticker={E(p['ticker'])}">Aciertos</a>.</p>
 <table><tr><th>Plazo</th><th>Decía</th><th>Fecha</th><th>El precio</th><th>Referencia</th><th></th></tr>{filas}</table>{avisos}</section>"""
@@ -189,7 +189,7 @@ def html_uno(p: dict) -> str:
     s = x.get("simple") or {}
     cierre = f"precio de las {_hora_ar(f['generado'])[-5:]} del {_d(f['dato_del'])}, con el mercado abierto" if f["abierto"] else f"cierre del {_d(f['dato_del'])}"
     cambios = "".join(f"<div><b class={'si' if v > 0 else 'no' if v < 0 else 'mut'}>{_pct(v)}</b><span>{q}</span></div>" for c, q in (("1d", "último día"), ("1m", "30 días"), ("ytd", "en el año"), ("1a", "12 meses")) if (v := f["cambios"].get(c)) is not None)
-    filas = "".join(f"<tr><td>{E(y['nombre'])}</td><td>{_cartel(y['decision'])}</td><td>{y['puntaje']} de 100</td><td>{_precio(y['rango']['bajo'], m) + ' a ' + _precio(y['rango']['alto'], m) if (y.get('rango') or {}).get('bajo') and y['rango'].get('alto') else '–'}</td></tr>" for y in f["plazos"].values())
+    filas = "".join(f"<tr><td class=nw>{E(y['nombre'])}</td><td>{_cartel(y['decision'])}</td><td>{y['puntaje']} de 100</td><td>{f"<span class=nw>{_precio(y['rango']['bajo'], m)}</span> a <span class=nw>{_precio(y['rango']['alto'], m)}</span>" if (y.get('rango') or {}).get('bajo') and y['rango'].get('alto') else '–'}</td></tr>" for y in f["plazos"].values())
     v, rg, nu = f.get("dividendos"), f.get("riesgo") or {}, f.get("numeros")
     div = f'<section class="card div"><h2>💸 {E(v["titulo"])}</h2><p>{E(v["texto"])}</p><p class="nota">{E(v["ojo"])}</p></section>' if v else ""
     riesgos = "".join(f"<li><b>{E(str(y['nombre']))}: {E(str(y['valor']))}.</b> {E(str(y['porque']))}</li>" for y in (rg.get("datos") or [])[:6])

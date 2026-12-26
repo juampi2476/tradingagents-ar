@@ -1,4 +1,4 @@
-"""Chequeá el dato: 242 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
+"""Chequeá el dato: 243 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
 Los datos son sintéticos (tests/mercado_inventado.py): acá se prueba la lectura y la cuenta, no a Yahoo ni a la IA."""
 import collections
 import datetime as dt
@@ -88,6 +88,13 @@ class Reglas(unittest.TestCase):
             for d in p["datos"]:
                 self.assertTrue(d["texto"] and d["fuente"] and d["fecha"], (t, d))
                 self.assertTrue(not d["link"] or d["link"].startswith("https://"))
+
+    def test_dos_datos_con_menos_en_el_medio_se_separan(self):
+        r = revisar("Apple factura cada vez menos y la Fed subió la tasa en los últimos 6 meses")
+        self.assertEqual([(p["dice"], p["estado"]) for p in r["puntos"]], [("Apple factura cada vez menos", "falso"), ("la Fed subió la tasa en los últimos 6 meses", "verdadero")])
+
+    def test_la_fecha_es_la_del_balance_usado(self):
+        self.assertIn("31/12/2025", revisar("Nvidia aumentó sus ventas en el último año")["puntos"][0]["datos"][0]["fecha"])
 
     def test_precio_con_la_rueda_abierta_no_es_cierre(self):
         s = {k: v for k, v in M.SERIES.items()}

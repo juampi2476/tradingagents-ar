@@ -267,6 +267,7 @@ CASOS_REALES = [
     ("Coca-Cola ganó plata el último trimestre", "V", ""),
     ("Snap ganó plata el último trimestre", "F", "perdió 100 millones"),
     ("La Fed bajó la tasa este año", "N", "la serie inventada empieza en mayo: no cubre el año"),
+    ("Apple factura cada vez menos y la Fed subió la tasa en los últimos 6 meses", "P", "lo primero es falso y lo segundo verdadero; antes no se separaban"),
     ("La Fed subió la tasa en los últimos 6 meses", "V", "4 a 4,25"),
     ("La inflación de Argentina bajó en el último mes", "V", "2,2 a 1,5"),
 ]

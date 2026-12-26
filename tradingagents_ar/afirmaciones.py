@@ -214,7 +214,7 @@ def partir(texto: str) -> list[tuple[int, int]]:
     """Tramos del mensaje con una idea cada uno. No corta en la coma de «2,5%» ni en el punto de «1.500»."""
     n = norm(texto)
     cortes = [0]
-    for m in re.finditer(r"(?<!\d)[.,;:!?]+(?=\s|$)|(?<=\d)[.,;:!?]+(?=\s|$)|\n+|(?<!\blo)(?<!\bmas)(?<!\bmenos)(?<!\bmejor)(?<!\bpeor)(?<!\btiene)\s+(?:y|e|pero|aunque|mientras que|ademas|porque|asi que|sino que|que)\s+(?:que\s+)?", n):
+    for m in re.finditer(r"(?<!\d)[.,;:!?]+(?=\s|$)|(?<=\d)[.,;:!?]+(?=\s|$)|\n+|\s+(?:y|e|pero|aunque|mientras que|ademas|porque|asi que|sino que)\s+(?:que\s+)?|(?<!\blo)(?<!\bmas)(?<!\bmenos)(?<!\bmejor)(?<!\bpeor)(?<!\btiene)\s+que\s+", n):
         cortes += [m.start(), m.end()]
     cortes.append(len(texto))
     tramos = [(cortes[i], cortes[i + 1]) for i in range(0, len(cortes) - 1, 2) if texto[cortes[i]:cortes[i + 1]].strip(" .,;:!?\n")]
