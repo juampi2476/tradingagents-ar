@@ -538,7 +538,6 @@ class VolumenDelSubyacente(unittest.TestCase):
     def test_ibit_y_apple(self):
         for tk, sim, v in (("IBIT", "BTC-USD", 7e9), ("AAPL", "AAPL", 5e7)):
             tec, paq = self._datos(tk)
-            self.assertIn(f"SEÑALES", tec.split("\n")[0])
             self.assertIn(sim, tec.split("\n")[0])
             self.assertNotIn("111", tec)                              # el volumen de BYMA no aparece en ningún lado
             self.assertNotIn(f"{tk} en BYMA (ARS)", tec)
@@ -560,7 +559,8 @@ class VolumenDelSubyacente(unittest.TestCase):
         todo = "\n".join(s + u for s, u in vistos)
         self.assertNotIn("IBIT en BYMA (ARS)", todo)
         self.assertNotIn("Operás en el mercado argentino", todo)
-        self.assertIn("El CEDEAR es solo el envase", todo)
+        self.assertIn("Analizás el activo original", todo)
+        self.assertNotIn("Papel en BYMA", todo)
 
     def test_factor_usa_el_ultimo_dia_en_comun(self):
         loc, btc = serie(60, fin="2026-12-18", base=5000.0, paso=0), serie(60, fin="2026-12-20", base=47000.0, paso=100, freq="D")
@@ -594,24 +594,29 @@ class SinCartera(unittest.TestCase):
             r = grafo.TradingAgentsAR("mock", verbose=False).decidir("IBIT", "2026-12-21", "local")
         todo = "\n".join(u for _, u in vistos)
         self.assertEqual(r["tipo"], "cedear")
-        for x in ("BTC-USD", "Papel en BYMA", "Largo plazo", "REM", "Mercados del mundo", "Precio de referencia"):
+        for x in ("BTC-USD", "Largo plazo", "Mercados del mundo", "Economía de EE.UU.", "Ficha del fondo", "Precio de referencia"):
             self.assertIn(x, todo)
+        for x in ("Papel en BYMA", "REM", "MACRO", "CCL"):          # lo local no llega a ningún agente
+            self.assertNotIn(x, todo)
         self.assertNotIn("Posición actual", todo)
         self.assertEqual(list(r["decision"]["plazos"]), ["1d", "1s", "1m", "3m", "6m", "1a"])
 
     def test_consignas(self):
-        for v in (False, True, "bono", "cedear"):
+        for v in (False, "bono", "internacional"):
             p = prompts.version(v)
             self.assertIn("No sabés si quien lee ya tiene", p.GESTOR)
             self.assertEqual(p.GESTOR.count("REGLAS PARA TODOS"), 1)
             self.assertIn('"largo_plazo"', p.GESTOR)
-            self.assertIn('"argentina"', p.GESTOR)
+            self.assertEqual('"argentina"' in p.GESTOR, v != "internacional")
             self.assertIn("el CONTEXTO es la base del análisis", p.ANALISTA_TECNICO)
-        self.assertIn("REM", prompts.version("cedear").ANALISTA_MACRO)
+        self.assertIn("REM", prompts.version(False).ANALISTA_MACRO)
+        self.assertNotIn("REM", prompts.version("internacional").ANALISTA_MACRO)
 
     def test_contexto_llega_a_la_decision(self):
         d = correr("AAPL", {"AAPL.BA": 30000.0, "AAPL": 340.0})[0]["decision"]
-        self.assertEqual(list(d["contexto"]), ["global", "argentina", "activo"])
+        self.assertEqual(list(d["contexto"]), ["global", "activo"])
+        g = correr("GGAL", {"GGAL.BA": 6000.0, "GGAL": 32.0})[0]["decision"]
+        self.assertEqual(list(g["contexto"]), ["global", "argentina", "activo"])
         self.assertEqual(D._contexto({"global": "sube", "argentina": {"efecto": "raro", "texto": "x"}, "activo": 3}),
                          {"global": {"efecto": "neutral", "texto": "sube"}, "argentina": {"efecto": "neutral", "texto": "x"}})
         self.assertIn("04/02/2027", contexto.proximo_balance("AAPL", "2026-12-23"))

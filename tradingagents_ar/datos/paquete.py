@@ -135,6 +135,23 @@ def _macro(hasta: str) -> dict:
     return out
 
 
+def _mundo(inst, hasta: str) -> list:
+    """Lo que se muestra en la pestaña de contexto de un activo de afuera."""
+    from . import contexto as X
+    sim = (inst.yahoo_externo or inst.ticker or "").upper()
+    suf = "." + sim.rsplit(".", 1)[1] if "." in sim else ""
+    k = X.MERCADOS_DE.get(sim) or (suf if suf in X.REGION else "EUR" if suf in (".DE", ".PA", ".AS", ".MI", ".MC", ".BR", ".HE", ".IR") else "")
+    out = []
+    for tk, nombre, modo in X.MUNDO + X.REGION.get(k, []):
+        s = X._cierre(tk, hasta)
+        if len(s) < 25:
+            continue
+        t = s.tail(252)
+        out.append({"nombre": nombre, "valor": _lim(s.iloc[-1]), "modo": modo, "antes": _lim(s.iloc[-21]),
+                    "var_20": _lim((s.iloc[-1] / s.iloc[-21] - 1) * 100), "fechas": _fechas(t.index), "valores": _lista(t)})
+    return out
+
+
 def _fundamentos(inst, hasta: str) -> dict | None:
     tk = inst.yahoo_externo or inst.yahoo_local
     if not tk:
@@ -190,6 +207,8 @@ def _consulta_noticias(inst, ficha: dict | None) -> str:
 
 def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
     """Paquete completo para la página y el mail."""
+    from . import ambito
+    inter = ambito.internacional(inst)
     if inst.es_futuro:
         df = df_local if df_local is not None else rofex.historico(inst.ticker, hasta, 400)
         ext = pd.DataFrame()
@@ -217,11 +236,14 @@ def armar(inst, hasta: str, df_local: pd.DataFrame | None = None) -> dict:
         "macro": _macro(hasta),
         "fundamentos": _fundamentos(inst, hasta),
         "futuro": _futuro(inst, hasta),
+        "ambito": "internacional" if inter else "argentina",
+        "mundo": _mundo(inst, hasta) if inter else None,
         "noticias": {
             "activo": (noticias.lista(_consulta_noticias(inst, ficha), hasta, 14, 12) if ficha else
                        noticias.lista_activo(inst, hasta)),
-            "local": noticias.lista(noticias.CONSULTA_LOCAL, hasta, 7, 10),
-            "global": noticias.lista(noticias.CONSULTA_GLOBAL, hasta, 7, 8),
+            "local": [] if inter else noticias.lista(noticias.CONSULTA_LOCAL, hasta, 7, 10),
+            "global": ([x for x in noticias.lista(noticias.consulta_global(inst), hasta, 7, 24) if not ambito.noticia_local(x["titulo"])][:8] if inter
+                       else noticias.lista(noticias.CONSULTA_GLOBAL, hasta, 7, 8)),
         },
     }
     sen, sim, nombre = mercado.senales_de(inst, hasta)

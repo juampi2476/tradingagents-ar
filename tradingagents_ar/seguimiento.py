@@ -118,11 +118,20 @@ def _avance_puntaje(out: dict, previo: dict, d: dict, v, mon: str) -> dict:
     """Si cambió el cartel desde la última vez y por qué, comparando el mismo plazo parte por parte."""
     from .instrumentos import NOMBRE_MONEDA
     k, p = d["plazo"], d["plazos"][d["plazo"]]
+    vd: dict = {}
     try:
-        viejos = db.leer_analisis(previo["id"])["decision"].get("plazos") or {}
+        vd = db.leer_analisis(previo["id"])["decision"]
+        viejos = vd.get("plazos") or {}
         antes = viejos.get(k)
     except Exception:  # noqa: BLE001
         viejos, antes = {}, None
+    if d.get("ambito") == "internacional":        # se compara el activo original en su moneda: los pesos del CEDEAR mezclan el dólar
+        mon = {"US$": "USD", "R$": "BRL", "€": "EUR", "¥": "JPY"}.get(d.get("moneda"), "USD")
+        mismo = (vd.get("medicion") or {}).get("simbolo") == (d.get("medicion") or {}).get("simbolo") and vd.get("moneda") == d.get("moneda")
+        v = (d["precio"] / vd["precio"] - 1) * 100 if mismo and vd.get("precio") and d.get("precio") else None
+        out.pop("stop_tocado", None), out.pop("objetivo_tocado", None)
+        if v is not None and antes and antes.get("stop"):
+            out["stop_tocado"], out["objetivo_tocado"] = d["precio"] <= antes["stop"], d["precio"] >= antes["objetivo"]
     pct = f"{abs(v):.1f}".replace(".", ",") if v is not None else ""
     mov = f" El precio {'subió' if v >= 0 else 'bajó'} {pct}% en {NOMBRE_MONEDA.get(mon, mon)} desde entonces." if pct else ""
     desde = _fecha_corta(out["desde"])

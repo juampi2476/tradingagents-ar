@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pandas as pd
 
-VERSION = "p2"
+VERSION = "p3"      # p3: el cartel de un CEDEAR usa el costo del mercado original
 DEFECTO = "1a"
 # clave: (nombre, ruedas de bolsa, días corridos)
 PLAZOS = {"1d": ("1 día", 1, 1), "1s": ("1 semana", 5, 7), "1m": ("1 mes", 21, 30), "3m": ("3 meses", 63, 91),
@@ -334,6 +334,14 @@ def que_lo_cambiaria(ins: dict, plazo: str) -> list:
     return sorted(casos, key=lambda c: -abs(c["puntaje"] - hoy))[:6]
 
 
+def relacion(sh: float, s1: float, costo: float) -> tuple:
+    """Hasta dónde poner el freno y el objetivo en ese plazo, y cuánto se gana por cada peso que se arriesga, con comisiones."""
+    st, ob = 1 - math.exp(-max(.6 * sh, s1)), math.exp(1.5 * sh) - 1
+    # el objetivo no pasa de 2 a 1 (ya con comisiones): en activos muy movidos daba +117% en un año y parecía una promesa
+    ob = min(ob, (2 * (st * 100 + costo) + costo) / 100)
+    return st, ob, (ob * 100 - costo) / (st * 100 + costo)
+
+
 def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     nombre, _, dias = PLAZOS[plazo]
     m, u = ins["serie"], ins["serie"]["ultimo"]
@@ -345,11 +353,8 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
          "normal_pct": round((math.exp(sh) - 1) * 100, 1), "costo_pct": costo, "aviso": ""}
     d["rango"]["acierto"], d["rango"]["cola"] = acierto(ins.get("clase") or (ins.get("contexto") or {}).get("clase", ""), plazo)
     dec = cartel(ev["puntaje"])
-    stop, obj = max(.6 * sh, m["s1"]), 1.5 * sh
-    st, ob = 1 - math.exp(-stop), math.exp(obj) - 1
-    # el objetivo no pasa de 2 a 1 (ya con comisiones): en activos muy movidos daba +117% en un año y parecía una promesa
-    ob = min(ob, (2 * (st * 100 + costo) + costo) / 100)
-    ratio = (ob * 100 - costo) / (st * 100 + costo)
+    st, ob, ratio = relacion(sh, m["s1"], costo)
+    d["_mov"] = (sh, m["s1"])
     if dec == "COMPRAR" and ratio < MIN_RATIO:
         dec = "MANTENER"
         d["aviso"] = (f"El puntaje alcanza para COMPRAR, pero en {nombre} se mueve normalmente {_p(d['normal_pct'], signo=False)} y la comisión de comprar "

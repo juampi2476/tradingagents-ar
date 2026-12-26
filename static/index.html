@@ -1465,6 +1465,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <button class="tab" data-p="mac">🌎 Macro</button>
       <button class="tab" data-p="deb">🐂🐻 Debate</button>
       <button class="tab ev-si" data-p="como">🧮 Cómo calculamos</button>
+      <button class="tab oculto" data-p="ope" id="tabOpe">🇦🇷 Operar desde Argentina</button>
     </div>
 
     <div class="panel on" id="p-graf">
@@ -1504,6 +1505,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
       <div id="evTec"></div>
     </div>
 
+    <div class="panel" id="p-ope"><div id="opeBox"></div></div>
     <div class="panel" id="p-pq"></div>
     <div class="panel" id="p-rie"></div>
     <div class="panel" id="p-como"></div>
@@ -1525,19 +1527,28 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
 
     <div class="panel" id="p-mac">
       <div id="evMac"></div>
+      <div id="macMundo" class="oculto">
+        <div class="dol" id="mMundo"></div>
+        <div class="g2">
+          <div class="card"><div class="ctit"><h4>Bolsas (1 año)</h4><span class="sub">base 100</span></div><div class="alto" style="height:260px"><canvas id="cBolsas"></canvas></div></div>
+          <div class="card"><div class="ctit"><h4>Tasa de EE.UU. a 10 años</h4><span class="sub">en % por año</span></div><div class="alto" style="height:260px"><canvas id="cTasa"></canvas></div></div>
+        </div>
+      </div>
+      <div id="macLocal">
       <div class="dol" id="mDol"></div>
       <div class="g2">
         <div class="card"><div class="ctit"><h4>Dólares (1 año)</h4></div><div class="alto" style="height:260px"><canvas id="cDol"></canvas></div></div>
         <div class="card"><div class="ctit"><h4>Riesgo país</h4><span class="sub" id="mRp"></span></div><div class="alto" style="height:260px"><canvas id="cRp"></canvas></div></div>
       </div>
       <div class="card" style="margin-top:16px"><div class="ctit"><h4>Inflación mensual (INDEC)</h4><span class="sub">últimos datos publicados</span></div><div class="medio" style="height:200px"><canvas id="cInf"></canvas></div></div>
+      </div>
     </div>
 
     <div class="panel" id="p-not">
       <div id="evNot"></div>
       <div class="g3">
         <div class="card"><div class="ctit"><h4 id="nTit">Del activo</h4></div><div class="news" id="nAct"></div></div>
-        <div class="card"><div class="ctit"><h4>Mercado argentino</h4></div><div class="news" id="nLoc"></div></div>
+        <div class="card" id="nLocBox"><div class="ctit"><h4>Mercado argentino</h4></div><div class="news" id="nLoc"></div></div>
         <div class="card"><div class="ctit"><h4>Contexto global</h4></div><div class="news" id="nGlo"></div></div>
       </div>
     </div>
@@ -2696,10 +2707,12 @@ function mostrar(res, mail){
   $("#rTicker").textContent = I.ticker; $("#rNombre").textContent = I.nombre || ""; $("#rTipo").textContent = I.tipo;
   const CUR = I.moneda && I.moneda !== "ARS" ? MON_RES(I.moneda) : "$";
   $("#rPrecio").innerHTML = `${CUR} ${nf(R.ultimo)} <span class="${cls(R.var_1d)}" style="font-size:16px">${pc(R.var_1d)}</span>`;
-  const A = P.arbitraje;
+  // un activo de afuera se analiza sin nada de la plaza local: lo de BYMA va en su propia pestaña
+  const INT = d.ambito === "internacional", A = INT ? null : P.arbitraje;
+  $("#tabOpe").classList.toggle("oculto", !d.operar);
   const O = P.senales, SR = O?.resumen;       // el activo original: es lo que se analiza
   if(O) $("#rPrecio").innerHTML = `US$ ${nf(SR.ultimo)} <span class="${cls(SR.var_1d)}" style="font-size:16px">${pc(SR.var_1d)}</span>`;
-  $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}${R.fecha && SR.fecha && R.fecha !== SR.fecha ? ` (cierre del ${R.fecha.slice(8, 10)}/${R.fecha.slice(5, 7)})` : ""}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
+  $("#rPrecioSub").textContent = O ? `${O.nombre} · cierre ${SR.fecha || ""}` + (R.ultimo && !INT ? ` — ${I.ticker} en BYMA: $ ${nf(R.ultimo)}${R.fecha && SR.fecha && R.fecha !== SR.fecha ? ` (cierre del ${R.fecha.slice(8, 10)}/${R.fecha.slice(5, 7)})` : ""}` : "") : A ? `US$ ${nf(A.precio_usd, 4)} al CCL $ ${nf(A.ccl_mercado)} · cierre ${R.fecha || ""}` : `cierre ${R.fecha || ""}`;
   $("#rBadge").className = "badge b-" + d.decision; $("#rBadge").textContent = d.decision + (d.sesgo && ["MANTENER","NEUTRAL"].includes(d.decision) ? " · sesgo " + d.sesgo : "");
   $("#rFecha").innerHTML = `Decisión del gestor<br>${esc(res.fecha)}${res.hora_analisis ? " " + esc(res.hora_analisis) : ""}${res.duracion_seg ? " · " + Math.round(res.duracion_seg) + " s" : ""}`;
   $("#rResumen").textContent = d.resumen;
@@ -2734,8 +2747,8 @@ function mostrar(res, mail){
     ["Volumen" + SS, S.vol_rel != null ? nf(S.vol_rel,2) + "x" : "—", "contra su promedio de 20 ruedas", ""],
     ["Retorno 20 ruedas" + SS, pc(S.ret_20d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_20d)],
     ["Retorno 60 ruedas" + SS, pc(S.ret_60d), O ? "en dólares" : MON_NOMBRE(I), cls(S.ret_60d)],
-    ...(O ? [["Volatilidad del último mes" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""]] : []),
-    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad del último mes", nf(R.volat,1)+"%", "anualizada 20d", ""],
+    ...(O && !INT ? [["Volatilidad del último mes" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""]] : []),
+    A ? ["Prima vs CCL", pc(A.prima), A.prima > 1 ? "caro vs subyacente" : A.prima < -1 ? "barato vs subyacente" : "en línea", cls(-A.prima)] : ["Volatilidad del último mes" + SS, nf(S.volat,1)+"%", "anualizada, 20 ruedas", ""],
     ["Rango 52 sem." + SS, nf(S.min_52s, S.max_52s < 100 ? 2 : 0) + " – " + nf(S.max_52s, S.max_52s < 100 ? 2 : 0), O ? "mín – máx (USD)" : I.tipo === "exterior" ? `mín – máx (${I.moneda || "USD"})` : "mín – máx", ""],
   ];
   $("#kpis").innerHTML = k.map(([a,b,c,e]) => `<div class="kpi"><div class="k">${a}</div><div class="v ${e}">${b}</div><div class="s">${c}</div></div>`).join("");
@@ -2748,7 +2761,7 @@ function mostrar(res, mail){
   $("#segMon").innerHTML = ops.map(([v,t]) => `<button data-m="${v}" class="${v===moneda?"on":""}">${esc(t)}</button>`).join("");
   document.querySelectorAll("#segMon button").forEach(b => b.onclick = () => { moneda = b.dataset.m; document.querySelectorAll("#segMon button").forEach(x => x.classList.toggle("on", x===b)); graficoPrecio(); if(!$("#tvBox").classList.contains("oculto")) fuenteGrafico("tv"); });
 
-  pintarSeguir();
+  pintarSeguir(); operarAR(d.operar);
   tab("graf"); graficoPrecio(); fuenteGrafico(store.get("ta_grafico") || "tv"); graficosOsc(); graficosArb(); futuro();
   analisis(); debate(); macro(); noticias(); fundamentos(); evaluacion(d.plazos ? d.plazo : null);
   window.scrollTo({top:0, behavior:"smooth"});
@@ -2846,23 +2859,23 @@ function evaluacion(k){
   if(B) $("#rNombre").textContent = {soberano_usd: `${RES.paquete?.instrumento?.nombre || "Bono en dólares"} · ley ${B.ley === "Argentina" ? "argentina" : B.ley}`, cer: "Bono en pesos que sube con la inflación (CER)", tasa_fija: "Letra en pesos a tasa fija"}[B.tipo];
   const antes = PLZ; PLZ = k;
   const p = d.plazos[k], deIA = k === d.plazo, M = d.moneda, f = d.factor_pesos, dec = d.precio < 5 ? 4 : 2;
-  const pr = x => `${M} ${nf(x, dec)}`, ars = x => f ? `<small>aprox. $ ${nf(x * f, 0)} en BYMA</small>` : "", parte = id => p.partes.find(x => x.id === id);
+  const pr = x => `${M} ${nf(x, dec)}`, INT = d.ambito === "internacional", arsN = x => f ? `<small>aprox. $ ${nf(x * f, 0)} en BYMA</small>` : "", ars = x => INT ? "" : arsN(x), parte = id => p.partes.find(x => x.id === id);
   $("#evPlazos").innerHTML = `<div class="ev-pl" role="group" aria-label="Plazo del análisis">${Object.values(d.plazos).map(x => `<button data-k="${x.plazo}" class="${x.plazo === k ? "on" : ""}" aria-pressed="${x.plazo === k}">${esc(x.nombre)}<small class="c-${x.decision}">${x.decision}</small></button>`).join("")}</div>`;
   document.querySelectorAll("#evPlazos button").forEach(b => b.onclick = () => { const ab = !$("#resultado").classList.contains("corto"); evaluacion(b.dataset.k); verDetalle(ab, true); });
   $("#rBadge").className = "badge b-" + p.decision; $("#rBadge").textContent = p.decision;
   $("#rFecha").innerHTML = `${k === "venc" ? "" : "a "}<b style="color:var(--txt);font-size:16px">${esc(p.nombre)}</b><br>${esc(RES.fecha)}${RES.hora_analisis ? " " + esc(RES.hora_analisis) : ""}`;
-  const S = p.simple || {texto: p.resumen, favor: [], contra: []}, plata = x => "$ " + nf(100000 * (1 + x / 100), 0), balance = d.riesgo.datos.find(x => x.nombre === "Próximo balance");
+  const S = p.simple || {texto: p.resumen, favor: [], contra: []}, base = INT ? 1000 : 100000, sig = INT ? M : "$", plata = x => sig + " " + nf(base * (1 + x / 100), 0), balance = d.riesgo.datos.find(x => x.nombre === "Próximo balance");
   $("#evSimple").innerHTML = `${evHistoria(d.historia, pr)}${evDividendos(d.dividendos)}<p class="ev-s">${esc(S.texto)}</p>
     <div class="ev-m"><div><h4>👍 A favor</h4>${S.favor.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div><div><h4>👎 En contra</h4>${S.contra.map(x => `<p>${esc(x.que)}<small>${esc(x.porque)}</small></p>`).join("") || `<p class="sub">Nada fuerte por ahora.</p>`}</div></div>
-    <div class="ev-f">${B ? boFichas(p, k) : `<div><h4>Si ponés $ 100.000 a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
+    <div class="ev-f">${B ? boFichas(p, k) : `<div><h4>Si ponés ${sig} ${nf(base, 0)} a ${esc(p.nombre)}</h4><b>${plata(p.rango.bajo_pct)} a ${plata(p.rango.alto_pct)}</b><p>${esc(p.rango.acierto || "Casi 9 de cada 10 veces")} terminaría en ese rango${f && !INT ? ", si el dólar no cambia" : ""}. También puede ser peor.</p></div>
       <div><h4>Riesgo</h4><b>${esc(d.riesgo.nivel[0] + d.riesgo.nivel.slice(1).toLowerCase())}</b><p>${{BAJO:"Se mueve poco. Igual podés perder plata.", MEDIO:"Se mueve como una empresa grande y conocida.", ALTO:"Sube y baja fuerte. Solo plata que no necesites pronto.", "MUY ALTO":"Se mueve muchísimo. Podés perder una parte grande."}[d.riesgo.nivel]}</p></div>
       ${p.stop ? `<div><h4>Si decidís comprar</h4><b>Salir si baja a ${pr(p.stop)}</b><p>Sirve para cortar la pérdida en ${nf(p.stop_pct, 0)}%. La página pone el objetivo en ${pr(p.objetivo)}.</p></div>` : p.decision === "VENDER" ? `<div><h4>Qué significa VENDER</h4><b>Si ya la tenés</b><p>Es para evaluar si salir. Si no la tenés, es una señal para esperar.</p></div>` : `<div><h4>Qué significa MANTENER</h4><b>No hacer nada por ahora</b><p>Si ya la tenés, no hay motivo claro para salir. Si no la tenés, no hay apuro.</p></div>`}
       ${balance ? `<div><h4>Fecha para agendar</h4><b>Balance ${esc(balance.valor)}</b><p>Ese día la empresa muestra sus números y el precio puede saltar.</p></div>` : ""}`}</div>
-    <div class="ev-ir"><span class="sub">Ver más de:</span>${[["graf","📈 Gráficos"],["pq","🧠 El porqué"],["rie","🛡️ Riesgo"],B ? ["tir","⚖️ TIR y VAN"] : ["fun","🏢 Fundamentos"],["not","📰 Noticias"]].map(([t, n]) => `<button class="btn2" onclick="irDetalle('${t}')">${n}</button>`).join("")}</div>
+    <div class="ev-ir"><span class="sub">Ver más de:</span>${[["graf","📈 Gráficos"],["pq","🧠 El porqué"],["rie","🛡️ Riesgo"],B ? ["tir","⚖️ TIR y VAN"] : ["fun","🏢 Fundamentos"],["not","📰 Noticias"], ...(d.operar ? [["ope","🇦🇷 Operar desde Argentina"]] : [])].map(([t, n]) => `<button class="btn2" onclick="irDetalle('${t}')">${n}</button>`).join("")}</div>
     <div class="sub" style="margin-top:14px">Es una evaluación de la página, no una predicción ni un consejo.</div>`;
   $("#evPuntaje").innerHTML = `<div class="ctit"><h4>El puntaje, ${esc(B ? aA(k) : "a " + p.nombre)}</h4></div><div class="ev-t" style="margin-top:0"><b class="c-${p.puntaje >= 65 ? "COMPRAR" : p.puntaje <= 35 ? "VENDER" : "MANTENER"}">${p.puntaje}</b><span class="sub" style="font-size:14px">puntos de 100 · riesgo <b style="color:var(--txt)">${esc(d.riesgo.nivel.toLowerCase())}</b></span></div>
     ${p.partes.map(x => `<div class="ev-b"><span>${esc(x.nombre)}</span><i><u style="width:${x.puntos}%;background:${evCol(x.puntos)}"></u></i><b>${x.puntos}</b><span>${esc(x.razon)}</span></div>`).join("")}
-    ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
+    ${p.aviso ? `<div class="ev-av">⚠️ ${esc(p.aviso)}</div>` : ""}${p.decision === "COMPRAR" && ((d.operar || {}).no_cubre || []).includes(p.nombre) ? `<div class="ev-av">🇦🇷 El cartel es para el activo en su mercado. Comprado como CEDEAR para ${esc(p.nombre)}, la comisión de acá se come buena parte de lo que se podría ganar.</div>` : ""}${p.evento ? `<div class="ev-av">📅 ${esc(p.evento)}</div>` : ""}${d.nota ? `<div class="sub" style="margin-top:10px">${esc(d.nota)}</div>` : ""}`;
   $("#rContexto").innerHTML = ""; $("#rPlazos").innerHTML = "";
   // precios
   const R = p.rango, pos = Math.min(96, Math.max(4, (d.precio - R.bajo) / (R.alto - R.bajo) * 100)), chico = p.normal_pct < p.costo_pct;
@@ -2870,11 +2883,11 @@ function evaluacion(k){
   $("#evPrecios").innerHTML = `<div class="ctit"><h4>Cuánto se puede mover en ${esc(p.nombre)}</h4></div>
     <div class="ev-r"><i style="left:${pos}%"></i><em style="left:${pos}%">hoy ${pr(d.precio)}</em></div>
     <div class="ev-x"><div><b>${pr(R.bajo)}</b><small>${pc(R.bajo_pct, 1)}</small>${ars(R.bajo)}</div><div><b>${pr(R.alto)}</b><small>${pc(R.alto_pct, 1)}</small>${ars(R.alto)}</div></div>
-    <div class="sub" style="margin-top:10px;line-height:1.5">${esc(R.acierto || "Casi 9 de cada 10 veces")} termina adentro de este rango.${R.cola < 20 ? ` En las acciones argentinas las caídas grandes son más comunes: 1 de cada ${R.cola} veces terminó más abajo.` : ""} ${chico ? `Se mueve menos que lo que cuesta comprar y vender (${nf(p.costo_pct, 1)}%).` : `Se mueve más que la comisión (${nf(p.costo_pct, 1)}%), para arriba o para abajo.`}${f ? " Los pesos son al dólar CCL de hoy." : ""}</div>
+    <div class="sub" style="margin-top:10px;line-height:1.5">${esc(R.acierto || "Casi 9 de cada 10 veces")} termina adentro de este rango.${R.cola < 20 ? ` En las acciones argentinas las caídas grandes son más comunes: 1 de cada ${R.cola} veces terminó más abajo.` : ""} ${chico ? `Se mueve menos que lo que cuesta comprar y vender (${nf(p.costo_pct, 1)}%).` : `Se mueve más que la comisión (${nf(p.costo_pct, 1)}%), para arriba o para abajo.`}${f && !INT ? " Los pesos son al dólar CCL de hoy." : ""}</div>
     <h4 style="margin:20px 0 4px">${p.decision === "COMPRAR" ? "Niveles para una compra" : p.decision === "VENDER" ? "Si la tenés: evaluar salir" : "Sin operación propuesta por ahora"}</h4>
-    ${p.stop ? `<div class="ev-n"><span>Entrada</span><b>${pr(p.entrada)}${ars(p.entrada)}</b></div>
-      <div class="ev-n"><span>Stop: salir si baja a</span><b class="neg">${pr(p.stop)} (−${nf(p.stop_pct, 1)}%)${ars(p.stop)}</b></div>
-      <div class="ev-n"><span>Objetivo</span><b class="pos">${pr(p.objetivo)} (+${nf(p.objetivo_pct, 1)}%)${ars(p.objetivo)}</b></div>
+    ${p.stop ? `<div class="ev-n"><span>Entrada</span><b>${pr(p.entrada)}${arsN(p.entrada)}</b></div>
+      <div class="ev-n"><span>Stop: salir si baja a</span><b class="neg">${pr(p.stop)} (−${nf(p.stop_pct, 1)}%)${arsN(p.stop)}</b></div>
+      <div class="ev-n"><span>Objetivo</span><b class="pos">${pr(p.objetivo)} (+${nf(p.objetivo_pct, 1)}%)${arsN(p.objetivo)}</b></div>
       <div class="sub" style="margin:10px 0;line-height:1.5">Si llega al objetivo se gana ${nf(p.ratio, 1)} por cada 1 que se arriesga, ya con comisiones. El stop está más cerca que el objetivo, así que es más común que se toque primero.</div>` : ""}
     ${cambia ? `<h4 style="margin:18px 0 0">Qué precio cambiaría el cartel</h4>${cambia}<div class="sub" style="margin-top:8px">Si todo lo demás sigue igual.</div>` : `<div class="sub" style="margin-top:12px;line-height:1.5">Un cambio de precio solo no alcanza para cambiar el cartel: tendrían que cambiar también los balances o el contexto.</div>`}`;
   if(B) $("#evPrecios").innerHTML = boPagos();
@@ -2887,11 +2900,11 @@ function evaluacion(k){
     ${(p.si_pasa || []).length ? `<div class="card" style="margin-top:16px"><div class="ctit"><h4>🔄 Qué lo haría cambiar</h4><span class="sub">hoy: ${p.puntaje} puntos</span></div>${p.si_pasa.map(c => `<div class="ev-n"><span>${esc(c.que)}</span><b>${c.puntaje} puntos <span class="c-${c.decision}">${c.decision}</span></b></div>`).join("")}<div class="sub" style="margin-top:10px;line-height:1.5">Es la misma cuenta, hecha de nuevo con ese dato cambiado y todo lo demás igual. No dice que vaya a pasar.</div></div>` : ""}
     ${deIA && d.mirar.length ? `<div class="card" style="margin-top:16px"><div class="ctit"><h4>👀 Qué mirar de acá en adelante</h4></div><ul style="margin:0;padding-left:20px;line-height:1.7">${d.mirar.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}`;
   // riesgo
-  const mal = 100000 * (1 + R.bajo_pct / 100), bien = 100000 * (1 + R.alto_pct / 100), rc = {BAJO:"#4ade80", MEDIO:"#fbbf24", ALTO:"#fb923c", "MUY ALTO":"#fb7185"}[d.riesgo.nivel];
+  const mal = base * (1 + R.bajo_pct / 100), bien = base * (1 + R.alto_pct / 100), rc = {BAJO:"#4ade80", MEDIO:"#fbbf24", ALTO:"#fb923c", "MUY ALTO":"#fb7185"}[d.riesgo.nivel];
   $("#p-rie").innerHTML = `<div class="g2"><div class="card"><div class="ev-h"><h4>🛡️ Riesgo</h4><b style="color:${rc}">${esc(d.riesgo.nivel)}</b></div>${evIA(esc(d.porque.riesgo || ""))}${evDatos(d.riesgo.datos)}</div>
-    <div class="card"><div class="ctit"><h4>Con $ 100.000, a ${esc(p.nombre)}</h4></div>
-      <div class="ev-n"><span>Un caso malo (1 de cada ${R.cola || 20} es peor)</span><b class="neg">$ ${nf(mal, 0)}</b></div><div class="ev-n"><span>Un caso bueno (1 de cada 20 es mejor)</span><b class="pos">$ ${nf(bien, 0)}</b></div>
-      <div class="sub" style="margin:10px 0 0;line-height:1.5">Sale del movimiento reciente del activo. ${f ? "Supone que el dólar CCL no cambia. " : ""}No incluye comisiones. En una crisis puede caer más que en el caso malo.</div>
+    <div class="card"><div class="ctit"><h4>Con ${sig} ${nf(base, 0)}, a ${esc(p.nombre)}</h4></div>
+      <div class="ev-n"><span>Un caso malo (1 de cada ${R.cola || 20} es peor)</span><b class="neg">${sig} ${nf(mal, 0)}</b></div><div class="ev-n"><span>Un caso bueno (1 de cada 20 es mejor)</span><b class="pos">${sig} ${nf(bien, 0)}</b></div>
+      <div class="sub" style="margin:10px 0 0;line-height:1.5">Sale del movimiento reciente del activo. ${f && !INT ? "Supone que el dólar CCL no cambia. " : ""}No incluye comisiones. En una crisis puede caer más que en el caso malo.</div>
       ${p.stop ? `<h4 style="margin:22px 0 4px">Cuánto poner para no sufrir de más</h4><div class="sub" style="line-height:1.55">Si no querés perder más de 1% de tu capital cuando se toque el stop, el máximo sería cerca de <b style="color:var(--txt)">${nf(Math.min(100, 100 / p.stop_pct), 0)}%</b> de tu capital en este activo. Con 1.000.000: 1% son 10.000, y el stop está a ${nf(p.stop_pct, 1)}%. Es una cuenta de ejemplo, no una recomendación.</div>` : ""}
       <h4 style="margin:22px 0 4px">El riesgo no suma ni resta puntos</h4><div class="sub" style="line-height:1.55">Dice cuánto se puede perder, no si conviene. Un activo puede tener buen puntaje y ser muy riesgoso.</div></div></div>`;
   if(B) $("#p-rie").innerHTML = `<div class="g2"><div class="card"><div class="ev-h"><h4>🛡️ Riesgo</h4><b style="color:${rc}">${esc(d.riesgo.nivel)}</b></div>${evIA(esc(d.porque.riesgo || ""))}${evDatos(d.riesgo.datos)}</div>
@@ -2903,7 +2916,7 @@ function evaluacion(k){
       <h4 style="margin:20px 0 6px">Los carteles</h4><div class="ev-esc"><span style="background:#be123c">VENDER<br>0 a 35</span><span style="background:#b45309">MANTENER<br>36 a 64</span><span style="background:#15803d">COMPRAR<br>65 a 100</span></div>
       <div class="sub" style="line-height:1.6">Son cuentas fijas: con los mismos datos, el resultado es siempre el mismo. La IA explica, pero no puede cambiar el puntaje.</div>
       <h4 style="margin:20px 0 6px">Por qué cambia con el plazo</h4><div class="sub" style="line-height:1.6">En días o semanas manda cómo viene el precio y el clima del mercado. En meses o un año pesa más si la empresa es buena y si está cara. Por eso el mismo activo puede ser COMPRAR a un año y MANTENER a una semana.</div>
-      <h4 style="margin:20px 0 6px">Qué no suma puntos</h4><div class="sub" style="line-height:1.6">Las noticias, el debate, el riesgo y, en los CEDEARs, los datos de la Argentina. Te los mostramos y explicamos para que decidas mejor. Las comisiones sí cuentan: si se comen la ganancia posible, COMPRAR pasa a MANTENER.</div></div>
+      <h4 style="margin:20px 0 6px">Qué no suma puntos</h4><div class="sub" style="line-height:1.6">Las noticias, el debate y el riesgo${INT ? ", ni nada de la Argentina: ni el dólar CCL ni el precio del CEDEAR" : ""}. Te los mostramos y explicamos para que decidas mejor. ${INT ? "La comisión que cuenta es la del mercado donde cotiza: si se come la ganancia posible, COMPRAR pasa a MANTENER. La de BYMA está en «Operar desde Argentina»." : "Las comisiones sí cuentan: si se comen la ganancia posible, COMPRAR pasa a MANTENER."}</div></div>
     <div class="card"><div class="ctit"><h4>Qué tan confiable es</h4></div>
       <div class="ev-d" style="border:0"><div class="l"><span><b>✅ Cuánto se puede mover</b></span></div><p>Comprobado. Lo calibramos con precios de 2010 a 2018 y lo probamos de 2019 a 2026 con 334 empresas de EE.UU.: el precio terminó adentro del rango entre el 86% de las veces (a un año) y el 89% (a un día). En acciones argentinas, cripto y oro acertó menos desde un mes en adelante: unas 8 de cada 10 veces.</p></div>
       <div class="ev-d"><div class="l"><span><b>⚠️ COMPRAR, MANTENER o VENDER</b></span></div><p>Es una forma ordenada de mirar los datos, no una predicción. En nuestras pruebas no pudimos demostrar que reglas de este tipo elijan mejor que el azar. Usalo para entender el activo y no como única razón para operar.</p></div>
@@ -2928,7 +2941,7 @@ function evaluacion(k){
   poner("evTec", "", `<div style="margin-top:16px">${caja([B ? "precio" : "tendencia"])}</div>` + inf(I.tecnico, "El porqué del gráfico"));
   poner("evFun", caja(B ? ["tir", "alternativas", "tiempo"] : ["empresa", "precio"]), I.fundamentos ? `<div style="margin-bottom:16px">${inf(I.fundamentos, "El porqué de los fundamentos")}</div>` : "");
   poner("evNot", `<div class="ev-av" style="margin:0 0 14px">Las noticias no suman ni restan puntos: te avisan qué mirar.${p.evento ? " " + esc(p.evento) : ""}</div>`, I.noticias ? `<div style="margin-bottom:16px">${inf(I.noticias, "Qué significan las noticias")}</div>` : "");
-  poner("evMac", caja([B ? "pago" : "contexto"]), (I.macro ? `<div style="margin-bottom:16px">${inf(I.macro, "El porqué del contexto")}</div>` : "") + (f ? `<div class="ev-av" style="margin:0 0 14px">Los datos de la Argentina ${d.clase === "argentina" ? "sí cuentan acá: el riesgo país suma o resta en el puntaje." : "no cambian el puntaje, pero sí tus pesos: si el dólar CCL baja, el CEDEAR rinde menos aunque afuera suba."}</div>` : ""));
+  poner("evMac", caja([B ? "pago" : "contexto"]), (I.macro ? `<div style="margin-bottom:16px">${inf(I.macro, "El porqué del contexto")}</div>` : "") + (d.exposicion_ar ? `<div class="ev-av" style="margin:0 0 14px">Acá la Argentina sí cuenta como negocio: ${esc(d.exposicion_ar.porque)}. No cambia el puntaje.</div>` : "") + (f && !INT ? `<div class="ev-av" style="margin:0 0 14px">Los datos de la Argentina ${d.clase === "argentina" ? "sí cuentan acá: el riesgo país suma o resta en el puntaje." : "no cambian el puntaje, pero sí tus pesos: si el dólar CCL baja, el CEDEAR rinde menos aunque afuera suba."}</div>` : ""));
   poner("evDeb", `<div class="ev-av" style="margin:0 0 14px">Son dos posturas para pensar: el debate no decide el cartel.</div>`, RES.plan ? `<div class="card" style="margin-bottom:16px"><div class="ctit"><h4>🎯 En limpio</h4></div><div class="md">${md(RES.plan)}</div></div>` : "");
   // los gráficos acompañan al plazo
   const n = {"1d":21, "1s":21, "1m":63, "3m":126, "6m":260, "1a":260, "venc":260}[k], bt = document.querySelector(`#segRango button[data-n="${n}"]`); if(bt && !bt.classList.contains("on")) bt.click();
@@ -3068,8 +3081,26 @@ function graficosOsc(){
     options:{maintainAspectRatio:false, plugins:{legend:{position:"top", align:"end"}}, scales: escalas()}});
 }
 
+// lo que hace falta para mandar la orden en BYMA. No entra en el puntaje ni lo leen los agentes
+function operarAR(O){
+  $("#opeBox").innerHTML = ""; if(!O) return;
+  const f = O.fecha ? `${O.fecha.slice(8, 10)}/${O.fecha.slice(5, 7)}` : "", fila = (a, b, c) => `<div class="ev-n"><span>${a}${c ? `<small>${c}</small>` : ""}</span><b>${b}</b></div>`, nd = "sin dato hoy";
+  const L = O.liquidez, Pt = O.puntas || {}, p = O.prima_pct;
+  $("#opeBox").innerHTML = `<div class="card"><div class="ctit"><h4>🇦🇷 Operar desde Argentina</h4><span class="sub">CEDEAR ${esc(O.ticker)}</span></div>
+    <div class="ev-av" style="margin:0 0 10px">Esto es para mandar la orden. No cambia el cartel ni el puntaje, que hablan de ${esc(O.original)} donde cotiza.</div>
+    ${fila("Precio del CEDEAR", O.precio ? "$ " + nf(O.precio) : nd, f ? "cierre del " + f : "")}
+    ${fila("Ratio", O.ratio ? nf(O.ratio, O.ratio < 1 ? 2 : 0) + " a 1" : nd, "cuántos CEDEARs hacen una acción de afuera")}
+    ${fila("Precio justo según el dólar CCL", O.valor_teorico ? "$ " + nf(O.valor_teorico) : nd, O.ccl ? "con el CCL a $ " + nf(O.ccl) : "")}
+    ${fila("Diferencia contra ese precio", p != null ? pc(p, 1) : nd, p == null ? "" : p > 1 ? "hoy se paga un poco más caro" : p < -1 ? "hoy se paga un poco más barato" : "está en línea")}
+    ${fila("CCL implícito", O.ccl_implicito ? "$ " + nf(O.ccl_implicito) : nd, "el dólar que pagás al comprar este CEDEAR")}
+    ${fila("Cuánto se opera por día", L ? "$ " + nf(L.pesos_por_dia / 1e6, 0) + " millones" : nd, L ? esc(L.texto) : "")}
+    ${fila("Diferencia entre compra y venta", Pt.spread_pct != null ? nf(Pt.spread_pct, 2) + "%" : "sin puntas ahora", Pt.spread_pct != null ? `compra $ ${nf(Pt.compra)} · venta $ ${nf(Pt.venta)}` : esc(Pt.texto || ""))}
+    ${fila("Costo de comprar y vender", nf(O.costo_pct, 2) + "%", "comisión, IVA y derechos. Depende de tu broker")}
+    <p style="margin:12px 0 0;line-height:1.55">${esc(O.texto)}</p></div>`;
+}
 function graficosArb(){
-  const A = (RES.paquete || {}).arbitraje; $("#arbBox").style.display = A ? "" : "none"; if(!A) return;
+  const A = (RES.paquete || {}).arbitraje, INT = RES.decision?.ambito === "internacional"; $("#arbBox").style.display = A ? "" : "none"; if(!A) return;
+  INT ? $("#p-ope").append($("#arbBox")) : $("#futBox").before($("#arbBox"));
   const s = A.serie, n = 126, f = ult(s.fechas, n), pr = ult(s.prima, n);
   $("#arbSub").textContent = `ratio ${A.ratio}:1 · prom. 60d ${pc(A.prima_prom_60)}`;
   $("#arbAviso").innerHTML = A.ratio_dudoso ? `<div class="aviso">⚠️ El ratio cargado (${A.ratio}) no coincide con el implícito (${nf(A.ratio_implicito,1)}). Puede haber habido un split: verificá en BYMA.</div>` : "";
@@ -3093,7 +3124,7 @@ function futuro(){
 
 function analisis(){
   $("#aPlan").innerHTML = md(RES.plan); $("#aTrader").innerHTML = md(RES.propuesta_trader);
-  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro: ["cedear", "exterior"].includes(RES.tipo) ? ["🌎","Analista macro"] : ["🇦🇷","Analista macro argentino"]};
+  const N = {tecnico:["📈","Analista técnico"], fundamentos:["🏢","Analista de fundamentos"], noticias:["📰","Analista de noticias"], macro: ["cedear", "exterior"].includes(RES.tipo) ? ["🌎","Analista de contexto mundial"] : ["🇦🇷","Analista macro argentino"]};
   $("#aInformes").innerHTML = Object.entries(RES.informes || {}).map(([k,v]) => `<div class="card analista"><h4>${N[k]?.[0]||""} ${N[k]?.[1]||k}</h4><div class="md">${md(v)}</div></div>`).join("");
 }
 
@@ -3103,7 +3134,18 @@ function debate(){
   $("#dRiesgo").innerHTML = (RES.debate_riesgo_lista || []).map(m => `<div class="card riesgo r-${m.quien}"><h4>${ic[m.quien]||""} ${m.quien}</h4><div class="md">${md(m.texto)}</div></div>`).join("");
 }
 
+function macroMundo(M){
+  $("#mMundo").innerHTML = M.map(x => `<div class="kpi"><div class="k">${esc(x.nombre)}</div><div class="v">${nf(x.valor, x.valor > 1000 ? 0 : 2)}</div><div class="s ${x.modo === "pct" ? cls(x.var_20) : ""}">${x.modo === "pct" ? pc(x.var_20, 1) + " en 20 ruedas" : "hace 20 ruedas: " + nf(x.antes, 2)}</div></div>`).join("") || `<div class="sub">Sin datos del mundo hoy.</div>`;
+  const B = M.filter(x => /S&P|Nasdaq|Bolsa/.test(x.nombre)), fs = (B[0] || {}).fechas || [], cols = [C.ind, C.cian, C.verde, C.amb];
+  mk("cBolsas", {type:"line", data:{labels: fs, datasets: B.slice(0, 4).map((x, i) => { const m = {}; x.fechas.forEach((f, j) => m[f] = x.valores[j]); const v = fs.map(f => m[f] ?? null), b = v.find(y => y != null);
+    return {label: x.nombre, data: v.map(y => y == null ? null : y / b * 100), borderColor: cols[i], borderWidth: 1.8, pointRadius: 0, spanGaps: true}; })}, options:{maintainAspectRatio:false, scales: escalas(), plugins:{legend:{position:"top", align:"end"}}}});
+  const T = M.find(x => x.nombre.startsWith("Tasa de EE.UU."));
+  if(T) mk("cTasa", {type:"line", data:{labels: T.fechas, datasets:[{label:"Tasa a 10 años", data: T.valores, borderColor: C.amb, borderWidth: 1.8, pointRadius: 0}]}, options:{maintainAspectRatio:false, plugins:{legend:{display:false}}, scales: escalas()}});
+}
 function macro(){
+  const mu = RES.decision?.ambito === "internacional" ? (RES.paquete || {}).mundo : null;
+  $("#macMundo").classList.toggle("oculto", !mu); $("#macLocal").classList.toggle("oculto", !!mu);
+  if(mu){ macroMundo(mu); return; }
   const M = (RES.paquete || {}).macro || {}; const D = M.dolares || {};
   let h = Object.values(D).map(v => `<div class="kpi"><div class="k">Dólar ${esc(v.nombre)}</div><div class="v">$ ${nf(v.valor)}</div><div class="s ${cls(v.var_30d)}">${pc(v.var_30d,1)} en 30 días</div></div>`).join("");
   if(M.brecha != null) h += `<div class="kpi"><div class="k">Brecha CCL / oficial</div><div class="v">${pc(M.brecha,1)}</div><div class="s">diferencia cambiaria</div></div>`;
@@ -3123,6 +3165,7 @@ function noticias(){
   const N = (RES.paquete || {}).noticias || {};
   const l = a => (a && a.length) ? a.map(n => `<a class="nw" href="${esc(n.link)}" target="_blank" rel="noopener"><div class="t">${esc(n.titulo)}</div><div class="f">${esc(n.fuente)} · ${esc(n.fecha)}</div></a>`).join("") : `<div class="sub">Sin noticias.</div>`;
   $("#nTit").textContent = "Sobre " + ((RES.paquete || {}).instrumento?.nombre || RES.ticker);
+  const sinLoc = RES.decision?.ambito === "internacional"; $("#nLocBox").classList.toggle("oculto", sinLoc); $("#nLocBox").parentElement.className = sinLoc ? "g2" : "g3";
   $("#nAct").innerHTML = l(N.activo); $("#nLoc").innerHTML = l(N.local); $("#nGlo").innerHTML = l(N.global);
 }
 

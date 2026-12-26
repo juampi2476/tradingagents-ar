@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import urllib.parse
 
+import re
+
 import pandas as pd
 
 from .cache import cacheado
@@ -64,11 +66,20 @@ def noticias_mercado_local(hasta: str, dias: int = 7, maximo: int = 12) -> str:
                       f"Noticias del mercado argentino (últimos {dias} días)")
 
 
-def noticias_global(hasta: str, dias: int = 7, maximo: int = 8) -> str:
+def noticias_global(hasta: str, dias: int = 7, maximo: int = 8, consulta: str | None = None, sin_locales: bool = False) -> str:
     t = pd.Timestamp(hasta)
-    q = "Wall Street OR \"Reserva Federal\" OR \"S&P 500\" OR Nasdaq"
-    return _formatear(_buscar(q, t - pd.Timedelta(days=dias), t, maximo),
-                      f"Contexto global (últimos {dias} días)")
+    notas = _buscar(consulta or CONSULTA_GLOBAL, t - pd.Timedelta(days=dias), t, maximo * 3 if sin_locales else maximo)
+    if sin_locales:
+        notas = [x for x in notas if not _es_local(x["titulo"]) and not _AJENAS.search(x["titulo"])][:maximo]
+    return _formatear(notas, f"Contexto global (últimos {dias} días)")
+
+
+_AJENAS = re.compile(r"wall street journal|\bWSJ\b|hor[oó]scopo|k-?pop|\bBTS\b|loter[ií]a|far[aá]ndula", re.I)      # nombran el tema pero no son de mercados
+
+
+def _es_local(titulo: str) -> bool:
+    from .ambito import noticia_local
+    return noticia_local(titulo)
 
 
 def lista(consulta: str, hasta: str, dias: int = 14, maximo: int = 12) -> list:
@@ -87,6 +98,22 @@ def lista(consulta: str, hasta: str, dias: int = 14, maximo: int = 12) -> list:
 
 CONSULTA_LOCAL = "Merval OR BYMA OR \"riesgo país\" OR \"dólar CCL\" OR BCRA OR CEDEAR"
 CONSULTA_GLOBAL = "Wall Street OR \"Reserva Federal\" OR \"S&P 500\" OR Nasdaq"
+CONSULTA_CRIPTO = "\"ETF de bitcoin\" OR \"regulación cripto\" OR stablecoins OR \"SEC cripto\" OR \"Reserva Federal\""
+CONSULTA_SECTOR = {
+    "Tecnología": "semiconductores OR \"inteligencia artificial\" OR chips OR \"centros de datos\" OR \"Reserva Federal\"",
+    "Comunicaciones": "\"publicidad digital\" OR streaming OR \"inteligencia artificial\" OR antimonopolio OR \"Reserva Federal\"",
+    "Financiero": "\"bancos de EE.UU.\" OR \"Reserva Federal\" OR \"tasas de interés\" OR Basilea",
+    "Salud": "FDA OR farmacéuticas OR Medicare OR \"Reserva Federal\"", "Energía": "petróleo OR OPEP OR \"gas natural\" OR \"Reserva Federal\"",
+    "Consumo discrecional": "\"consumo en EE.UU.\" OR \"comercio electrónico\" OR aranceles OR \"Reserva Federal\"",
+    "Consumo básico": "\"consumo en EE.UU.\" OR aranceles OR \"inflación en EE.UU.\" OR \"Reserva Federal\""}
+
+
+def consulta_global(inst) -> str:
+    """Las noticias del mundo que le importan a este activo: las de cripto para bitcoin, las de su sector para una empresa."""
+    from .contexto import clase_de, sector_de
+    if clase_de(inst) == "cripto":
+        return CONSULTA_CRIPTO
+    return CONSULTA_SECTOR.get(sector_de((inst.yahoo_externo or inst.ticker or "").upper()) or "", CONSULTA_GLOBAL)
 
 
 # ------------------------------------------------------------------ noticias de UN activo, filtradas
@@ -202,7 +229,11 @@ def lista_activo(inst, hasta: str, dias: int = 14, maximo: int = 10) -> list:
     """Noticias del activo: en español y filtradas (Google News) más las de Yahoo, que traen un resumen."""
     nombres = nombres_prensa(inst)
     consulta = "(" + " OR ".join(f'"{n}"' for n in nombres) + ") (acciones OR bolsa OR resultados OR ETF OR inversores OR precio)"
-    es = filtrar(lista(consulta, hasta, dias, 60), nombres, maximo)
+    from .ambito import internacional
+    crudas = lista(consulta, hasta, dias, 60)
+    if internacional(inst):          # "los CEDEARs que más subieron en pesos" no es una noticia de la empresa
+        crudas = [x for x in crudas if not _es_local(x["titulo"])]
+    es = filtrar(crudas, nombres, maximo)
     from .contexto import serie_de_fondo
     ya = []
     for sim in dict.fromkeys([inst.yahoo_externo or (inst.ticker if inst.tipo == "exterior" else None), serie_de_fondo(inst)[0]]):

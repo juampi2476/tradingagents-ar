@@ -24,39 +24,14 @@ import pandas as pd
 from ..config import CONFIG
 from ..instrumentos import LOCALES_ADR, LOCALES_SIN_ADR, Instrumento, resolver, resolver_analisis
 from ..llm import LLM, extraer_json
-from ..datos import contexto, fundamentales, macro, mercado, noticias, rofex
+from ..datos import ambito, contexto, fundamentales, macro, mercado, noticias, rofex
 from . import decision as D
 from . import evaluacion as EV
 from . import prompts as P_BASE
 from . import puntaje as S
 from . import puntaje_bono as B
 
-VERSION_ANALISIS = "2026-12-26-puntaje-v8"      # cambiarla descarta los análisis del día ya guardados
-
-
-def _nota_exterior(inst: Instrumento) -> str:
-    """Cómo lo compra un inversor argentino: si tiene CEDEAR en BYMA, decirlo."""
-    base = inst.ticker.split(".")[0].split("-")[0]
-    cedear = None
-    try:
-        from .. import mercado_ar
-        panel = mercado_ar._live("arg_cedears") or {}
-        for cand in (base, base.replace("-", "")):
-            if cand in panel:
-                cedear = cand
-                break
-    except Exception:  # noqa: BLE001
-        pass
-    txt = (f"Activo del exterior analizado en su moneda ({inst.moneda}), con precios de Yahoo Finance. "
-           "No hay arbitraje con BYMA para calcular.")
-    if cedear:
-        txt += (f" Desde Argentina también se puede comprar en pesos como CEDEAR {cedear} en BYMA "
-                "(suma el riesgo del dólar CCL).")
-    elif inst.moneda == "USD" and inst.ticker.endswith("-USD"):
-        txt += " Es una cripto: desde Argentina se compra en exchanges o billeteras; opera las 24 horas, todos los días."
-    else:
-        txt += " No encontramos un CEDEAR en BYMA: comprarlo requiere una cuenta en un broker del exterior."
-    return txt + "\n"
+VERSION_ANALISIS = "2026-12-26-contexto-v9"      # cambiarla descarta los análisis del día ya guardados
 
 
 class TradingAgentsAR:
@@ -78,6 +53,7 @@ class TradingAgentsAR:
                 raise ValueError(f"No encontré datos de {inst.ticker}: revisá el ticker del bono o la letra.")
 
         original: dict = {}
+        inter = ambito.internacional(inst)        # NVIDIA en Nasdaq o como CEDEAR: los mismos datos, sin nada de la plaza local
 
         def tecnico_y_precios():
             if inst.es_bono:
@@ -94,17 +70,17 @@ class TradingAgentsAR:
                 return df, tec + "\n" + rofex.reporte_futuro(inst, fecha)
             df = mercado.precios(inst.yahoo_local, fecha, 400)
             if inst.es_exterior:
-                from ..instrumentos import MERCADOS
-                tec = mercado.reporte_tecnico(df, f"{inst.ticker} en {MERCADOS.get(inst.moneda, 'el exterior')} "
-                                                  f"({inst.moneda})")
-                return df, tec + "\n" + _nota_exterior(inst)
+                return df, mercado.reporte_tecnico(df, f"{_nombre_simbolo(inst.ticker, inst.nombre_busqueda)} ({inst.moneda})")
             sen, sim, nombre = mercado.senales_de(inst, fecha)
             if not sen.empty:                    # siempre el activo original; de BYMA solo la prima
                 original.update(df=sen, simbolo=sim, nombre=nombre)
+                if inter:
+                    tec = mercado.reporte_tecnico(sen, f"{_nombre_simbolo(sim, inst.nombre_busqueda)} (USD)")
+                    if inst.yahoo_externo != sim:    # el ETF que copia a bitcoin: cuánto se opera y si sigue bien el precio
+                        tec += "\n" + mercado.reporte_tecnico(mercado.precios_usd(inst.yahoo_externo, fecha, 400),
+                                                              f"{inst.yahoo_externo}, el ETF que lo replica, en Nueva York (USD)", 5)
+                    return df, tec
                 tec = mercado.reporte_tecnico(sen, f"SEÑALES: {nombre}, {sim} (USD)")
-                if inst.yahoo_externo != sim:    # el ETF que copia a bitcoin: cuánto se opera y si sigue bien el precio
-                    tec += "\n" + mercado.reporte_tecnico(mercado.precios_usd(inst.yahoo_externo, fecha, 400),
-                                                          f"{inst.yahoo_externo}, el ETF que lo replica, en Nueva York (USD)", 5)
                 return df, tec + "\n" + mercado.analisis_arbitraje(inst, fecha, solo_prima=True)
             tec = mercado.reporte_tecnico(df, f"{inst.ticker} en BYMA (ARS)")
             if CONFIG["medir_en_ccl"] and not df.empty:
@@ -125,29 +101,29 @@ class TradingAgentsAR:
                     "Derivado de tipo de cambio/commodity: ver macro."
             fondo, que = contexto.serie_de_fondo(inst)
             return "\n".join([fundamentales.reporte_fundamental(inst, fecha), contexto.largo_plazo(fondo, fecha, que),
+                              contexto.ficha_fondo(inst, fecha) if inter and _es_fondo(inst) else "",
                               contexto.proximo_balance(fondo, fecha),
                               "" if fondo != (inst.yahoo_externo or inst.ticker) else contexto.contra_sector(fondo, fecha)])
 
         def macro_del_activo():
-            base = "\n".join([macro.reporte_macro(fecha), contexto.expectativas_rem(fecha), contexto.mundo(fecha)])
-            if not inst.es_exterior and inst.tipo != "cedear":
-                return base
-            return ("ACTIVO DEL EXTERIOR: su precio depende sobre todo de la economía y las tasas del país donde "
-                    f"cotiza ({inst.moneda}) y del clima global. El contexto argentino que sigue importa para el "
-                    "inversor (cómo consigue los dólares, CCL/MEP, si conviene vía CEDEAR), no para el precio.\n\n" + base)
+            if inter:
+                return "\n".join(x for x in (contexto.mundo(fecha), contexto.economia_eeuu(fecha), contexto.mercados_del_activo(inst, fecha),
+                                             contexto.argentina_negocio(inst, fecha)) if x)
+            return "\n".join([macro.reporte_macro(fecha), contexto.expectativas_rem(fecha), contexto.mundo(fecha)])
 
         with ThreadPoolExecutor(max_workers=6) as ex:
             f_tec = ex.submit(tecnico_y_precios)
             f_fun = ex.submit(fundamentos)
             f_n1 = (ex.submit(noticias.noticias_activo, renta_fija.NOTICIAS[ficha["tipo"]], fecha, 14, n) if inst.es_bono
                     else ex.submit(noticias.texto_activo, inst, fecha))
-            f_n2 = ex.submit(noticias.noticias_global, fecha, 7, 8)
+            f_n2 = (ex.submit(noticias.noticias_global, fecha, 7, 8, noticias.consulta_global(inst), True) if inter
+                    else ex.submit(noticias.noticias_global, fecha, 7, 8))
             f_mac = ex.submit(macro_del_activo)
-            f_n3 = ex.submit(noticias.noticias_mercado_local, fecha, 7, n)
+            f_n3 = None if inter else ex.submit(noticias.noticias_mercado_local, fecha, 7, n)
             df, tec = f_tec.result()
             d = {"df": df, "tecnico": tec, "fundamentos": f_fun.result(),
                  "noticias": f_n1.result() + "\n" + f_n2.result(),
-                 "macro": f_mac.result() + "\n" + f_n3.result(), "contexto": f_mac.result(), "ficha": ficha}
+                 "macro": f_mac.result() + "\n" + (f_n3 or f_n2).result(), "contexto": f_mac.result(), "ficha": ficha}
         d["original"] = original
         d["puntaje"] = _puntaje_tecnico(original.get("df", d["df"]))
         return d
@@ -166,12 +142,15 @@ class TradingAgentsAR:
         rapido = modo != "completo"
         pool = ThreadPoolExecutor(max_workers=4)
         fecha = fecha or dt.date.today().isoformat()
-        inst = resolver_analisis(ticker, tipo)
+        inst = _nombre_unico(resolver_analisis(ticker, tipo))
         avisar = progreso or (lambda etapa, texto: None)
         acciones = "LARGO, NEUTRAL o CORTO" if inst.es_futuro else "COMPRAR, MANTENER o VENDER"
-        P = P_BASE.version("bono" if inst.es_bono else "cedear" if inst.tipo == "cedear" else inst.es_exterior)          # en un activo del exterior, sin el contexto argentino
+        inter, expo = ambito.internacional(inst), ambito.exposicion(inst)
+        P = (P_BASE.version("internacional", contexto.clase_de(inst), expo and expo[0]) if inter
+             else P_BASE.version("bono" if inst.es_bono else "argentina"))
+        limpio = ambito.Filtro(inst)        # segunda barrera: la primera es no darles a los agentes los datos locales
         self._log(f"\n=== {inst.ticker} ({inst.tipo}) al {fecha} ===")
-        avisar("datos", "Descargando precios, CCL, macro, noticias y balances")
+        avisar("datos", "Descargando precios, contexto mundial, noticias y balances" if inter else "Descargando precios, CCL, macro, noticias y balances")
         d = self._datos(inst, fecha)
         orig = d["original"]
         if (d["df"] is None or d["df"].empty) and not orig and not inst.es_bono:
@@ -187,7 +166,7 @@ class TradingAgentsAR:
         elif not inst.es_futuro:
             avisar("datos", "Calculando el puntaje en los seis plazos")
             cal = EV.calcular(inst, d, fecha)
-            P = P_BASE.explicar(P)
+            P = P_BASE.explicar(P, partes=tuple(x["id"] for x in cal["plazos"][plazo]["partes"]))
         f_paquete = None
         if incluir_paquete:   # los gráficos se arman mientras la IA trabaja
             from ..datos import paquete
@@ -203,10 +182,10 @@ class TradingAgentsAR:
                    f"{inst.ticker} ({'CEDEAR' if inst.tipo == 'cedear' else 'acción local; el ADR es el mismo papel en Nueva York'}). Fecha de "
                    f"decisión: {fecha}. {pos}{num}Entrada, stop y objetivo van SIEMPRE en esos dólares: la página los pasa sola a "
                    "pesos.\n\n")
-        if inst.es_exterior:
-            cab = (f"Activo: {inst.ticker} ({inst.nombre_busqueda}), del exterior, cotiza en {inst.moneda}. "
-                   f"Fecha de decisión: {fecha}. {pos}{num}"
-                   "Lo analiza un inversor argentino: los precios y objetivos van en la moneda del activo.\n\n")
+        if inter:                    # el mismo encabezado para la acción y para su CEDEAR
+            mon = "USD" if orig else inst.moneda
+            cab = (f"Activo: {_nombre_simbolo(orig['simbolo'] if orig else inst.ticker, inst.nombre_busqueda)}, cotiza en {mon}. "
+                   f"Fecha de decisión: {fecha}. {pos}{num}Los precios y objetivos van en esa moneda.\n\n")
         if contexto_usuario:
             cab += ("## Lo que el inversor anotó sobre este activo\n"
                     f"{contexto_usuario}\nContrastalo con los datos: decí si se sostiene o no. No le des la razón por cortesía.\n\n")
@@ -217,10 +196,10 @@ class TradingAgentsAR:
         # 1) Analistas
         inf = {}
         nombres_an = {"tecnico": "técnico", "fundamentos": "de fundamentos", "noticias": "de noticias",
-                      "macro": "macro y de sentimiento" if inst.es_exterior else "macro argentino"}
+                      "macro": "de contexto mundial" if inter else "macro argentino"}
         avisar("analistas", "Los 4 analistas (técnico, fundamentos, noticias y macro) trabajando a la vez")
         # el contexto es la base de los cuatro: sin estos números, los otros tres decían que "faltaban datos"
-        ctx = ("\n\n## CONTEXTO DEL MUNDO Y DE LA ARGENTINA (lo desarrolla otro analista: usalo para decir si tu lectura va a favor o en "
+        ctx = (f"\n\n## {ambito.titulo_contexto(inst)} (lo desarrolla otro analista: usalo para decir si tu lectura va a favor o en "
                "contra, sin repetirlo)\n" + str(d.get("contexto") or "")) if d.get("contexto") else ""
         tareas = {clave: pool.submit(self.llm.chat, sist, cab + datos + (ctx if clave != "macro" else ""), False, f"[mock {clave}] puntaje técnico {sc:+.2f}")
                   for clave, sist, datos in [("tecnico", P.ANALISTA_TECNICO, d["tecnico"]),
@@ -228,7 +207,7 @@ class TradingAgentsAR:
                                              ("noticias", P.ANALISTA_NOTICIAS, d["noticias"]),
                                              ("macro", P.ANALISTA_MACRO, d["macro"])]}
         for clave, t in tareas.items():
-            inf[clave] = t.result()
+            inf[clave] = limpio(t.result())          # antes del debate: lo que se cuela acá lo repiten todos los demás
             self._log(f"[analista {clave}] listo")
         informes = "\n\n".join(f"## Informe {k}\n{v}" for k, v in inf.items())
 
@@ -240,12 +219,14 @@ class TradingAgentsAR:
                 avisar("debate", f"Investigador {nombre.lower()} argumentando (ronda {r + 1})")
                 msg = self.llm.chat(sist, f"{cab}{informes}\n\n## Debate hasta ahora\n{historia or '(empezás vos)'}",
                                     profundo=True, mock=f"[mock {nombre}]")
+                msg = limpio(msg)
                 historia += f"\n**{nombre} (ronda {r + 1}):** {msg}\n"
                 debate.append({"quien": nombre.lower(), "ronda": r + 1, "texto": msg})
             self._log(f"[debate inversión] ronda {r + 1}")
         avisar("debate", "El moderador resume el debate" if cal else "El facilitador decide quién ganó el debate")
         plan = self.llm.chat(P.FACILITADOR, f"{cab}{informes}\n\n## Debate\n{historia}", profundo=True,
                              mock=f"[mock plan] {'alcista' if sc > 0 else 'bajista'}")
+        plan = limpio(plan)
 
         if cal:
             plan = EV.limpiar(plan)
@@ -271,7 +252,7 @@ class TradingAgentsAR:
             tr = {perfil: pool.submit(self.llm.chat, sist + " " + P.CONTEXTO_AR, base_r, True, f"[mock riesgo {perfil}]")
                   for perfil, sist in P.RIESGO.items()}
             for perfil, t in tr.items():
-                msg = t.result()
+                msg = limpio(t.result())
                 hist_r += f"\n**{perfil.upper()}:** {msg}\n"
                 debate_r.append({"quien": perfil, "ronda": 1, "texto": msg})
         else:
@@ -282,6 +263,7 @@ class TradingAgentsAR:
                                         f"{cab}{prop}## Informes\n{informes}\n\n"
                                         f"## Debate de riesgo hasta ahora\n{hist_r or '(empezás vos)'}",
                                         profundo=True, mock=f"[mock riesgo {perfil}]")
+                    msg = limpio(msg)
                     hist_r += f"\n**{perfil.upper()}:** {msg}\n"
                     debate_r.append({"quien": perfil, "ronda": r + 1, "texto": msg})
         if cal:
@@ -293,7 +275,17 @@ class TradingAgentsAR:
         # 5) Cierre
         if cal:
             avisar("gestor", "Escribiendo el porqué del resultado")
-            dec = EV.armar(cal, plazo, self._explicacion(P, cab, informes, plan, hist_r, cal, plazo))
+            dec = EV.armar(cal, plazo, self._explicacion(P, cab, informes, plan, hist_r, cal, plazo),
+                           filtro=limpio if inter else None, con_argentina=not inter or bool(expo and expo[0] == "alta"))
+            dec["ambito"] = "internacional" if inter else "argentina"
+            dec["exposicion_ar"] = {"nivel": expo[0], "porque": expo[1]} if inter and expo else None
+            dec["filtrado_local"] = limpio.quitados
+            if inter:
+                try:
+                    from ..operar import desde_argentina
+                    dec["operar"] = desde_argentina(inst, fecha, cal.get("movimientos"))
+                except Exception as e:  # noqa: BLE001
+                    self._log(f"[operar] {str(e)[:80]}")
             dec["medicion"] = {"simbolo": orig["simbolo"] if orig else inst.yahoo_local, "precio": ultimo, "version": VERSION_ANALISIS}
             dec["atr_pct"] = round(atr / ultimo * 100, 2) if atr and ultimo else None
             if not inst.es_bono:
@@ -388,6 +380,30 @@ class TradingAgentsAR:
 
 
 # ---------------------------------------------------------------- utilidades
+
+def _nombre_simbolo(sim: str, nombre: str) -> str:
+    """"NVIDIA (NVDA)": igual para la acción que para su CEDEAR."""
+    from ..instrumentos import nombre_empresa
+    n = nombre_empresa(sim)
+    n = n if n.upper() != sim.upper() else (nombre or sim)
+    return n if n.upper() == sim.upper() else f"{n} ({sim})"
+
+
+def _nombre_unico(inst: Instrumento) -> Instrumento:
+    """El mismo nombre para la acción y para su CEDEAR ("Apple", no "Apple Inc." en uno solo): si no, los agentes leían pedidos distintos."""
+    if not ambito.internacional(inst):
+        return inst
+    from dataclasses import replace
+    from ..instrumentos import nombre_empresa
+    sim = inst.yahoo_externo or inst.ticker
+    n = nombre_empresa(sim)
+    return replace(inst, nombre_busqueda=n) if n and n.upper() != sim.upper() else inst
+
+
+def _es_fondo(inst) -> bool:
+    p = fundamentales.perfil(inst)
+    return bool(p.get("etf")) and not str(p.get("ticker") or "").endswith("-USD")
+
 
 def _macro_bono(fecha: str) -> tuple[dict | None, float | None]:
     """Riesgo país (nivel y cambio de un mes) y tasa de EE.UU. a 10 años. Lo que no se pudo bajar no entra en el puntaje."""

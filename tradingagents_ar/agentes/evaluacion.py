@@ -67,7 +67,7 @@ def reunir(inst, d: dict, fecha: str) -> dict:
     ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
     # la serie larga tiene que ser del mismo precio que se muestra arriba
     igual = len(larga) and abs(float(larga.iloc[-1]) / float(c.iloc[-1]) - 1) < .1
-    ins["historia"] = S.historia(larga if igual else None, moneda, (orig.get("nombre") or "").split(" en ")[0].split(" (")[0] if orig else "",
+    ins["historia"] = S.historia(larga if igual else None, moneda, (orig.get("nombre") or "").split(" en ")[0].split(" (")[0] if orig else inst.nombre_busqueda.split(" (")[0] if inst.es_exterior else "",
                                  negocio=ctx["clase"] not in ("cripto", "oro", "etf"))
     ins["balance"] = contexto.balance_en_dias(fondo, fecha) if ctx["clase"] in ("empresa", "argentina") else None
     return ins
@@ -78,9 +78,8 @@ def _otros_riesgos(inst, local, fondo, fecha, clase) -> list:
     b = contexto.balance_en_dias(fondo, fecha) if clase in ("empresa", "argentina") else None
     if b:
         out.append({"nombre": "Próximo balance", "valor": f"en {b[0]} días", "porque": f"Presenta resultados alrededor del {b[1]}. Ese día el precio puede saltar para cualquier lado y pasar de largo un stop."})
-    if inst.tipo == "cedear":
-        out.append({"nombre": "Riesgo del dólar", "valor": "sigue al CCL", "porque": "El CEDEAR se mueve con el precio de afuera y con el dólar CCL. Si el CCL baja 5%, tu CEDEAR baja cerca de 5% en pesos aunque afuera no pase nada."})
-    if inst.tipo in ("cedear", "local") and local is not None and len(local) > 20 and "Volume" in local:
+    # en un CEDEAR, la liquidez, el CCL y los costos de BYMA van en "Operar desde Argentina" (operar.py): no son riesgo del activo
+    if inst.tipo == "local" and local is not None and len(local) > 20 and "Volume" in local:
         v = float((local["Close"] * local["Volume"]).tail(20).median())
         if v > 0:
             q = "Se opera mucho: es fácil entrar y salir." if v > 1e9 else "Se opera lo suficiente para montos chicos." if v > 5e7 else "Se opera poco: puede costar vender rápido o a buen precio."
@@ -91,17 +90,28 @@ def _otros_riesgos(inst, local, fondo, fecha, clase) -> list:
     return out
 
 
+def _en_su_mercado(inst):
+    """El costo que entra en el cartel es el de operar el activo original donde cotiza. El de BYMA se informa aparte: si no, la misma
+    NVIDIA podía dar COMPRAR como acción y MANTENER como CEDEAR."""
+    if inst.tipo != "cedear":
+        return inst
+    from ..instrumentos import Instrumento
+    return Instrumento(inst.yahoo_externo, "exterior", inst.yahoo_externo, None, None, inst.nombre_busqueda)
+
+
 def calcular(inst, d: dict, fecha: str) -> dict:
     """Los seis plazos ya decididos, más el riesgo. Sin IA."""
     ins = reunir(inst, d, fecha)
-    costo = S.costo_ida_vuelta(inst, ins["serie"]["ultimo"])
-    plazos = {}
+    costo = S.costo_ida_vuelta(_en_su_mercado(inst), ins["serie"]["ultimo"])
+    plazos, acarreo = {}, {}
     for k in S.PLAZOS:
         p = S.un_plazo(ins, k, costo)
+        mov = p.pop("_mov")
         b = ins["balance"]
         if b and b[0] <= p["dias"]:
             p["evento"] = f"Presenta balance el {b[1]}, dentro de este plazo: ese día puede moverse más que lo normal."
         plazos[k] = p
+        acarreo[p["nombre"]] = mov
     falta = [S.PARTES[k] for k in ("empresa", "precio") if not any(x["id"] == k for x in plazos["1a"]["partes"])]
     nota = ""
     if falta:
@@ -114,7 +124,7 @@ def calcular(inst, d: dict, fecha: str) -> dict:
     if inst.es_exterior and ins["clase"] == "cripto" and not inst.ticker.endswith("-USD"):
         nota = (nota + " " if nota else "") + "Los niveles corresponden al ETF; la referencia histórica de riesgo es el criptoactivo, muestreado en días hábiles."
     return {"plazos": plazos, "riesgo": ins["riesgo"], "historia": ins["historia"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
-            "clase": ins["clase"]}
+            "clase": ins["clase"], "movimientos": acarreo}
 
 
 _PUNTOS = re.compile(r"[^\n]*[+\-−‑–]\s?\d+(?:[.,]\d+)?\s?(?:pts?\b|puntos\b(?! b[áa]sicos| porcentuales))[^\n]*\n?", re.I)
@@ -186,8 +196,9 @@ def _lista(x, n=4) -> list:
     return [str(t).strip() for t in x if str(t).strip()][:n] if isinstance(x, list) else []
 
 
-def armar(cal: dict, plazo: str, j: dict | None) -> dict:
-    """La decisión completa. `j` es lo que explicó la IA; si no vino bien, queda el texto calculado."""
+def armar(cal: dict, plazo: str, j: dict | None, filtro=None, con_argentina: bool = True) -> dict:
+    """La decisión completa. `j` es lo que explicó la IA; si no vino bien, queda el texto calculado. `filtro`: en un activo de afuera, saca
+    lo que hable del dólar o de la plaza local. `con_argentina`: si corresponde mostrar ese bloque del contexto."""
     j = j if isinstance(j, dict) else {}
     p, f = cal["plazos"][plazo], cal["factor_pesos"]
     pq = j.get("porque") if isinstance(j.get("porque"), dict) else {}
@@ -201,6 +212,11 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
          "stop_loss_pct": p.get("stop_pct", 0.0), "take_profit_pct": p.get("objetivo_pct", 0.0), "controles": [],
          # con este tamaño, si se toca el stop se pierde cerca de 1% del capital
          "exposicion": round(min(.2, 1 / p["stop_pct"]), 2) if p.get("stop_pct") else 0.0}
+    if filtro is not None:
+        d["contexto"] = {k: {**v, "texto": t} for k, v in d["contexto"].items() if (con_argentina or k != "argentina") and (t := filtro(v["texto"]))}
+        d["porque"] = {k: t for k, v in d["porque"].items() if (t := filtro(v))}
+        d["mirar"] = [t for x in d["mirar"] if (t := filtro(x))]
+        d["resumen"] = filtro(d["resumen"]) or p["resumen"]
     if cal.get("bono"):
         d["bono"] = cal["bono"]
     d["en_pesos"] = {k: round(d[k] * f, 2) if f and d.get(k) else None for k in ("entrada", "stop", "objetivo")}

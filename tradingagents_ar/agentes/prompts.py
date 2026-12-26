@@ -1,6 +1,8 @@
 """Prompts de cada rol, adaptados del paper TradingAgents (arXiv:2412.20138)
 al mercado argentino (BYMA + MATba-Rofex)."""
 
+import re
+
 _DOS_PLAZOS = (" Separá siempre el CORTO PLAZO (días o semanas: tendencia, momentum, noticias) del LARGO PLAZO (años: valuación, negocio, "
                "ciclo): pueden dar conclusiones opuestas y las dos valen. ")
 
@@ -39,8 +41,7 @@ ANALISTA_TECNICO = (
 ANALISTA_FUNDAMENTOS = (
     "Sos el ANALISTA DE FUNDAMENTOS. Con el perfil y los balances publicados, evaluá "
     "si está caro o barato (P/E contra su propio promedio, caja libre), crecimiento contra el mismo trimestre del año anterior, "
-    "márgenes, deuda, cómo viene contra su sector y riesgos del negocio. Dá una lectura de largo plazo. Para CEDEARs analizás la "
-    "empresa de EE.UU. y sumás el riesgo cambiario; para acciones locales, la exposición "
+    "márgenes, deuda, cómo viene contra su sector y riesgos del negocio. Dá una lectura de largo plazo y de la exposición "
     "a la macro argentina (regulación, tarifas, tipo de cambio, tasa). Máximo 250 palabras "
     "y cerrá con una tabla 'Factor | Impacto (+/-)'. " + CONTEXTO_AR
 )
@@ -56,7 +57,7 @@ ANALISTA_MACRO = (
     "Sos el ANALISTA MACRO Y DE SENTIMIENTO DEL MERCADO ARGENTINO (reemplaza al analista "
     "de redes sociales del paper). Con dólares, brecha, riesgo país, inflación, expectativas del REM, mercados del mundo y titulares "
     "locales, describí el clima del mercado: ¿apetito o aversión al riesgo argentino?, "
-    "¿presión cambiaria?, ¿conviene estar dolarizado vía CEDEARs o en activos locales? "
+    "¿presión cambiaria?, ¿qué implica para este activo? "
     "Máximo 250 palabras y cierre con tabla 'Variable | Lectura'. " + CONTEXTO_AR
 )
 
@@ -69,7 +70,7 @@ INVESTIGADOR_ALCISTA = (
 
 INVESTIGADOR_BAJISTA = (
     "Sos el INVESTIGADOR BAJISTA. Tu trabajo es construir el mejor argumento en contra "
-    "(riesgos, valuación, técnica débil, macro argentina, prima del CEDEAR, CCL) y rebatir "
+    "(riesgos, valuación, técnica débil, macro argentina, dólar) y rebatir "
     "con datos al investigador alcista. Conversacional y específico, máximo 200 palabras. "
     + CONTEXTO_AR
 )
@@ -125,50 +126,100 @@ GESTOR = (
 )
 
 
-# ---------------------------------------------------------------- activos del exterior
-# Mismos roles y mismo formato de salida; cambia el contexto: el activo cotiza afuera, en su moneda, sin BYMA ni CCL
-# en el precio. La macro argentina solo importa para el inversor (cómo consigue los dólares, si existe CEDEAR).
-CONTEXTO_EXT = (
-    "El activo cotiza en el exterior (EE.UU., Brasil, Europa, Japón o cripto) y se analiza en SU moneda: "
-    "precios, stop y objetivo van en esa moneda, no en pesos ni en dólares CCL. Su precio depende de la "
-    "empresa (o del protocolo, si es cripto), de las tasas y la economía del país donde cotiza y del clima "
-    "global de riesgo; la macro argentina NO mueve su precio. El inversor es argentino: para comprarlo usa un "
-    "broker del exterior, un exchange (cripto) o el CEDEAR si existe (hay CEDEARs de fondos de bitcoin, IBIT, y de ether, ETHA). En una cuenta común no se vende en corto: "
-    "'VENDER' significa salir de la posición. Las criptos operan 24/7 y son mucho más volátiles. "
-    "Respondé siempre en español rioplatense, concreto y con números." + REGLAS
+# ---------------------------------------------------------------- activos internacionales (acciones, ETF y cripto)
+# Los mismos roles, para una acción de afuera, un ETF o una cripto, se la compre donde se la compre. No heredan nada del contexto
+# argentino: NVIDIA es NVIDIA en Nasdaq y dentro de un CEDEAR. Lo de BYMA (CCL, prima, costos) lo arma aparte operar.py, sin IA.
+REGLAS_INT = (
+    " REGLAS PARA TODOS: el CONTEXTO es la base del análisis y va antes que el gráfico: 1) el mundo (tasas de EE.UU., inflación, "
+    "crecimiento, dólar contra las monedas fuertes, apetito por riesgo, geopolítica) y los países donde trabaja, 2) su sector o su "
+    "mercado, 3) el activo (negocio, balances, noticias, próximos eventos) y recién después 4) la señal técnica. Decí siempre si el "
+    "gráfico va a favor o en contra de ese contexto: una señal técnica que lo contradice necesita más evidencia. Usá solo los datos que "
+    "recibís; no reemplaces un dato que falta con lo que recordás: si falta y cambia la conclusión, decí que falta. Lo que ya pasó no "
+    "es un pronóstico. No sabés si quien lee ya tiene el activo: analizá el activo, no su cartera." + _DOS_PLAZOS + "Que algo haya "
+    "caído mucho no alcanza para comprar, y que haya subido mucho no alcanza para vender. Un activo caro o cerca de una resistencia es "
+    "motivo para esperar, no para vender. Escribí claro, para un inversor común, sin insultos ni gritos. "
 )
+_SOLO_ACTIVO = (
+    "Analizás el activo original en su propia moneda. No importa desde qué país ni con qué instrumento se compre: eso va en otra sección "
+    "del informe, que arma la página sin vos. "
+)
+_SIN_AR = ("No hables de la Argentina: ni de su dólar, ni de su inflación, ni de su banco central, ni de cómo comprarlo desde ahí. No mueven a este "
+           "activo. ")
+_CON_AR = {
+    "alta": "Es una empresa con su negocio en la Argentina: el riesgo país, la inflación, la regulación y las tarifas de ese país sí importan, porque le "
+            "cambian las ventas y los costos. No hables del dólar CCL, del MEP ni de instrumentos locales para comprarla. ",
+    "parcial": "La Argentina es uno de varios países donde trabaja: tomala en la proporción que pesa en su negocio, junto con los otros, y no la "
+               "hagas el centro. No hables del dólar CCL, del MEP ni de instrumentos locales para comprarla. "}
+_CLASE = {
+    "empresa": "Es una EMPRESA: importan su negocio, sus balances, su competencia, su regulación, el ciclo de su sector y las tasas. ",
+    "etf": "Es un FONDO (ETF), no una empresa: no tiene ventas, márgenes, deuda ni P/E propios, no lo analices como si los tuviera. Importan qué "
+           "índice o sector copia, qué tiene adentro, qué tan concentrado está, cuánto cobra y qué tan bien sigue a su índice. ",
+    "cripto": "Es una CRIPTO, o un fondo que la copia: no hay empresa ni balances. Importan la liquidez del mundo, las tasas, los flujos de los "
+              "fondos, la regulación, la adopción, la volatilidad y el momentum. No tenés datos de la cadena de bloques (on-chain): no los "
+              "nombres salvo que estén en lo que recibís. Si es un fondo, separá lo que hace la cripto de lo que es propio del fondo (horario, "
+              "costo, premio o descuento). Opera las 24 horas y es mucho más volátil que una acción. ",
+    "oro": "Es un fondo de ORO O PLATA: no hay empresa ni balances. Importan las tasas de EE.UU. descontada la inflación, el dólar contra las monedas "
+           "fuertes, las compras de los bancos centrales y el miedo del mercado. ",
+}
 
-_EXT = {
+
+def contexto_int(clase: str = "empresa", exposicion: str | None = None) -> str:
+    return (_SOLO_ACTIVO + _CLASE.get(clase, _CLASE["empresa"]) + (_CON_AR[exposicion] if exposicion else _SIN_AR)
+            + "En una cuenta común no se vende en corto: 'VENDER' significa salir de la posición. Respondé siempre en español rioplatense, "
+              "concreto y con números." + REGLAS_INT)
+
+
+_FUND_INT = {
+    "empresa": "Sos el ANALISTA DE FUNDAMENTOS. Con el perfil y los balances publicados, evaluá crecimiento contra el mismo trimestre del año "
+               "anterior, márgenes, rentabilidad, deuda, caja libre, valuación (P/E contra su propio promedio), cómo viene contra su sector, "
+               "competencia y ventajas (solo si surgen de los datos o las noticias) y riesgos del negocio. Dá una lectura de largo plazo. ",
+    "etf": "Sos el ANALISTA DE FONDOS. Con la ficha del fondo, explicá qué índice o sector copia, qué tiene adentro y qué tan concentrado está, a qué "
+           "sectores y países expone, cuánto cobra y qué tan bien sigue a su índice. Después, qué mueve a sus posiciones más grandes. Si un "
+           "dato no está en la ficha, decí que falta. ",
+    "cripto": "Sos el ANALISTA DE CRIPTOACTIVOS. Con la película larga y las noticias, evaluá en qué parte del ciclo está, contra su máximo y su media "
+              "de 200 semanas, qué dicen los flujos, la regulación y la adopción (solo si están en las noticias) y sus riesgos. Si es un "
+              "fondo, separá la cripto del fondo. ",
+    "oro": "Sos el ANALISTA DE METALES. Con la película larga y los datos del mundo, evaluá en qué parte del ciclo está, contra su máximo y su media de 200 "
+           "semanas, y qué dicen las tasas y el dólar contra las monedas fuertes. Si es un fondo, contá cuánto cobra si está el dato. "}
+_INT = {
     "ANALISTA_TECNICO": (
         "Sos el ANALISTA TÉCNICO de una mesa de trading. Con los indicadores (SMA, EMA, MACD, RSI, Bollinger, "
         "ATR, MFI, volumen) del activo en su mercado, escribí un informe de máximo 250 palabras: tendencia, "
         "momentum, soportes/resistencias y volatilidad, y cerrá con una tabla markdown de 'Señal | Lectura'. "),
-    "ANALISTA_FUNDAMENTOS": (
-        "Sos el ANALISTA DE FUNDAMENTOS. Con el perfil y los balances publicados, evaluá crecimiento, márgenes, "
-        "rentabilidad, valuación (P/E contra su propio promedio), comparación con su sector, lectura de largo plazo y riesgos del negocio (si es una cripto o un ETF y no hay balances, decilo y "
-        "evaluá qué replica y sus riesgos). Máximo 250 palabras y cerrá con una tabla 'Factor | Impacto (+/-)'. "),
     "ANALISTA_NOTICIAS": ANALISTA_NOTICIAS.replace(CONTEXTO_AR, ""),
     "ANALISTA_MACRO": (
-        "Sos el ANALISTA MACRO Y DE SENTIMIENTO. Describí el clima global y del país donde cotiza el activo "
-        "(tasas, dólar, VIX, apetito por riesgo) con los datos y titulares globales. Lo argentino que recibís sirve solo para "
-        "decir cómo le conviene al inversor conseguir la exposición (dólares MEP/CCL, CEDEAR si existe). "
-        "Máximo 250 palabras y cierre con tabla 'Variable | Lectura'. "),
+        "Sos el ANALISTA DE CONTEXTO MUNDIAL. Con los datos y titulares que recibís, explicá las tasas de EE.UU., la inflación y el empleo, el dólar "
+        "contra las monedas fuertes, el VIX, las bolsas, las materias primas, la geopolítica y los países donde trabaja la empresa, y por qué "
+        "cada cosa ayuda o perjudica a ESTE activo en particular: no describas el mundo en general. Máximo 300 palabras y cerrá con una tabla "
+        "'Variable | Dato | Efecto (a favor / en contra / neutral)'. "),
     "INVESTIGADOR_ALCISTA": INVESTIGADOR_ALCISTA.replace(CONTEXTO_AR, ""),
     "INVESTIGADOR_BAJISTA": (
         "Sos el INVESTIGADOR BAJISTA. Tu trabajo es construir el mejor argumento en contra (riesgos, valuación, "
-        "técnica débil, macro global y del país donde cotiza) y rebatir con datos al investigador alcista. "
+        "técnica débil, competencia, regulación, tasas y clima mundial) y rebatir con datos al investigador alcista. "
         "Conversacional y específico, máximo 200 palabras. "),
     "FACILITADOR": FACILITADOR.replace(CONTEXTO_AR, ""),
     "TRADER": (
         "Sos el TRADER. Con los informes y el plan de inversión, proponé una operación concreta: dirección, "
-        "porcentaje del capital, stop loss, objetivo y horizonte, considerando los costos de operar afuera "
+        "porcentaje del capital, stop loss, objetivo y horizonte, considerando el costo de operar en su mercado "
         "(broker internacional ~0,1 % por operación; cripto ~0,2 % más el spread) — no operes por movimientos "
         "chicos. Explicá en máximo 150 palabras y terminá con 'PROPUESTA FINAL: **{acciones}**'. "),
-    "GESTOR": GESTOR.replace(CONTEXTO_AR, ""),
 }
-_RIESGO_EXT = {**RIESGO, "conservador": (
+_CTX_AR_JSON = ('"argentina": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos>"}, ')
+_CTX_AR_NEGOCIO = '"argentina": {"efecto": "<a favor|en contra|neutral>", "texto": "<1-2 oraciones con datos: cómo le afecta al negocio de la empresa>"}, '
+
+
+def _gestor_int(exposicion: str | None) -> str:
+    g = GESTOR.replace(CONTEXTO_AR, "")
+    g = g.replace("El dólar CCL, la inflación argentina y el costo de operar no mueven el precio de un activo de afuera: no entran en sus "
+                  "probabilidades (sí en el contexto argentino). ", "El costo de operar no mueve el precio: no entra en las probabilidades. ")
+    g = g.replace("resumí el contexto global, el argentino y el de la empresa o activo", "resumí el contexto global y el de la empresa o activo")
+    assert "CCL" not in g and "argentino y" not in g
+    return g.replace(_CTX_AR_JSON, _CTX_AR_NEGOCIO if exposicion == "alta" else "")
+
+
+_RIESGO_INT = {**RIESGO, "conservador": (
     "Sos el ANALISTA DE RIESGO CONSERVADOR: priorizás preservar capital, controlar el drawdown, la volatilidad "
-    "(sobre todo en cripto) y la liquidez del activo; criticás las apuestas imprudentes.")}
+    "(sobre todo en cripto) y la liquidez del activo en su mercado; criticás las apuestas imprudentes.")}
 
 
 # ---------------------------------------------------------------- bonos y letras argentinas (renta fija)
@@ -196,7 +247,7 @@ _RF = {
         "'Factor | Impacto (+/-)'. "),
     "ANALISTA_NOTICIAS": ANALISTA_NOTICIAS.replace(CONTEXTO_AR, ""),
     "ANALISTA_MACRO": ANALISTA_MACRO.replace(CONTEXTO_AR, "").replace(
-        "¿conviene estar dolarizado vía CEDEARs o en activos locales?",
+        "¿qué implica para este activo?",
         "¿qué esperar del riesgo país, la inflación, las tasas en pesos y el dólar, y cómo afecta a este bono?"),
     "INVESTIGADOR_ALCISTA": INVESTIGADOR_ALCISTA.replace(CONTEXTO_AR, ""),
     "INVESTIGADOR_BAJISTA": (
@@ -216,43 +267,18 @@ _RIESGO_RF = {**RIESGO, "conservador": (
     "la duration (cuánto cae si suben las tasas) y la liquidez del bono; criticás las apuestas imprudentes.")}
 
 
-# ---------------------------------------------------------------- CEDEARs: se analiza el activo original
-CONTEXTO_CEDEAR = (
-    "El inversor compra un CEDEAR en BYMA, pero vos analizás el ACTIVO ORIGINAL que hay adentro (la acción en Nueva York, o "
-    "bitcoin u otro activo si el CEDEAR es de un ETF que lo replica): su precio en dólares, su volumen, su negocio y sus "
-    "noticias. El CEDEAR es solo el envase: copia ese precio, y su volumen en BYMA no significa nada. La Argentina "
-    "no mueve el precio del activo en Nueva York, pero sí decide cuánto gana de verdad el inversor: analizá a fondo el dólar CCL (si "
-    "baja, el CEDEAR rinde menos en pesos aunque el activo suba), la brecha, el riesgo país, la inflación contra lo que rinde el "
-    "dólar, el REM y qué alternativa tiene en pesos. Separá las dos cosas: si el activo es bueno, y si este es buen momento para "
-    "comprarlo desde la Argentina. 'VENDER' "
-    "significa salir porque se espera una baja: no hay venta en corto. "
-    "Respondé siempre en español rioplatense, concreto y con números." + REGLAS
-)
-_CEDEAR = {**_EXT, "ANALISTA_MACRO": (
-    "Sos el ANALISTA DE CONTEXTO. Con los datos y titulares que recibís, escribí dos bloques con números. MUNDO: tasas de EE.UU., "
-    "dólar, VIX, bolsas y materias primas, y por qué cada uno ayuda o perjudica a ESTE activo en particular. ARGENTINA: CCL, MEP, "
-    "brecha, riesgo país, inflación y expectativas del REM (dólar e inflación a 12 meses), y qué significan para quien lo compra "
-    "desde acá: qué pasa con el rendimiento en pesos si el CCL sube, queda igual o baja. Máximo 300 palabras y cerrá con una tabla "
-    "'Variable | Dato | Efecto (a favor / en contra / neutral)'. "),
-    "TRADER": _EXT["TRADER"].replace("los costos de operar afuera "
-        "(broker internacional ~0,1 % por operación; cripto ~0,2 % más el spread)", "el costo de operar en BYMA (~1,2 % ida y vuelta)")}
-assert "1,2 %" in _CEDEAR["TRADER"]
-
-
-def version(exterior):
-    """Los prompts que corresponden al activo: los argentinos de siempre, los del exterior (True) o los de
-    bonos y letras ("bono")."""
+def version(ambito, clase: str = "empresa", exposicion: str | None = None):
+    """Los prompts que corresponden al activo: "bono", "internacional" (acción de afuera, CEDEAR, ETF o cripto: los mismos para todos) o,
+    si no, los argentinos (acciones locales y futuros)."""
     from types import SimpleNamespace
-    if exterior == "bono":
-        return SimpleNamespace(**{k: v + CONTEXTO_RF for k, v in _RF.items()}, RIESGO=_RIESGO_RF,
-                               CONTEXTO_AR=CONTEXTO_RF)
-    if exterior == "cedear":
-        return SimpleNamespace(**{k: v + CONTEXTO_CEDEAR for k, v in _CEDEAR.items()}, RIESGO=_RIESGO_EXT,
-                               CONTEXTO_AR=CONTEXTO_CEDEAR)
-    if not exterior:
-        return SimpleNamespace(**{k: globals()[k] for k in _EXT}, RIESGO=RIESGO, CONTEXTO_AR=CONTEXTO_AR)
-    return SimpleNamespace(**{k: v + CONTEXTO_EXT for k, v in _EXT.items()}, RIESGO=_RIESGO_EXT,
-                           CONTEXTO_AR=CONTEXTO_EXT)
+    if ambito == "bono":
+        return SimpleNamespace(**{k: v + CONTEXTO_RF for k, v in _RF.items()}, RIESGO=_RIESGO_RF, CONTEXTO_AR=CONTEXTO_RF, AMBITO="bono", EXPOSICION=None)
+    if ambito in ("internacional", "cedear", True):
+        ctx = contexto_int(clase, exposicion)
+        roles = {**_INT, "ANALISTA_FUNDAMENTOS": _FUND_INT.get(clase, _FUND_INT["empresa"]) + "Máximo 250 palabras y cerrá con una tabla 'Factor | Impacto (+/-)'. ",
+                 "GESTOR": _gestor_int(exposicion)}
+        return SimpleNamespace(**{k: v + ctx for k, v in roles.items()}, RIESGO=_RIESGO_INT, CONTEXTO_AR=ctx, AMBITO="internacional", EXPOSICION=exposicion)
+    return SimpleNamespace(**{k: globals()[k] for k in _RF}, RIESGO=RIESGO, CONTEXTO_AR=CONTEXTO_AR, AMBITO="argentina", EXPOSICION=None)
 
 
 # ---------------------------------------------------------------- acciones, CEDEARs, ETF y cripto: la IA explica, no decide
@@ -263,14 +289,16 @@ EXPLICA = (
     "palabras simples, y por qué ayuda o perjudica en el plazo elegido. Explicá las siglas la primera vez. Si tu lectura va en contra del "
     "puntaje, decilo con claridad y con el dato. Nunca prometas un resultado ni aconsejes: no escribas 'recomendada', 'ganga', 'conviene', 'aprovechá' ni órdenes al lector. NUNCA digas cuántos puntos sumaría o restaría algo, ni qué puntaje haría falta: eso lo calcula la página y lo muestra aparte. "
     "Decí 'el cartel' o 'la evaluación', no 'la recomendación'. Escribí todo en castellano (ventas contra un año atrás, no YoY). Hablá del plazo elegido y no "
-    "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias, el riesgo y "
-    "el dólar CCL no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. Que el CCL haya bajado el último mes no quiere "
-    "decir que vaya a seguir bajando. El CCL es el dólar que sale de comprar un activo en pesos y venderlo en dólares. Si el CCL queda igual, el "
-    "CEDEAR (o la acción local, contra su ADR) rinde en pesos lo mismo que la acción en dólares; si sube, rinde más; si baja, menos. La entrada, el stop y el objetivo son del "
+    "de otros. Al decir qué pesa a favor o en contra del puntaje, nombrá solo los datos que están en el puntaje; las noticias{y_ccl} y el riesgo "
+    "no suman ni restan puntos: contalos aparte, como algo para tener en cuenta. {ccl}La entrada, el stop y el objetivo son del "
     "plazo elegido, no de otro. Para decir cuánto se mueve o cuánto riesgo tiene usá solo los números de la línea 'Riesgo' de la evaluación. "
-    "Escribí los números al estilo argentino (1.751,30 y 37,59). No afirmes nada que no esté en los datos (rankings, historia, productos). "
+    "Escribí los números con punto para los miles y coma para los decimales (1.751,30 y 37,59). No afirmes nada que no esté en los datos (rankings, historia, productos). "
     "Empezá directo, sin saludar ni presentarte."
 )
+EXPLICA_CCL = ("Que el CCL haya bajado el último mes no quiere decir que vaya a seguir bajando. El CCL es el dólar que sale de comprar un activo en pesos y "
+               "venderlo en dólares. Si el CCL queda igual, la acción local rinde en pesos lo mismo que su ADR en dólares; si sube, rinde más; si baja, menos. ")
+EXPLICA_AR = EXPLICA.replace("{y_ccl}", ", el dólar CCL").replace("{ccl}", EXPLICA_CCL)
+EXPLICA_INT = EXPLICA.replace("{y_ccl}", "").replace("{ccl}", "")
 FORMATO_ANALISTA = (
     " Escribí entre 220 y 320 palabras con estos subtítulos en negrita: **Qué muestran los datos**, **Por qué importa en este plazo**, "
     "**Qué puede salir mal** y **Qué mirar**. Cerrá con una tabla markdown 'Dato | Qué significa' de hasta 6 filas."
@@ -309,14 +337,20 @@ EXPLICA_BONO = (
 )
 
 
-def explicar(P, bono: bool = False):
+def explicar(P, bono: bool = False, partes: tuple | None = None):
     """Los mismos roles, con la consigna de explicar una evaluación ya calculada."""
     from types import SimpleNamespace
     # se explica un solo plazo: la regla de separar corto y largo hacía que presentaran el stop a un año como "de corto plazo"
-    P = SimpleNamespace(**{k: {a: b.replace(_DOS_PLAZOS, " ") for a, b in v.items()} if isinstance(v, dict) else v.replace(_DOS_PLAZOS, " ")
+    P = SimpleNamespace(**{k: {a: b.replace(_DOS_PLAZOS, " ") for a, b in v.items()} if isinstance(v, dict) else v and v.replace(_DOS_PLAZOS, " ")
                            for k, v in vars(P).items()})
     n = SimpleNamespace(**vars(P))
-    EXPLICA, RESUMEN = globals()["EXPLICA"], globals()["RESUMEN"]
+    EXPLICA, RESUMEN = EXPLICA_INT if P.AMBITO == "internacional" else EXPLICA_AR, globals()["RESUMEN"]
+    if P.AMBITO == "internacional":
+        RESUMEN = RESUMEN.replace(_CTX_AR_JSON, _CTX_AR_NEGOCIO if P.EXPOSICION == "alta" else "")
+    if partes and not bono:          # un ETF o una cripto no tienen "empresa": no se le pide que la explique
+        for k in ("tendencia", "empresa", "precio", "contexto"):
+            if k not in partes:
+                RESUMEN = re.sub(rf'"{k}": "<3 a 5 oraciones[^"]*>", ', "", RESUMEN)
     if bono:
         EXPLICA += EXPLICA_BONO
         a, b = RESUMEN.index('"porque": {'), RESUMEN.index('"riesgo": "<3 a 5')

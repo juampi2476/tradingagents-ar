@@ -284,7 +284,4 @@ def reporte_fundamental(inst, hasta: str) -> str:
                            "es de un año antes, sirve para comparar sin estacionalidad):\n" + tabla.to_string())
         except Exception as e:  # noqa: BLE001
             out.append(f"(no se pudieron leer balances: {type(e).__name__})")
-    if inst.tipo == "cedear":
-        out.append("Nota: el CEDEAR suma el riesgo del dólar CCL al de la empresa" +
-                   ("." if p.get("etf") else "; los dividendos tienen retención en el exterior."))
     return "\n".join(out) + "\n"
