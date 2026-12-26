@@ -1118,6 +1118,9 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
     <a href="#lp-como" style="text-decoration: none; color: #aab1cf">Cómo funciona</a>
     <a href="#lp-metodo" style="text-decoration: none; color: #aab1cf">Metodología</a>
     <a href="#lp-planes" style="text-decoration: none; color: #aab1cf">Planes</a>
+    <a href="/chequea-el-dato" style="text-decoration: none; color: #67e8f9; font-weight: 600">Chequeá el dato</a>
+    <a href="/analisis" style="text-decoration: none; color: #aab1cf">Análisis del día</a>
+    <a href="/aciertos" style="text-decoration: none; color: #aab1cf">Aciertos</a>
   </nav>
   <div style="display: flex; gap: 10px; align-items: center">
     <a href="?v=analizar" data-enter="1" style="text-decoration: none; color: #e6e9f5; font-size: 14px; padding: 11px 16px">Entrar</a>
@@ -1381,6 +1384,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div><i>🇦🇷</i><b>Macro local</b><span>Dólares, brecha, riesgo país e inflación al día.</span></div>
         <div><i>📰</i><b>Noticias en español</b><span>Ámbito, Infobae, La Nación, Cronista y más.</span></div>
       </div>
+      <p class="nota" style="font-size:13px;margin-top:14px">¿Te pasaron un dato? Revisalo gratis en <a href="/chequea-el-dato">Chequeá el dato</a>. También podés ver el <a href="/analisis">análisis del día</a> y <a href="/aciertos">cómo nos fue antes</a>.</p>
     </div>
     <form class="card" id="form" autocomplete="on" onsubmit="enviar(event)">
       <h3 class="form-heading">Nuevo análisis</h3>
@@ -1616,6 +1620,10 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
         <div class="card scroll"><div class="ctit"><h4>Tenencia</h4><span class="sub" id="pfFecha"></span></div><table class="tbl" id="pfTabla"></table></div>
       </div>
       </div>
+    <div class="card scroll oculto" style="margin-top:16px" id="pfDivCard">
+      <div class="ctit"><h4>💸 Dividendos de tu cartera</h4><span class="sub" id="pfDivSub"></span></div>
+      <div id="pfDiv"></div>
+    </div>
     <div class="card" style="margin-top:16px" id="pfMapaCard">
       <div class="ctit"><h4>🔥 Mapa de calor de tu cartera</h4><span class="sub" id="pfMapaSub"></span></div>
       <div class="calor-mapa" id="pfMapa" style="height:clamp(320px,48vh,520px)"><div class="vacio" style="padding:20px">Cargá tu portafolio para ver cómo se mueve hoy cada posición.</div></div>
@@ -2470,7 +2478,15 @@ function mk(id, cfg){ if(charts[id]) charts[id].destroy(); const el = document.g
 function escalas(extra={}){ return {x:{grid:{display:false}, ticks:{maxTicksLimit:8, maxRotation:0, callback(v){const l=this.getLabelForValue(v); return l ? l.slice(5).split("-").reverse().join("/") : ""}}}, y:{grid:{color:C.grid}, ...extra}} }
 
 // ---------- inicio
+// De dónde viene: el primer link con el que entró (?de=…). Se cuentan visitas y registros, no quién es cada uno.
+function anotarOrigen(){
+  const q = new URLSearchParams(location.search), de = (q.get("de") || "").slice(0, 40);
+  if(!store.get("ta_de")) store.set("ta_de", de || "directo");
+  if(q.has("de")){ q.delete("de"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
+  fetch("api/visita", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({de})}).catch(() => {});
+}
 async function init(){
+  anotarOrigen();
   ["ticker","email"].forEach(k => { const v = store.get("ta_"+k); if(v && k==="email") $("#"+k).value = v; });
   initExtra();
   // Abrir el informe directamente, o la vista pública solicitada. Se mantiene la ruta privada tras login.
@@ -2496,6 +2512,7 @@ async function init(){
   document.querySelectorAll("#chkOv input").forEach(i => i.onchange = graficoPrecio);
   const q = new URLSearchParams(location.search);
   if(q.get("v") && !q.has("r") && !q.has("demo")) vista(q.get("v"));
+  if(q.get("t") && /^[A-Za-z0-9.\-\/]{1,15}$/.test(q.get("t"))) $("#ticker").value = q.get("t").toUpperCase();
   if(q.get("r")) cargarReporte(q.get("r"));
   else if(q.get("demo")) { const r = await fetch("static/demo.json"); if(r.ok) mostrar(await r.json()); }
 }
@@ -3208,7 +3225,7 @@ async function verificarCodigo(){
   if(c.length !== 6) return;
   $("#lBtn2").disabled = true;
   try {
-    await api("login/verificar", {method:"POST", body:{email:m, codigo:c}});
+    await api("login/verificar", {method:"POST", body:{email:m, codigo:c, de:store.get("ta_de") || ""}});
     store.set("ta_email", m); cerrarLogin(); await cargarUsuario(); cargarSuscripcion(); toast("¡Listo! Entraste como " + m);
     const f = tLogin; tLogin = null; if(f) f();
   } catch(e){ $("#lErr").textContent = e.message; $("#lCod").select(); }
@@ -3355,7 +3372,7 @@ function pfModo(m){
   document.querySelectorAll("[data-pm]").forEach(d => d.classList.toggle("oculto", d.dataset.pm !== m));
 }
 async function cargarPortafolio(){
-  try { const j = await api("portafolio"); if(j.portafolio){ pintarPortafolio(j); pfSituacion(); cargarMapaCartera(); if(!OPT) pfOptimizar(); } } catch(e){ $("#pfErr").textContent = e.message; }
+  try { const j = await api("portafolio"); if(j.portafolio){ pintarPortafolio(j); pfSituacion(); cargarMapaCartera(); cargarDividendos(); if(!OPT) pfOptimizar(); } } catch(e){ $("#pfErr").textContent = e.message; }
 }
 let PF_BORRADOR = null, PF_IMPORTANDO = false;
 function pfDescartar(){ PF_BORRADOR = null; $("#pfPreview").classList.add("oculto"); $("#pfPreview").replaceChildren(); }
@@ -3885,6 +3902,19 @@ document.addEventListener("change", async ev => {
 });
 
 // ================================================================ MAPA DE CALOR DE LA CARTERA
+async function cargarDividendos(){
+  const caja = $("#pfDiv"), c = $("#pfDivCard"); if(!caja) return;
+  c.classList.remove("oculto"); caja.innerHTML = '<div class="sub"><span class="spin"></span> Buscando qué paga cada activo…</div>'; $("#pfDivSub").textContent = "";
+  let j; try { j = await api("portafolio/dividendos"); } catch(e){ caja.innerHTML = `<div class="nota">${esc(e.message)}</div>`; return; }
+  const us = x => "US$ " + Number(x).toLocaleString("es-AR", {minimumFractionDigits:2, maximumFractionDigits:2}), f = s => s ? s.slice(8,10) + "/" + s.slice(5,7) + "/" + s.slice(0,4) : "";
+  const otros = [j.no_pagan.length ? `No pagaron en el último año: ${j.no_pagan.map(esc).join(", ")}.` : "", j.sin_datos.length ? `Sin datos confiables: ${j.sin_datos.map(esc).join(", ")}.` : ""].filter(Boolean).join(" ");
+  if(!j.filas.length){ caja.innerHTML = `<div class="sub">Ninguno de tus activos pagó dividendos en el último año.</div><div class="nota">${otros}</div>`; return; }
+  $("#pfDivSub").textContent = "por las cantidades que tenés hoy";
+  const p = j.proximos[0];
+  caja.innerHTML = `<div class="kpis" style="margin:0 0 14px"><div class="kpi"><div class="k">Pagaron en 12 meses</div><div class="v">${us(j.total_usd)}</div><div class="s">${j.total_ars ? "$ " + Number(j.total_ars).toLocaleString("es-AR") + " al CCL de hoy" : ""}</div></div>${p ? `<div class="kpi"><div class="k">El próximo</div><div class="v">${esc(p.ticker)}</div><div class="s">tenelo antes del ${f(p.ex)}</div></div>` : ""}</div>
+<table class="tbl"><tr><th>Activo</th><th>Tenés</th><th>En 12 meses</th><th>Rinde por año</th><th>Último</th><th>Próximo</th></tr>${j.filas.map(x => `<tr><td><b>${esc(x.ticker)}</b></td><td>${Number(x.cantidad).toLocaleString("es-AR")}</td><td>${us(x.anual_usd)}</td><td>${x.rinde_pct == null ? "" : String(x.rinde_pct.toFixed(2)).replace(".", ",") + "%"}</td><td>${x.ultimo ? f(x.ultimo.fecha) + " · " + us(x.ultimo.usd) : "Todavía ninguno"}</td><td>${x.proximo ? "antes del " + f(x.proximo.ex) + (x.proximo.pago ? ", paga el " + f(x.proximo.pago) : "") : "Sin anunciar"}</td></tr>`).join("")}</table>
+<div class="nota">Son montos brutos: afuera suelen retener impuestos (en EE.UU., en general 30%) y el broker puede cobrar comisión. Lo que pagó antes no asegura que lo repita. “Antes del” es el día desde el que ya no te corresponde ese pago. Datos de Yahoo Finance. ${otros}</div>`;
+}
 async function cargarMapaCartera(){
   const caja = $("#pfMapa"); if(!caja) return;
   let j; try { j = await api("portafolio/mapa"); } catch(e){ caja.innerHTML = `<div class="vacio" style="padding:20px">${esc(e.message)}</div>`; return; }

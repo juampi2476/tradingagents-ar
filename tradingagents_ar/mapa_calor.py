@@ -232,10 +232,13 @@ def calcular(universo: str, periodo: str) -> dict:
                 "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M")}
     if universo not in ("acciones", "cedears"):
         filas = _indice(universo, periodo)
+        c = _cierres_cache([y for _, y, _, _ in _lista(universo)])[0].dropna(how="all")
+        ultimo = c.index[-1].date().isoformat() if len(c) else None      # de qué día es el dato: un feriado repite el anterior
         moneda, fuente = MONEDAS[universo], "Yahoo Finance (cierres diarios, con demora)"
         tam = "promedio de monto operado de los últimos 20 días, en " + \
             {"USD": "dólares", "BRL": "reales", "EUR": "euros", "JPY": "yenes"}[moneda]
     else:
+        ultimo = None
         panel = mercado_ar._live("arg_stocks" if universo == "acciones" else "arg_cedears")
         filas = _filas(panel, MAX_ACCIONES if universo == "acciones" else MAX_CEDEARS,
                        SECTOR_AR if universo == "acciones" else SECTOR_EEUU)
@@ -246,7 +249,7 @@ def calcular(universo: str, periodo: str) -> dict:
             "Yahoo Finance (cierres diarios de BYMA, con demora)"
         tam = "monto operado hoy, en pesos"
     return {"universo": universo, "periodo": periodo, "filas": filas, "resumen": _resumen(filas), "moneda": moneda,
-            "tamano": tam, "fuente": fuente, "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M")}
+            "tamano": tam, "fuente": fuente, "ultimo": ultimo, "hora": dt.datetime.now(AR).strftime("%d/%m/%Y %H:%M")}
 
 
 # ------------------------------------------------------------------ caché y cálculo en segundo plano

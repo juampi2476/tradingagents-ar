@@ -99,6 +99,8 @@ asistente.register(app, _email_sesion)
 whatsapp.register(app, _requiere_sesion, lambda: _wa_contexto())   # _wa_contexto se define al final del archivo
 from tradingagents_ar import oficina_wa
 oficina_wa.register(app, lambda: _wa_url_base())
+from tradingagents_ar import paginas
+paginas.register(app, _email_sesion, _requiere_sesion, lambda *a: _limite(*a), lambda r: _ip_cliente(r), lambda e: _valuar_guardada(e))   # se definen más abajo
 
 
 def _hoy() -> str:
@@ -414,6 +416,7 @@ def salud():
 class PedidoLogin(PedidoBase):
     email: str
     codigo: Optional[str] = None
+    de: Optional[str] = None         # con qué link llegó: solo se cuenta, no se guarda con la persona
 
 
 def _es_local(request: Request) -> bool:
@@ -514,9 +517,16 @@ def login_codigo(p: PedidoLogin, request: Request):
 def login_verificar(p: PedidoLogin, request: Request, response: Response):
     _limite_ip(request, "verificar", 20)
     email = p.email.strip().lower()
+    nuevo = not db.usuario(email)
     token = db.verificar_codigo(email, p.codigo or "")
     if not token:
         raise HTTPException(401, "Código incorrecto o vencido.")
+    if nuevo:
+        try:
+            from tradingagents_ar import origen
+            origen.sumar(p.de or "", "registros")
+        except Exception:  # noqa: BLE001 — contar nunca puede impedir que alguien entre
+            traceback.print_exc()
     seguro = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     response.set_cookie(COOKIE, token, max_age=60 * 24 * 3600, httponly=True, samesite="lax", secure=seguro)
     return {"email": email}
@@ -1440,6 +1450,13 @@ def ranking_ver(universo: str = "acciones"):
         raise HTTPException(400, "Mapa inválido.")
     datos = mapa_calor.en_segundo_plano(("ranking", universo), lambda: herramientas.ranking(universo), 6 * 3600)
     return _lento(("ranking", universo), datos)
+
+
+def _valuar_guardada(e: str) -> dict:
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(404, "Todavía no cargaste tu portafolio.")
+    return cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
 
 
 @app.get("/api/portafolio/mapa")

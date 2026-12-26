@@ -260,6 +260,45 @@ class OficinaTest(_Base):
                 self.assertEqual(self.cli.get("/api/oficina/timbre").json(), {"ok": True})
             self.assertEqual(t.call_count, 1)
 
+    def test_lo_atrasado_sale_al_despertar_o_si_escribe(self):
+        self._conectar(); self._reloj(2026, 12, 25, 13, 33); self._pieza("p1"); self._pieza("p2")
+        for p in ("p1", "p2"):
+            self._toco("otra", p); self._escribo("14")
+        self.assertEqual(self._publicadas(), [])
+        self._reloj(2026, 12, 25, 14, 7)
+        with patch.object(of, "trabajar", side_effect=lambda u: of._subir_programados(u)):
+            of._al_despertar(lambda: "https://x/")
+        self.assertEqual(len(self._publicadas()), 2)
+        self._pieza("p3"); self._toco("otra", "p3"); self._escribo("15"); self._reloj(2026, 12, 25, 15, 9)
+        self._escribo("Subiste?"); self.assertIn("La subo ahora", "\n".join(self._cuerpos()[-3:]))
+        self.assertEqual(len(self._publicadas()), 3)
+        self._escribo("¿subiste?"); self.assertIn("salió el 25/12", self._cuerpos()[-1]); self.assertEqual(len(self._publicadas()), 3)
+
+    def test_link_dice_de_que_video_viene_y_origen(self):
+        self._conectar(); of.iniciar()
+        self.medios_ig = [{"id": "m", "caption": "El aguinaldo 💸 ¿te duró?\nmás", "comments": {"data": [self._com("1", "ana", "agentes")]}}]
+        of.revisar_comentarios()
+        self.assertIn("/?de=ig-el-aguinaldo-te-duro", next(x[2]["message"] for x in self.ig if x[1] == "999/messages"))
+        self._escribo("origen"); self.assertIn("Todavía no", self._cuerpos()[-1])
+        f = {"filas": [{"origen": "ig-el-aguinaldo", "visitas": 9, "registros": 1}, {"origen": "directo", "visitas": 4, "registros": 0}]}
+        self.assertEqual(self.cli.post("/api/oficina/origenes", json=f).status_code, 401)
+        self.assertEqual(self.cli.post("/api/oficina/origenes", headers=H, json=f).status_code, 200)
+        self._escribo("origen"); self.assertIn("“El aguinaldo”: 9 entraron, 1 se registró", self._cuerpos()[-1])
+
+    def test_ideas_desde_los_comentarios(self):
+        from tradingagents_ar import llm
+        self._conectar(); of.iniciar()
+        self._escribo("ideas"); self.assertIn("necesito más", self._cuerpos()[-1])
+        for i in range(4):
+            of.crear("comentario", "@x te comentó", f"“cómo hago para empezar con poca plata {i}”", id_=f"c{i}")
+        r = '{"ideas":[{"preguntan":"cómo empezar","video":"Un pibe rompe el chanchito y le salen dos botones y un caramelo"},{"preguntan":"x","video":"te garantizo que vas a ganar mucha plata hoy"}]}'
+        with patch.object(llm, "LLM") as L:
+            L.return_value.chat.return_value = r
+            self._escribo("ideas")
+        b = self.enviados[-1]["json"]["interactive"]["action"]["buttons"]; self.assertEqual([x["reply"]["id"] for x in b], ["of:idea:1"])
+        self._toco("idea", "1"); self._toco("idea", "1")
+        p = self.cli.get("/api/oficina/estado", headers=H).json()["pedidos"]; self.assertEqual(len(p), 1); self.assertIn("chanchito", p[0]["idea"])
+
     def test_apagada_sin_claves(self):
         with patch.dict(os.environ, {"IG_TOKEN": ""}):
             self._conectar()
