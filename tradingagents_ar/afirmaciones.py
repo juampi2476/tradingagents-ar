@@ -244,6 +244,9 @@ def sin_prefacio(t: str) -> str:
 CANTIDAD = re.compile(rf"\d|\b(?:duplic|triplic|cuadruplic|quintuplic|multiplic)\w+|\b(?:mitad|cuarto|tercio|quinto|decimo|doble|triple|veces)\b|\b(?:{_PAL}) (?:por ciento|veces|puntos)")
 
 
+MENOR = re.compile(r"\b(?:menos|menor(?:es)?|peor(?:es)?)\b(?! de \d)")
+
+
 def _multiplo(n: str) -> float | None:
     """Cambio en % que dicen las palabras. «Vale la mitad» y «perdió la mitad» son -50."""
     if re.search(r"\bduplic(?:o|aron|ado|ada)\b|\bal doble\b", n):
@@ -373,8 +376,8 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
         if pc:
             poner(pc)
         return hecho("margen", direccion or 1)
-    if re.search(r"\b(ventas?|ingresos|facturacion|facturo|factura|factur\w+)\b|\bvend\w+ (?:cada vez )?(?:mas|menos)\b|\bvendio\b", n) and not re.search(r"en venta|punto de venta", n):
-        s = -1 if (baja or re.search(r"\bvend\w+ (?:cada vez )?menos|menos ventas", n)) else 1
+    if re.search(r"\b(ventas?|ingresos|facturacion|facturo|factura|factur\w+)\b|\bvend\w+ (?:cada vez |mucho |bastante )?(?:mas|menos)\b|\bvendio\b", n) and not re.search(r"en venta|punto de venta", n):
+        s = -1 if (baja or MENOR.search(n)) else 1
         if pc:
             poner(pc)
             return hecho("ventas", s)
@@ -387,13 +390,15 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
             poner(din)
             return hecho("ganancia_nivel", -1)
         return hecho("ganancia", -1)
-    if re.search(r"\b(gan\w+) (?:mucha |un monton de |muchisima |mas |menos )?(?:plata|dinero)|\bda(?:n)? ganancias?|\bes rentable\b|\btuvo ganancias?|\b(?:ganancias?|utilidades|beneficios?|resultado neto)\b", n) or (din and re.search(r"\bgan(?:o|a|aron)\b", n)):
+    if re.search(r"\b(gan\w+) (?:mucha |un monton de |muchisima |(?:cada vez |mucho |bastante )?(?:mas |menos ))?(?:plata|dinero)|\bda(?:n)? ganancias?|\bes rentable\b|\btuvo ganancias?|\b(?:ganancias?|utilidades|beneficios?|resultado neto)\b", n) or (din and re.search(r"\bgan(?:o|a|aron)\b", n)):
         if pc:
             poner(pc)
             return hecho("ganancia_crece", direccion or 1)
         if din:
             poner(din)
             return hecho("ganancia_nivel", 1)
+        if re.search(r"\bgan\w+ (?:cada vez |mucho |bastante )?(?:mas|menos) (?:plata|dinero)|\b(?:ganancias?|utilidades|beneficios) .*\b(?:mayor|menor|mas|menos)", n):      # «gana cada vez menos plata» habla del cambio, no de si gana o pierde
+            return hecho("ganancia_crece", -1 if MENOR.search(n) else 1)
         if re.search(r"ganancias?|utilidades|beneficios", n) and direccion and not re.search(r"\bda(?:n)? ganancia|tuvo ganancia", n):
             return hecho("ganancia_crece", direccion)
         return hecho("ganancia", 1)
@@ -475,7 +480,9 @@ def extraer(texto: str, activos_de, hoy: dt.date) -> list[Afirmacion]:
         act = activos_de(tramo)
         a = leer(tramo, act, hoy)
         a.ironia = ironia
-        if a.medida and a.valor is None:       # ¿quedó una cantidad sin leer? Entonces no se puede confirmar sin decirlo
+        if a.signo > 0 and a.valor is None and a.medida in ("ventas", "ganancia", "ganancia_crece", "margen", "dividendo") and MENOR.search(norm(tramo)):
+            a.sin_leer = True                  # dice «menos» y se leyó como «más»: ante la duda no se confirma
+        elif a.medida and a.valor is None:     # ¿quedó una cantidad sin leer? Entonces no se puede confirmar sin decirlo
             m = norm(tramo)
             for t in (r"s&p ?\d+|sp\d+|nasdaq \d+|\bq[1-4]\b", r"\b(19|20)\d\d\b"):
                 m = re.sub(t, " ", m)

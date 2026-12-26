@@ -72,7 +72,7 @@ def mercados_del_activo(inst, hasta: str) -> str:
 
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
 BLS = "https://api.bls.gov/publicAPI/v2/timeseries/data/"
-NYFED = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/200.json"
+NYFED = "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/300.json"
 _EEUU_FALLO: dict = {}
 
 

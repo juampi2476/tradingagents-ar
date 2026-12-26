@@ -32,6 +32,8 @@ def pct(x: float, nd: int = 1) -> str:
 
 def plata(x: float, mon: str = "USD") -> str:
     s, a = {"USD": "US$", "ARS": "$", "EUR": "€"}.get(mon, mon), abs(x)
+    if x < 0:
+        return "−" + plata(a, mon)
     if a >= 1e12:
         return f"{s} {num(x / 1e12)} billones"
     if a >= 1e9:
@@ -314,7 +316,9 @@ def _vieja(c: pd.Series, hoy: dt.date) -> list:
 
 def _al(x, f, hoy: dt.date) -> str:
     """Un precio de hoy con la rueda abierta (o de una cripto, que no cierra) no es un cierre."""
-    vivo = pd.Timestamp(f).date() >= hoy and (x.clase in ("cripto", "macro") or bool(_en_curso(x, pd.Series([1.0], index=[pd.Timestamp(f)]), hoy)))
+    if x.clase == "macro":
+        return f"en la cotización del {dia(f)}"
+    vivo = pd.Timestamp(f).date() >= hoy and (x.clase == "cripto" or bool(_en_curso(x, pd.Series([1.0], index=[pd.Timestamp(f)]), hoy)))
     return f"en la última cotización del {dia(f)}" if vivo else f"al cierre del {dia(f)}"
 
 
@@ -646,6 +650,12 @@ def balance(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
         return _res(a, x, neg(e), f"{t.capitalize()} {'vendió' if q == 'ventas' else 'ganó' if v >= 0 else 'perdió'} {plata(abs(v), mon)}.", [d(f"{'Ventas' if q == 'ventas' else 'Resultado neto'}: {plata(v_, mon)} {t_}") for _, _, v_, t_ in rs], "", lim + extra, regla, f"{x.nombre} {n1} {plata(a.valor, a.moneda or mon)}")
     if m == "ganancia":
         g = k.get("ganancia_12m")
+        if a.periodo in ("q", "3m") and k.get("ganancia") is not None:      # «el último trimestre»: se mira ese trimestre
+            t = k["ganancia"]
+            return _res(a, x, neg(V if (t > 0) == (a.signo > 0) else F), f"En el {trimestre} {'ganó' if t > 0 else 'perdió'} {plata(abs(t), mon)}.", [d(f"Resultado neto del trimestre: {plata(t, mon)}")], "", lim, "resultado neto del último trimestre",
+                        f"{x.nombre} {'no ' if a.negada else ''}{'ganó' if a.signo > 0 else 'perdió'} plata en el último trimestre")
+        if a.periodo and a.periodo not in ("1a", "ytd", "q", "3m"):
+            return _res(a, x, N, "Comprobamos el último trimestre o los últimos 12 meses. De ese período no tenemos el dato.")
         if g is None:
             return _sin_balance(a, x)
         e = V if (g > 0) == (a.signo > 0) else F
@@ -714,12 +724,16 @@ def panel_valuacion(x: Activo) -> dict | None:
     g1, g0, v1, v0 = (k.get(z) for z in ("ganancia", "ganancia_hace_un_ano", "ventas", "ventas_hace_un_ano"))
     crece = lambda b, a: pct((b / a - 1) * 100) if a and b is not None and a > 0 else "sin dato"  # noqa: E731
     filas = [["P/E de hoy", num(pe, 1) if pe else "no se calcula: pierde plata" if (k.get("ganancia_12m") or 0) < 0 else "sin dato"], ["Su P/E habitual", num(h, 1) if h else "sin dato"],
-             ["P/E de su sector", f"{num(med, 1)} (mediana de {', '.join(n for n, _ in pares)})" if med else "sin comparables suficientes"], ["Ganancias contra un año atrás", crece(g1, g0)], ["Ventas contra un año atrás", crece(v1, v0)],
+             ["P/E de otras de su sector", f"{num(med, 1)} (mediana de {', '.join(n for n, _ in pares)})" if med else "sin comparables suficientes"], ["Ganancias contra un año atrás", crece(g1, g0)], ["Ventas contra un año atrás", crece(v1, v0)],
              ["Margen neto", num(k["ganancia_12m"] / k["ventas_12m"] * 100, 1) + "%" if k.get("ganancia_12m") is not None and k.get("ventas_12m") else "sin dato"],
              ["Deuda y caja", f"{plata(k['deuda'], k.get('moneda', 'USD'))} y {plata(k['caja'], k.get('moneda', 'USD'))}" if k.get("deuda") is not None and k.get("caja") is not None else "sin dato"]]
     ojo = ["El P/E mira lo que ganó, no lo que va a ganar.", "Un P/E bajo puede ser porque el mercado espera que gane menos.", "Cada sector tiene un P/E distinto."]
     if k.get("aviso"):
         ojo.insert(0, f"La ganancia de este año no es normal ({k['aviso']}).")
+    if k.get("moneda") == "ARS":
+        ojo.insert(0, "El balance está en pesos: las subas incluyen la inflación.")
+    if k.get("viejo"):
+        ojo.insert(0, "Puede haber un balance más nuevo que todavía no tenemos.")
     return {"filas": filas, "ojo": ojo, "fecha": dia(k["cierre"]) if k.get("cierre") is not None else ""}
 
 
@@ -790,7 +804,7 @@ def comparacion(a: Afirmacion, x: Activo, y: Activo, hoy: dt.date) -> dict:
         return _res(a, x, N, "Sus balances están en monedas distintas: no se pueden comparar así.")
     e = V if (k[clave] > q[clave]) == mas else F
     mon = "USD" if clave == "capitalizacion" else k.get("moneda", "USD")
-    return _res(a, x, _invertir(e) if a.negada else e, f"{x.nombre} {n1} {plata(k[clave], mon)} y {y.nombre} {plata(q[clave], mon)}.", [_dato(f"{z.nombre}: {plata(w[clave], mon)}", w.get("cierre"), z) for z, w in ((x, k), (y, q))], "", ["Comparamos el valor total de la empresa, no el precio de cada acción."] if clave == "capitalizacion" else [], "",
+    return _res(a, x, _invertir(e) if a.negada else e, f"{x.nombre} {n1} {plata(k[clave], mon)} y {y.nombre} {plata(q[clave], mon)}.", [_dato(f"{z.nombre}: {plata(w[clave], mon)}", w.get("precio_fecha" if clave == "capitalizacion" else "cierre"), z) for z, w in ((x, k), (y, q))], "", ["Comparamos el valor total de la empresa, no el precio de cada acción."] if clave == "capitalizacion" else [], "",
                 f"{x.nombre} {'vale' if clave == 'capitalizacion' else 'vende' if 'ventas' in clave else 'gana'} {'más' if mas else 'menos'} que {y.nombre}")
 
 
@@ -813,12 +827,19 @@ def macro(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
     es_mensual = bool(re.search(r"mensual|por mes|al mes", n)) or a.periodo[:2] == "m:" or a.periodo in ("1m", "mes")
     if a.signo and a.valor is None:                         # «la inflación bajó»
         serie = anu if (eeuu and not es_mensual) or es_anual else men
-        if x.ticker == "TASA_FED":
+        if a.periodo and not (a.periodo == "1a" and re.search("interanual|anual", n)):      # «bajó este año»: contra cómo empezó el período
+            t = tramo(serie, a.periodo, hoy)
+            if t is None or t[0] == t[1]:
+                return _res(a, x, N, "No tenemos ese dato oficial para todo el período.")
+            serie = serie.loc[[t[0], t[1]]]
+        elif x.ticker == "TASA_FED":
             serie = serie[serie.shift(1) != serie]
+        if len(serie) < 2:
+            return _res(a, x, N, "En lo que tenemos no hubo ningún cambio para comparar.")
         u, p = float(serie.iloc[-1]), float(serie.iloc[-2])
         e = V if abs(u - p) >= .05 and (u > p) == (a.signo > 0) else F
         return _res(a, x, _invertir(e) if a.negada else e, f"Pasó de {num(p, 1 if not x.ticker == 'TASA_FED' else 2)}% a {num(u, 1 if not x.ticker == 'TASA_FED' else 2)}%.", [_dato(f"{num(p)}% en {lab(serie.index[-2])}", serie.index[-2], x), _dato(f"{num(u)}% en {lab(serie.index[-1])}", serie.index[-1], x)], "",
-                    ["Comparamos los dos últimos datos publicados."], "", f"{x.nombre}: {'subió' if a.signo > 0 else 'bajó'}")
+                    ["Comparamos el dato de antes del período con el último publicado." if a.periodo else "Comparamos los dos últimos datos publicados."], "", f"{x.nombre}: {'subió' if a.signo > 0 else 'bajó'}")
     if a.valor is None:
         return _res(a, x, N, "Falta un número en el dato para poder compararlo.")
     a.unidad = "%"

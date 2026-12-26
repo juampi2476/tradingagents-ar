@@ -1,4 +1,4 @@
-"""Chequeá el dato: 229 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
+"""Chequeá el dato: 242 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
 Los datos son sintéticos (tests/mercado_inventado.py): acá se prueba la lectura y la cuenta, no a Yahoo ni a la IA."""
 import collections
 import datetime as dt
@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from tests import mercado_inventado as M
-from tests.datos.afirmaciones import CASOS, CASOS_NUEVOS, CASOS_ULTIMOS
+from tests.datos.afirmaciones import CASOS, CASOS_NUEVOS, CASOS_REALES, CASOS_ULTIMOS
 from tradingagents_ar import afirmaciones as F, chequeo, comprobar as C
 
 LETRA = {"verdadero": "V", "parcial": "P", "falso": "F", "no verificable": "N", "aclarar": "A"}
@@ -30,7 +30,7 @@ def letra(r):
 
 class Etiquetadas(unittest.TestCase):
     def test_todas_las_afirmaciones(self):
-        casos = CASOS + CASOS_NUEVOS + CASOS_ULTIMOS
+        casos = CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES
         self.assertGreaterEqual(len(casos), 100)
         self.assertEqual(len({t for t, *_ in casos}), len(casos), "hay afirmaciones repetidas")
         mal = [(t, e, letra(r)) for t, e, _ in casos for r in [revisar(t)] if letra(r) != e]

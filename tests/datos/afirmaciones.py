@@ -253,3 +253,20 @@ CASOS_ULTIMOS = [
     ("Apple +30% este año", "V", ""),
     ("Apple -30% este año", "F", ""),
 ]
+
+# Encontradas con datos REALES el 26/12/2026 (la primera daba «verdadero» con ventas que crecían 45%): quedan como regresión.
+CASOS_REALES = [
+    ("Apple factura cada vez menos", "F", "crece 8,7%"),
+    ("Tesla factura cada vez menos", "V", "-10,7%"),
+    ("Apple gana cada vez menos plata", "F", "+12%"),
+    ("Tesla gana cada vez menos plata", "V", "-20%"),
+    ("Los ingresos de Apple son cada vez menores", "F", ""),
+    ("Las ganancias de Apple son menores que hace un año", "F", ""),
+    ("Apple factura mucho más", "V", ""),
+    ("Apple vende bastante menos", "F", ""),
+    ("Coca-Cola ganó plata el último trimestre", "V", ""),
+    ("Snap ganó plata el último trimestre", "F", "perdió 100 millones"),
+    ("La Fed bajó la tasa este año", "N", "la serie inventada empieza en mayo: no cubre el año"),
+    ("La Fed subió la tasa en los últimos 6 meses", "V", "4 a 4,25"),
+    ("La inflación de Argentina bajó en el último mes", "V", "2,2 a 1,5"),
+]

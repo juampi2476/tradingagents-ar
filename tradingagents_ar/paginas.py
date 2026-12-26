@@ -48,7 +48,7 @@ def pagina(titulo: str, descripcion: str, cuerpo: str, ruta: str, de: str, prueb
 <header><a class="marca" href="/?de={de}"><span>TA</span>TradingAgents AR</a><nav aria-label="Páginas">{menu}</nav></header>
 <main id="cuerpo">{cuerpo}</main>
 <footer>Información general y experimental. No es asesoramiento financiero ni una recomendación de compra o venta. Los datos pueden tener demoras o errores.<br><a href="/terminos">Términos</a> · <a href="/privacidad">Privacidad</a></footer>
-<script src="{_archivo('paginas.js')}" defer></script>{f'<script src="{_archivo(js)}" defer></script>' if js else ""}</body></html>""", headers={"cache-control": "public, max-age=300"})
+<script src="{_archivo('paginas.js')}" defer></script>{f'<script src="{_archivo(js)}" defer></script>' if js else ""}</body></html>""", headers={"cache-control": "public, max-age=60"})
 
 
 def boton(texto: str, a: str) -> str:

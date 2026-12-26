@@ -74,6 +74,16 @@ def _cambio(c, dias: int | None, desde=None):
     return round((float(c.iloc[-1]) / float(antes.iloc[-1]) - 1) * 100, 2) if len(antes) else None
 
 
+SECTORES = {"technology": "tecnología", "financial_services": "bancos y finanzas", "healthcare": "salud", "consumer_cyclical": "consumo", "communication_services": "comunicaciones", "consumer_defensive": "consumo básico",
+            "industrials": "industria", "energy": "energía", "utilities": "servicios públicos", "realestate": "inmuebles", "basic_materials": "materiales"}
+
+
+def _en_castellano(t: str) -> str:
+    for a, b in SECTORES.items():
+        t = re.sub(rf"\b{a}\b", b, t)
+    return re.sub(r"(\d)\.(\d+%)", r"\1,\2", t).replace(", tracking error", ". Se aparta")
+
+
 def _numeros_de(ticker: str, inst, clase: str, hoy: dt.date) -> dict | None:
     """Los números de base según qué es: una empresa tiene balances; un fondo, composición y costo; una cripto o el oro, nada de eso."""
     if clase in ("empresa", "argentina"):
@@ -82,8 +92,9 @@ def _numeros_de(ticker: str, inst, clase: str, hoy: dt.date) -> dict | None:
         return {"titulo": "Los números de la empresa", "filas": p["filas"], "fecha": p["fecha"] and f"Balance cerrado el {p['fecha']}", "ojo": p["ojo"]} if p else None
     if clase in ("etf", "oro"):
         from .datos.contexto import ficha_fondo
-        L = [x[2:].split(": ", 1) for x in ficha_fondo(inst, hoy.isoformat()).splitlines() if x.startswith("- ") and "decilo" not in x and "No calculamos" not in x]
-        return {"titulo": "Qué tiene adentro el fondo", "filas": [x for x in L if len(x) == 2], "fecha": f"Datos al {hoy:%d/%m/%Y}", "ojo": []} if L else None
+        L = [x[2:].split(": ", 1) for x in ficha_fondo(inst, hoy.isoformat()).splitlines() if x.startswith("- ") and not re.search("decilo|No calculamos|sin datos suficientes", x)]
+        L = [[{"Sectores (nombres de Yahoo)": "Sectores"}.get(k[0]) or ("Contra el índice que copia, en un año" if k[0].startswith("Contra su índice") else k[0]), _en_castellano(k[1])] for k in L if len(k) == 2]
+        return {"titulo": "Qué tiene adentro el fondo", "filas": L, "fecha": f"Datos al {hoy:%d/%m/%Y}", "ojo": []} if L else None
     return None
 
 
