@@ -669,7 +669,7 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
         f"Revisá la cartera una vez por mes, pero operá solo los activos que se alejen más de {banda * 100:.0f} puntos del objetivo. "
         "Rebalancear de más es pagar comisiones por ruido.",
         "Volvé a correr el backtest cada 3 meses: si otro método pasa a ser mejor y estable, el plan cambia solo.",
-        "Antes de cada compra grande, pedile el análisis a los agentes (botón 🔍): si recomiendan VENDER con confianza alta, "
+        "Antes de cada compra grande, pedile el análisis a los agentes (botón 🔍): si la evaluación muestra una señal desfavorable, "
         "esperá o comprá en partes.",
         "Seguí con ⭐ los activos del plan para que te llegue el avance cada semana por mail.",
         "Medí el resultado en dólares CCL, no en pesos.",

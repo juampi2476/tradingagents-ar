@@ -8,7 +8,7 @@ Solución (Black-Litterman, citado en López de Prado et al. 2025):
 1) Punto de partida: los retornos que harían razonable TU cartera actual ("equilibrio inverso").
 2) Ajustes ("vistas"), cada uno con su confianza:
    - Valuación contra su historia larga (de lo que replica: bitcoin desde hace 10 años, no el CEDEAR).
-   - La recomendación de los agentes de TradingAgents, si analizaste el activo hace poco.
+   - La evaluación anual de los agentes es informativa: no se usa como vista de retorno sin calibración.
    - Tu propia expectativa, si la cargás.
 3) El modelo combina todo y devuelve un retorno esperado por activo, explicado.
 """
@@ -126,7 +126,7 @@ def calcular(valuacion_cartera: dict, hasta: str, tasa_libre: float = 0.04, vist
     """Retorno esperado por activo con Black-Litterman y la explicación de cada parte.
 
     vistas_usuario: {ticker: {"retorno": 30 (en % anual USD), "confianza": "media"}}
-    analisis_agentes: {ticker: {"decision": "COMPRAR", "confianza": 0.7, "fecha": "..."}}
+    analisis_agentes: evaluación anual informativa, nunca cambia los retornos ni las covarianzas.
     """
     vistas_usuario = vistas_usuario or {}
     analisis_agentes = analisis_agentes or {}
@@ -170,15 +170,11 @@ def calcular(valuacion_cartera: dict, hasta: str, tasa_libre: float = 0.04, vist
             c = 0.4
             filas_P.append(i); Q.append(pi[i] + inc); omega.append((1 - c) / c * TAU * sig2[i])
             fuentes[t].append({"fuente": "valuación", "vista": round((pi[i] + inc + tasa_libre) * 100, 1), "confianza": c})
+        # Un puntaje direccional no estima retorno esperado ni una probabilidad.
+        # No se convierte en una vista Black-Litterman, ni siquiera para el plazo anual.
         a = analisis_agentes.get(t)
-        if a and a.get("decision"):
-            signo = {"COMPRAR": 1, "LARGO": 1, "VENDER": -1, "CORTO": -1}.get(a["decision"], 0)
-            conf = float(a.get("confianza") or 0.5)
-            inc = signo * 0.15 * conf
-            c = max(0.1, min(0.7, conf * 0.7))
-            filas_P.append(i); Q.append(pi[i] + inc); omega.append((1 - c) / c * TAU * sig2[i])
-            fuentes[t].append({"fuente": f"agentes ({a['decision']})", "vista": round((pi[i] + inc + tasa_libre) * 100, 1), "confianza": c,
-                               "fecha": a.get("fecha")})
+        if a and a.get("plazo") == "1a" and a.get("decision") in ("COMPRAR", "MANTENER", "VENDER"):
+            f["agente_informativo"] = {**a, "incorporado": False}
         u = vistas_usuario.get(t)
         if u and u.get("retorno") is not None and str(u.get("retorno")).strip() != "":
             c = CONFIANZA_USUARIO.get(u.get("confianza", "media"), 0.5)
@@ -232,6 +228,8 @@ def _explicar(f: dict) -> str:
     partes.append(f"Partiendo de tu cartera, el modelo le asignaba {_n(f['partida'])} % anual; "
                   + (f"con {vistas}" if vistas else "sin otras vistas")
                   + f" queda en {_n(f['esperado'])} % anual en dólares.")
+    if f.get("agente_informativo"):
+        partes.append("La evaluación anual de los agentes es informativa: no modifica el retorno esperado porque no tiene calibración estadística.")
     if f["clase"] == "apalancado":
         partes.append("Ojo: es apalancado diario; con volatilidad alta pierde valor aunque el índice termine igual.")
     return " ".join(partes)

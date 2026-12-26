@@ -67,7 +67,7 @@ PLANTILLAS = {
     "ta_analisis_listo": {
         "texto": ("✅ Terminó el análisis de {{1}}: {{2}}\n\nInforme completo: {{3}}\n\n"
                   "Sistema experimental de agentes de IA, no es asesoramiento financiero."),
-        "ejemplo": ["AAPL", "MANTENER, exposición 40%, confianza 70%.",
+        "ejemplo": ["AAPL", "MANTENER, exposición 40%, confianza no calibrada.",
                     "https://tradingagents-ar.onrender.com/?r=ejemplo"],
     },
 }
@@ -440,9 +440,9 @@ def aviso_analisis(email: str | None, res: dict, url: str) -> tuple[bool, str] |
                  f"En otros plazos: {otros}\n\nInforme completo: {url}\nEs una evaluación de la página, no una predicción. No es "
                  "asesoramiento financiero.")
         return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)
-    corto = f"{d['decision']}, exposición {d['exposicion']:.0%}, confianza {d['confianza']:.0%}."
+    corto = f"{d['decision']}, exposición {d['exposicion']:.0%}, confianza no calibrada."
     largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n{titulo(d)} · exposición {d['exposicion']:.0%} · "
-             f"confianza {d['confianza']:.0%}\n{_largo_plazo(d)}Stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · "
+             f"confianza no calibrada\n{_largo_plazo(d)}Stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · "
              f"horizonte {d['horizonte_dias']} días\n\n{str(d.get('resumen', ''))[:700]}\n\nInforme completo: {url}\n"
              "No es asesoramiento financiero.")
     return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)

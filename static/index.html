@@ -1642,7 +1642,7 @@ input[type=radio],input[type=checkbox]{width:16px!important;height:16px!importan
             <button class="btn2" id="saBtn" onclick="guardarVistas()">💾 Guardar y recalcular</button>
             <span class="nota" style="margin:0;line-height:1.5">"Tu expectativa" es el retorno anual en dólares que creés que va a tener (por ejemplo 30). "Mínimo" es el peso que nunca querés bajar (por ejemplo 15 %). Las dos son opcionales.</span>
           </div>
-          <div class="nota" style="line-height:1.6">Cómo se calcula (modelo Black-Litterman): parte de los retornos que harían razonable tu cartera actual y los ajusta con 1) qué tan caro o barato está cada activo contra su <b>tendencia de hasta 10 años</b> de lo que replica (bitcoin para IBIT, el Nasdaq para QQQ…), 2) la recomendación de los agentes si lo analizaste en los últimos 30 días y 3) tu expectativa. Cada fuente pesa según su confianza.</div>
+          <div class="nota" style="line-height:1.6">Cómo se calcula (modelo Black-Litterman): parte de los retornos que harían razonable tu cartera actual y los ajusta con 1) qué tan caro o barato está cada activo contra su <b>tendencia de hasta 10 años</b> de lo que replica (bitcoin para IBIT, el Nasdaq para QQQ…), 2) tu expectativa. La evaluación anual de los agentes se muestra solo como referencia: no cambia los retornos hasta contar con calibración estadística. La valuación por tendencia es un supuesto, no valor intrínseco.</div>
         </div>
         <div class="err" id="saErr"></div>
       </div>
@@ -2258,7 +2258,7 @@ Es una estimación, no una promesa: el futuro puede ser peor que todo el pasado 
       <div class="card">
         <div class="ctit"><h4>⭐ Seguir un activo <button type="button" class="edu-help" data-edu-topic="seguimiento" aria-label="Abrir tutorial">?</button></h4></div>
         <p class="sub" style="margin-top:0;line-height:1.55">Anotá tu estrategia y cada semana los agentes vuelven a analizar el activo teniéndola en cuenta, comparan con el análisis anterior y te mandan el avance por mail.</p>
-        <div class="fila"><div><label for="sTk">Ticker</label><input id="sTk" list="lista" placeholder="AAPL" style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div><div><label for="sTipo">Tipo</label><select id="sTipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option></select></div></div>
+        <div class="fila"><div><label for="sTk">Ticker</label><input id="sTk" list="lista" placeholder="AAPL" style="text-transform:uppercase;font-family:JetBrains Mono,monospace"></div><div><label for="sTipo">Tipo</label><select id="sTipo"><option value="">Detectar</option><option value="cedear">CEDEAR</option><option value="local">Acción local</option><option value="futuro">Futuro Rofex</option><option value="exterior">Exterior / cripto</option><option value="bono">Bono / letra</option></select></div></div>
         <label for="sEst">Tu estrategia (opcional)</label>
         <textarea id="sEst" rows="3" placeholder="Ej.: Compré a $27.000, quiero sumar si baja de $25.000 y tomar ganancia arriba de $33.000. Horizonte 6 meses."></textarea>
         <button class="btn" id="segBtn" onclick="seguirNuevo()">⭐ Seguir</button>
@@ -2709,7 +2709,7 @@ function mostrar(res, mail){
   $("#rMail").innerHTML = mail ? `<span class="mailok ${mail.ok ? "si" : "no"}">${mail.ok ? "✉️ Informe enviado a tu mail" : "✉️ No se pudo enviar el mail: " + esc(mail.detalle)}</span>` : "";
   $("#linkBtn").style.display = ID ? "" : "none";
   $("#pExp").textContent = Math.round(d.exposicion*100) + "%"; $("#mExp").style.width = d.exposicion*100 + "%";
-  $("#pConf").textContent = Math.round(d.confianza*100) + "%"; $("#mConf").style.width = d.confianza*100 + "%";
+  $("#pConf").textContent = d.confianza_calibrada === true && d.confianza != null ? Math.round(d.confianza*100) + "%" : "No calibrada"; $("#mConf").style.width = d.confianza_calibrada === true && d.confianza != null ? d.confianza*100 + "%" : "0%";
   // los informes nuevos traen los precios ya calculados y controlados; los viejos solo el porcentaje
   const NV = nivelesDe(d), base = d.entrada || R.ultimo, CN = d.original ? "US$" : CUR, EP = d.en_pesos || {}, enP = k => EP[k] ? ` · aprox. $ ${nf(EP[k], 0)} en BYMA` : "", sg = d.decision === "CORTO" ? -1 : 1;
   $("#pStop").textContent = NV[0]; $("#pTp").textContent = NV[1];
@@ -4411,12 +4411,12 @@ async function pfSaber(){
 function pintarSaber(){
   $("#saRes").classList.remove("oculto");
   const G = SABER.guardado || {};
-  $("#saTabla").innerHTML = `<tr><th>Activo</th><th>Qué es</th><th>Caro o barato vs. su historia</th><th>Agentes</th><th>Tu expectativa (% anual USD)</th><th>Mínimo</th><th>Retorno esperado</th></tr>` +
-    SABER.fichas.map((f,i) => { const v = f.valuacion, g = G[f.ticker] || {}, ag = (f.vistas || []).find(x => x.fuente.startsWith("agentes"));
+  $("#saTabla").innerHTML = `<tr><th>Activo</th><th>Qué es</th><th>Caro o barato vs. su historia</th><th>Agentes (1 año, informativo)</th><th>Tu expectativa (% anual USD)</th><th>Mínimo</th><th>Retorno esperado</th></tr>` +
+    SABER.fichas.map((f,i) => { const v = f.valuacion, g = G[f.ticker] || {}, ag = f.agente_informativo;
       const e = v ? ETQ[v.etiqueta] : null;
       return `<tr><td class="t">${esc(f.ticker)}</td><td style="font-family:inherit;text-align:left;font-size:12.5px;max-width:220px">${esc(f.que)}<div class="sub" style="font-size:11px">${esc(f.clase)}${v ? ` · historia de ${nf(v.años,0)} años de ${esc(f.serie)}` : ""}</div></td>
         <td style="font-family:inherit;text-align:left">${v ? `<b style="color:${e[0]}">${e[1]} ${esc(v.etiqueta)}</b><div class="sub" style="font-size:11px">${nf(v.vs_tendencia,0)}% vs. su tendencia · ${nf(v.caida_desde_max,0)}% desde el máximo</div>` : `<span class="sub">sin historia suficiente</span>`}</td>
-        <td style="font-family:inherit">${ag ? `${esc(ag.fuente.replace("agentes ",""))}<div class="sub" style="font-size:11px">${esc(ag.fecha || "")}</div>` : `<button class="mini" onclick="analizarTk('${esc(f.ticker)}')" title="Correr el análisis de los agentes">🔍 analizar</button>`}</td>
+        <td style="font-family:inherit">${ag ? `${esc(ag.decision)}<div class="sub" style="font-size:11px">${esc(ag.fecha || "")}</div>` : `<button class="mini" onclick="analizarTk('${esc(f.ticker)}')" title="Correr el análisis de los agentes">🔍 analizar</button>`}</td>
         <td style="white-space:nowrap"><input class="vr" data-t="${esc(f.ticker)}" value="${g.vista ? nf(g.vista.retorno,0) : ""}" placeholder="—" inputmode="decimal" style="width:64px;padding:6px;font-size:12.5px;text-align:right">
           <select class="vc" data-t="${esc(f.ticker)}" style="width:auto;padding:6px;font-size:12px">${["baja","media","alta"].map(c => `<option value="${c}" ${(g.vista?.confianza || "media") === c ? "selected" : ""}>confianza ${c}</option>`).join("")}</select></td>
         <td><input class="vm" data-t="${esc(f.ticker)}" value="${g.minimo ? nf(g.minimo,0) : ""}" placeholder="—" inputmode="decimal" style="width:56px;padding:6px;font-size:12.5px;text-align:right"> %</td>

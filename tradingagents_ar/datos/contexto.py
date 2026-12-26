@@ -194,7 +194,15 @@ def clase_de(inst) -> str:
         return "oro"
     if inst.tipo == "local":
         return "argentina"
-    return "etf" if fundamentales.perfil(inst).get("etf") else "empresa"
+    # Los ETF conocidos no dependen de que la fuente de perfiles esté disponible.
+    from ..expectativas import META
+    meta = META.get(inst.yahoo_externo or inst.ticker)
+    if meta and meta[2] in ("índice", "sector", "apalancado"):
+        return "etf"
+    try:
+        return "etf" if fundamentales.perfil(inst).get("etf") else "empresa"
+    except Exception:  # noqa: BLE001
+        return "empresa"
 
 
 def numeros(inst, hasta: str) -> dict:
@@ -209,7 +217,8 @@ def numeros(inst, hasta: str) -> dict:
     if len(s) > 210:
         dist = s.iloc[-1] / s.tail(200).mean() - 1
         sd = float(np.log(s).diff().ewm(span=60).std().iloc[-1])
-        out["spy"] = {"dist": float(dist * 100), "z": float(dist / (sd * 200 ** .5))}
+        if np.isfinite(sd) and sd > 1e-10:
+            out["spy"] = {"dist": float(dist * 100), "z": float(dist / (sd * 200 ** .5))}
     t = _cierre("^TNX", hasta)
     if len(t) > 21:
         out["tasa"] = {"nivel": float(t.iloc[-1]), "cambio": float(t.iloc[-1] - t.iloc[-22])}

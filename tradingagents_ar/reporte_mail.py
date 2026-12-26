@@ -221,7 +221,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
             ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
             ["Stop loss", st], ["Objetivo", ob],
-            ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
+            ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", "No calibrada"],
         ]))
     if d.get("contexto"):
         col = {"a favor": "#16a34a", "en contra": "#dc2626"}

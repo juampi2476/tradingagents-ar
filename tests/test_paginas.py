@@ -46,7 +46,9 @@ class Paginas(unittest.TestCase):
         return lambda t, f: {"simbolo": t, "nombre": t, "fecha": fecha, "precio": precio, "plazos": {k: (dec[t] if t in dec else "MANTENER", 50) for k in ("1d", "1s")}}
 
     def test_aciertos_anota_una_vez_y_cierra_en_la_rueda_justa(self):
-        with patch.object(aciertos, "LISTA", ["AAA", "BBB", "CCC"]):
+        with patch.object(aciertos, "LISTA", ["AAA", "BBB", "CCC"]), patch.object(
+            aciertos, "_ahora", return_value=dt.datetime(2026, 12, 28, 20, tzinfo=aciertos.AR)
+        ):
             self.assertEqual(aciertos.anotar("2026-12-28", self._cartel({"AAA": "COMPRAR", "BBB": "VENDER"})), 6)
             self.assertEqual(aciertos.anotar("2026-12-28", self._cartel({"AAA": "VENDER"})), 0)        # no se cambia
         s = pd.Series([100, 103, 90, 95, 97, 98.0], index=pd.to_datetime(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05"]))

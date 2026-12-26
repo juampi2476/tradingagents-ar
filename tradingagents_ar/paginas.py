@@ -62,9 +62,9 @@ def html_chequeo() -> str:
 def html_aciertos() -> str:
     return """<h1>Aciertos</h1><p class="lead">Qué cartel mostramos y qué hizo el precio después. Con los errores incluidos.</p>
 <div class="subtabs" id="pl" role="group" aria-label="Plazo"></div><section id="ra" aria-live="polite"><p class="nota">Cargando…</p></section>
-<section class="card"><h2>Cómo lo medimos</h2><ul><li>Son siempre los mismos 20 activos, todos los días de mercado. No elegimos cuáles mostrar.</li>
-<li>El cartel se anota al cierre del día, antes de saber qué pasa, y no se cambia más.</li><li>COMPRAR acierta si el precio subió. VENDER acierta si bajó. MANTENER no suma ni resta.</li>
-<li>Se mide en dólares, con el activo original y con los dividendos incluidos.</li><li>Al lado ponemos cuántas veces subió cualquiera de la lista. Si acertamos lo mismo que eso, el cartel no agregó nada.</li></ul>
+<section class="card"><h2>Cómo lo medimos</h2><ul><li>Seguimos una lista fija de 20 activos. Si falta un cierre válido, no inventamos un registro.</li>
+<li>Solo registramos el cierre del mismo día después de las 19:30 (Argentina), para dejar margen a la actualización del cierre, con hora y versión. No reconstruimos señales anteriores como prospectivas.</li><li>COMPRAR acierta si el precio subió. VENDER acierta si bajó. MANTENER no suma ni resta.</li>
+<li>Se mide la variación del precio en dólares desde el cierre de referencia; no incluye dividendos, costos ni ejecución de operaciones.</li><li>Comparamos con comprar siempre en los mismos casos direccionales. Los plazos se solapan: porcentajes descriptivos, no prueba de significancia ni rentabilidad.</li></ul>
 <p class="nota">Que algo haya funcionado antes no quiere decir que vuelva a funcionar.</p></section>"""
 
 

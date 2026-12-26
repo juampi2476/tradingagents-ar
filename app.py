@@ -610,7 +610,10 @@ def seguir(p: PedidoSeguir, request: Request):
     t = p.ticker.strip().upper().replace(".BA", "")
     if not RE_TICKER.match(t):
         raise HTTPException(400, "Ticker inválido.")
-    db.seguir(e, t, p.tipo or resolver(t).tipo, (p.estrategia or "").strip()[:2000])
+    if p.tipo not in (None, "", "cedear", "local", "futuro", "exterior", "bono"):
+        raise HTTPException(400, "Tipo inválido.")
+    inst = resolver_analisis(t, p.tipo or None)
+    db.seguir(e, inst.ticker, inst.tipo, (p.estrategia or "").strip()[:2000])
     return estrategias(request)
 
 
@@ -1020,11 +1023,27 @@ def _minimos(pf: dict) -> dict:
 def _expectativas(email: str, pf: dict, v: dict, tasa: float) -> dict:
     vistas = {x["ticker"]: x["vista"] for x in pf["posiciones"] if x.get("vista")}
     agentes = {}
-    for x in pf["posiciones"]:
-        u = db.ultimo_analisis(email, x["ticker"])
-        if u and u.get("creado") and str(u["creado"])[:10] >= (dt.date.fromisoformat(_hoy()) - dt.timedelta(days=30)).isoformat():
-            agentes[x["ticker"]] = {"decision": u["decision"], "confianza": u.get("confianza"), "fecha": str(u["fecha"])[:10], "id": u["id"]}
-    return expect.calcular(v, _hoy(), tasa, vistas, agentes)
+    hoy = dt.date.fromisoformat(_hoy())
+    limite = hoy - dt.timedelta(days=30)
+    # Usa el horizonte anual real del informe (no el cartel seleccionado).
+    # También se exige que corresponda al tipo de instrumento y a la fecha de sus datos.
+    for x in v["posiciones"]:
+        t = x["ticker"]
+        for u in db.historial(email, t, 20):
+            try:
+                fecha = dt.date.fromisoformat(str(u["fecha"])[:10])
+                creado = dt.datetime.fromisoformat(str(u["creado"])).astimezone(dt.timezone(dt.timedelta(hours=-3))).date()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (limite <= fecha <= creado <= hoy) or u.get("tipo") != x.get("tipo"):
+                continue
+            d = (db.leer_analisis(u["id"]) or {}).get("decision") or {}
+            anual = (d.get("plazos") or {}).get("1a")
+            if anual and anual.get("decision") in ("COMPRAR", "MANTENER", "VENDER"):
+                agentes[t] = {"decision": anual["decision"], "puntaje": anual.get("puntaje"), "plazo": "1a",
+                              "fecha": fecha.isoformat(), "id": u["id"]}
+                break
+    return expect.calcular(v, hoy.isoformat(), tasa, vistas, agentes)
 
 
 @app.post("/api/portafolio/expectativas")

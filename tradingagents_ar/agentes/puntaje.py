@@ -1,6 +1,6 @@
 """El puntaje de 0 a 100 que decide el cartel (COMPRAR, MANTENER o VENDER) en cada plazo.
 
-Son cuentas fijas: con los mismos datos da siempre lo mismo y la IA no lo puede cambiar, solo lo explica. Es una evaluación
+Son cuentas fijas: con los mismos datos da siempre lo mismo y la IA no lo puede cambiar, solo lo explica. El puntaje no es una probabilidad. Es una evaluación
 ordenada de los datos, NO una predicción: en las pruebas, reglas de este tipo no mostraron elegir mejor que el azar. Lo que sí se
 comprobó es el rango de movimiento (ver CUANTILES)."""
 from __future__ import annotations
@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pandas as pd
 
-VERSION = "p1"
+VERSION = "p2"
 DEFECTO = "1a"
 # clave: (nombre, ruedas de bolsa, días corridos)
 PLAZOS = {"1d": ("1 día", 1, 1), "1s": ("1 semana", 5, 7), "1m": ("1 mes", 21, 30), "3m": ("3 meses", 63, 91),
@@ -24,7 +24,10 @@ TENDENCIA = {"1d": {"d10": 45, "d50": 35, "rsi": 20}, "1s": {"d10": 35, "d50": 4
              "6m": {"d200": 50, "m12": 50}, "1a": {"d200": 40, "m12": 60}}
 COMPRAR, VENDER = 65, 35
 MIN_RATIO = 1.0
-COSTO = {"exterior": 0.4}          # % ida y vuelta; en BYMA, 1,2 %
+def costo_ida_vuelta(inst, precio: float) -> float:
+    """Mismo supuesto de ejecución que el backtest, expresado en porcentaje ida y vuelta."""
+    from ..backtest import costo_fraccion
+    return round(200 * costo_fraccion(inst, precio), 8)
 # Rango de movimiento. Se mide en desvíos: una mezcla de lo que se movió en las últimas semanas (peso w) y lo que se mueve
 # habitualmente (cinco años). Con solo lo reciente, una empresa en una semana loca daba rangos de un año absurdos (+700%).
 # Percentiles 5, 16, 50, 84 y 95 sobre 334 empresas de EE.UU. Calibrado con 2010-2018 y controlado con 2019-2026: el precio terminó entre
@@ -71,12 +74,20 @@ def _dato(id_, nombre, valor, puntos, peso, porque) -> dict:
 
 def medir(c: pd.Series, siete: bool = False, larga: pd.Series | None = None) -> dict:
     """Todo lo que se saca de la serie de cierres, menos lo que depende del precio de hoy (para poder probar otros precios)."""
-    c = c.dropna()
+    c = pd.to_numeric(c, errors="coerce").dropna().sort_index()
+    if len(c) < 60 or not np.isfinite(c).all() or (c <= 0).any():
+        raise ValueError("No hay al menos 60 cierres positivos y finitos para calcular una evaluación confiable.")
     r = np.log(c).diff()
     s1 = float(r.ewm(span=30, min_periods=20).std().iloc[-1])
     lento = float(r.ewm(span=60, min_periods=20).std().iloc[-1])
-    lg = larga.dropna() if larga is not None else c
+    if not all(math.isfinite(v) and v > 1e-10 for v in (s1, lento)):
+        raise ValueError("Los precios recientes no tienen variación suficiente para estimar tendencia y riesgo. No se emitió una señal.")
+    lg = pd.to_numeric(larga, errors="coerce").dropna().sort_index() if larga is not None else c
+    if not np.isfinite(lg).all() or (lg <= 0).any():
+        lg = c
     habitual = float(np.log(lg if len(lg) > len(c) else c).diff().tail(1825 if siete else 1250).std())
+    if not math.isfinite(habitual) or habitual <= 1e-10:
+        habitual = lento
     ant = c.iloc[:-1]
     def media(n):
         return float(ant.tail(n - 1).sum()) / n if len(c) >= n else None      # + precio/n = media de n ruedas
@@ -98,7 +109,7 @@ def desvio(m: dict, plazo: str) -> float:
 def _rsi(previos: list, precio: float, n: int = 14) -> float:
     d = pd.Series(previos + [precio]).diff()
     a, b = (x.ewm(alpha=1 / n, adjust=False, min_periods=n).mean().iloc[-1] for x in (d.clip(lower=0), -d.clip(upper=0)))
-    return 100.0 if b == 0 else 100 - 100 / (1 + a / b)
+    return (50.0 if a == 0 else 100.0) if b == 0 else 100 - 100 / (1 + a / b)
 
 
 def _tendencia(m: dict, plazo: str, precio: float) -> list:

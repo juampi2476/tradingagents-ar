@@ -30,6 +30,8 @@ def reunir(inst, d: dict, fecha: str) -> dict:
     """Los números que necesita el puntaje, de las mismas fuentes que leen los agentes."""
     orig, local = d.get("original") or {}, d.get("df")
     larga = pd.Series(dtype=float)
+    if not orig and (local is None or local.empty):
+        raise ValueError(f"No encontré precios para {inst.ticker}.")
     if orig:
         c, moneda = orig["df"]["Close"].dropna(), "US$"
         factor = mercado.factor_pesos(local, orig["df"], inst.ticker)
@@ -37,23 +39,30 @@ def reunir(inst, d: dict, fecha: str) -> dict:
         c, moneda, factor = local["Close"].dropna(), "$" if inst.tipo == "local" else SIMBOLOS.get(inst.moneda, inst.moneda), None
         if inst.tipo == "local":        # sin acción en Nueva York: se mide en dólares y se muestra en pesos de hoy
             usd = mercado.serie_en_usd(local, fecha)
-            if len(usd) > 60:
-                k = float(c.iloc[-1] / usd.iloc[-1])
-                c = usd * k
-                try:
-                    larga = mercado.serie_en_usd(mercado.precios(inst.yahoo_local, fecha, 800), fecha) * k
-                except Exception:  # noqa: BLE001
-                    pass
+            if len(usd) < 60 or usd.index[-1] != c.index[-1]:
+                raise ValueError(f"No hay cobertura reciente y suficiente de dólar CCL para {inst.ticker}. "
+                                 "No se emite una señal en pesos que pueda confundir la inflación con una suba.")
+            k = float(c.iloc[-1] / usd.iloc[-1])
+            c = usd * k
+            try:
+                larga = mercado.serie_en_usd(mercado.precios(inst.yahoo_local, fecha, 800), fecha) * k
+            except Exception:  # noqa: BLE001
+                pass
     if len(c) < 60:
         raise ValueError(f"{inst.ticker} tiene muy poca historia ({len(c)} ruedas) para evaluarlo: hacen falta al menos 60.")
     sim = orig.get("simbolo") or inst.yahoo_local or ""
     try:
         ctx = contexto.numeros(inst, fecha)
     except Exception:  # noqa: BLE001
-        ctx = {"clase": "empresa"}
+        ctx = {"clase": contexto.clase_de(inst)}
     fondo = contexto.serie_de_fondo(inst)[0]
     larga = contexto._cierre(fondo, fecha, 365 * 6) if fondo else larga
-    ins = {"serie": S.medir(c, sim.endswith("-USD"), larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
+    siete = sim.endswith("-USD")
+    # Un ETF negociado en bolsa tiene ruedas, aunque su subyacente cripto opere 24/7.
+    # Muestrear la referencia larga en días hábiles antes de mezclar volatilidades.
+    if not siete and fondo and fondo.endswith("-USD") and len(larga):
+        larga = larga[larga.index.dayofweek < 5]
+    ins = {"serie": S.medir(c, siete, larga), "contexto": ctx, "fundamentos": _balances(inst, fecha, ctx["clase"]),
            "moneda": moneda, "factor_pesos": factor, "clase": ctx["clase"]}
     ins["riesgo"] = S.riesgo(larga if len(larga) > 200 else c, contexto._cierre("SPY", fecha, 365 * 6), ins, {"datos": _otros_riesgos(inst, local, fondo, fecha, ctx["clase"])})
     # la serie larga tiene que ser del mismo precio que se muestra arriba
@@ -85,7 +94,7 @@ def _otros_riesgos(inst, local, fondo, fecha, clase) -> list:
 def calcular(inst, d: dict, fecha: str) -> dict:
     """Los seis plazos ya decididos, más el riesgo. Sin IA."""
     ins = reunir(inst, d, fecha)
-    costo = S.COSTO.get(inst.tipo, 1.2)
+    costo = S.costo_ida_vuelta(inst, ins["serie"]["ultimo"])
     plazos = {}
     for k in S.PLAZOS:
         p = S.un_plazo(ins, k, costo)
@@ -101,7 +110,9 @@ def calcular(inst, d: dict, fecha: str) -> dict:
             que = "No pudimos calcular con confianza si está cara o barata (sus balances están en otra moneda, incompletos o con ganancias fuera de lo común)"
         nota = f"{que}: el puntaje sale sin {' ni '.join(x.lower() for x in falta)}. Lo que falta no suma ni resta: su peso se reparte entre lo demás."
     if inst.tipo == "local" and not d.get("original"):
-        nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL, para que la inflación no engañe, y se muestran en pesos de hoy."
+        nota = (nota + " " if nota else "") + "Los cálculos se hacen en dólares CCL (con cobertura reciente), y se muestran en pesos de hoy."
+    if inst.es_exterior and ins["clase"] == "cripto" and not inst.ticker.endswith("-USD"):
+        nota = (nota + " " if nota else "") + "Los niveles corresponden al ETF; la referencia histórica de riesgo es el criptoactivo, muestreado en días hábiles."
     return {"plazos": plazos, "riesgo": ins["riesgo"], "historia": ins["historia"], "nota": nota, "moneda": ins["moneda"], "factor_pesos": ins["factor_pesos"], "precio": ins["serie"]["ultimo"],
             "clase": ins["clase"]}
 
@@ -184,7 +195,8 @@ def armar(cal: dict, plazo: str, j: dict | None) -> dict:
          "moneda": cal["moneda"], "factor_pesos": f, "precio": cal["precio"], "clase": cal["clase"], "contexto": {k: {**v, "texto": limpiar(v.get("texto"))} for k, v in (D._contexto(j.get("contexto")) or {}).items()},
          "porque": {k: t for k in [x["id"] for x in p["partes"]] + ["riesgo"] if (t := limpiar(riesgo_sin_puntaje(pq.get(k)) if k == "riesgo" else _sin_ccl(pq.get(k)) if cal["clase"] != "argentina" else str(pq.get(k) or "")))}, "mirar": [limpiar(x) for x in _lista(j.get("mirar"))],
          "resumen": _resumen(j.get("resumen"), p["resumen"]), "horizonte_dias": p["dias"],
-         "confianza": round(max(p["puntaje"], 100 - p["puntaje"]) / 100, 2), "niveles": p["decision"] == "COMPRAR",
+         "confianza": None, "confianza_calibrada": False, "version_puntaje": S.VERSION,
+         "niveles": p["decision"] == "COMPRAR",
          "entrada": p.get("entrada"), "stop": p.get("stop"), "objetivo": p.get("objetivo"), "ratio": p.get("ratio"),
          "stop_loss_pct": p.get("stop_pct", 0.0), "take_profit_pct": p.get("objetivo_pct", 0.0), "controles": [],
          # con este tamaño, si se toca el stop se pierde cerca de 1% del capital

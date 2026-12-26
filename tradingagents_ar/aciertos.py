@@ -2,8 +2,8 @@
 
 Para que sea justo:
 - La lista de activos es fija y se anota TODOS los días de mercado, sin elegir: no se puede mostrar solo lo que salió bien.
-- El cartel se anota antes de saber qué pasa y no se corrige nunca.
-- El resultado se mide en dólares con el activo original, desde el cierre del día anotado y a las ruedas exactas de cada plazo.
+- Solo se anota el cierre del mismo día, con hora y versión; jamás se reconstruyen señales anteriores.
+- Se mide la dirección del precio en dólares desde el cierre de referencia; no es una rentabilidad ejecutable ni incluye dividendos.
 - Al lado va siempre la vara: cuántas veces subió cualquiera de la lista. Sin eso, un porcentaje de aciertos no dice nada.
 El cartel es el mismo puntaje fijo de los análisis (agentes/puntaje.py): acá no interviene la IA ni datos de usuarios.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import math
 
 from . import db
 
@@ -28,12 +29,29 @@ def iniciar():
         return
     db.ejecutar("""CREATE TABLE IF NOT EXISTS aciertos (
         ticker TEXT, fecha TEXT, plazo TEXT, simbolo TEXT, nombre TEXT, decision TEXT, puntaje INTEGER, precio REAL,
-        cierre TEXT, final_pct REAL, anotado TEXT, PRIMARY KEY (ticker, fecha, plazo))""")
+        cierre TEXT, final_pct REAL, anotado TEXT, prospectivo INTEGER DEFAULT 0, version TEXT,
+        PRIMARY KEY (ticker, fecha, plazo))""")
+    db._agregar_columna("aciertos", "prospectivo", "INTEGER DEFAULT 0")
+    db._agregar_columna("aciertos", "version", "TEXT")
     _LISTO = True
 
 
+def _ahora() -> dt.datetime:
+    return dt.datetime.now(AR)
+
+
 def hoy() -> str:
-    return dt.datetime.now(AR).date().isoformat()
+    return _ahora().date().isoformat()
+
+
+def _version() -> str:
+    from .agentes.puntaje import VERSION
+    return VERSION
+
+
+def _ventana(ahora: dt.datetime, fecha: str) -> bool:
+    return (ahora.date().isoformat() == fecha and ahora.weekday() < 5
+            and ahora.time() >= dt.time(19, 30))
 
 
 def nombre_corto(inst) -> str:
@@ -72,22 +90,42 @@ def _mercado_abierto(ahora: dt.datetime) -> bool:
 
 
 def anotar(fecha: str | None = None, cartel=cartel_de) -> int:
-    """Anota los carteles del último cierre. Si ya estaban, no los toca."""
+    """Solo el cierre de hoy, efectivamente anotado hoy. Sin backfill."""
+    from .agentes.puntaje import PLAZOS
     iniciar()
     n, fecha = 0, fecha or hoy()
+    if not _ventana(_ahora(), fecha):
+        return 0
+    version = _version()
     for t in LISTA:
+        if not _ventana(_ahora(), fecha):
+            break
+        existentes = db.ejecutar("SELECT plazo FROM aciertos WHERE ticker=? AND fecha=?", (t, fecha), todos=True)
+        if {r["plazo"] for r in existentes} >= set(PLAZOS):
+            continue
         try:
             c = cartel(t, fecha)
-        except Exception as e:  # noqa: BLE001 — uno que falle no frena al resto
+        except Exception as e:  # noqa: BLE001
             LOG.warning("aciertos: %s: %s", t, e)
             continue
-        if not c or (dt.date.fromisoformat(fecha) - dt.date.fromisoformat(c["fecha"])).days > 5:
+        if not c or c.get("fecha") != fecha:
+            continue
+        try:
+            precio = float(c["precio"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if not math.isfinite(precio) or precio <= 0:
             continue
         for k, (dec, pts) in c["plazos"].items():
+            hora = _ahora()
+            if not _ventana(hora, fecha):
+                break
+            if k not in PLAZOS or dec not in ("COMPRAR", "MANTENER", "VENDER") or not math.isfinite(pts) or not 0 <= pts <= 100:
+                continue
             n += bool(db.ejecutar(
-                "INSERT INTO aciertos (ticker, fecha, plazo, simbolo, nombre, decision, puntaje, precio, anotado) VALUES (?,?,?,?,?,?,?,?,?) "
-                "ON CONFLICT (ticker, fecha, plazo) DO NOTHING RETURNING ticker",
-                (t, c["fecha"], k, c["simbolo"], c["nombre"], dec, int(pts), c["precio"], db.ahora()), uno=True))
+                "INSERT INTO aciertos (ticker, fecha, plazo, simbolo, nombre, decision, puntaje, precio, anotado, prospectivo, version) "
+                "VALUES (?,?,?,?,?,?,?,?,?,1,?) ON CONFLICT (ticker, fecha, plazo) DO NOTHING RETURNING ticker",
+                (t, fecha, k, c["simbolo"], c["nombre"], dec, int(pts), precio, hora.astimezone(dt.timezone.utc).isoformat(), version), uno=True))
     return n
 
 
@@ -97,12 +135,13 @@ def _serie(simbolo: str, desde: str, hasta: str):
 
 
 def cerrar(fecha: str | None = None, serie=_serie) -> int:
-    """Le pone el resultado a los que ya cumplieron su plazo. Las dos puntas salen de la misma serie, ajustada por dividendos."""
+    """Cierra registros prospectivos de la versión actual; variación del precio, no rentabilidad total."""
     from .agentes.puntaje import PLAZOS
     iniciar()
     fecha, n = fecha or hoy(), 0
     tope = {k: (dt.date.fromisoformat(fecha) - dt.timedelta(days=max(1, int(v[1] * 1.38)))).isoformat() for k, v in PLAZOS.items()}
-    abiertos = [a for a in db.ejecutar("SELECT ticker, simbolo, fecha, plazo FROM aciertos WHERE final_pct IS NULL", todos=True) if a["fecha"] <= tope[a["plazo"]]]
+    abiertos = [a for a in db.ejecutar("SELECT ticker, simbolo, fecha, plazo FROM aciertos WHERE final_pct IS NULL AND prospectivo=1 AND version=?",
+                                     (_version(),), todos=True) if a["plazo"] in tope and a["fecha"] <= tope[a["plazo"]]]
     for sim in {a["simbolo"] for a in abiertos}:
         mios = [a for a in abiertos if a["simbolo"] == sim]
         try:
@@ -110,34 +149,33 @@ def cerrar(fecha: str | None = None, serie=_serie) -> int:
         except Exception as e:  # noqa: BLE001
             LOG.warning("aciertos: %s: %s", sim, e)
             continue
+        s = s.sort_index().loc[:fecha]
+        s = s[~s.index.duplicated(keep="last")]
         dias = [x.date().isoformat() for x in s.index]
         for a in mios:
             if a["fecha"] not in dias:
                 continue
             i, fin = dias.index(a["fecha"]), dias.index(a["fecha"]) + PLAZOS[a["plazo"]][1]
             if fin < len(dias):
-                db.ejecutar("UPDATE aciertos SET cierre=?, final_pct=? WHERE ticker=? AND fecha=? AND plazo=?",
-                            (dias[fin], round((float(s.iloc[fin]) / float(s.iloc[i]) - 1) * 100, 2), a["ticker"], a["fecha"], a["plazo"]))
+                entrada, salida = float(s.iloc[i]), float(s.iloc[fin])
+                if not all(math.isfinite(v) and v > 0 for v in (entrada, salida)):
+                    continue
+                db.ejecutar("UPDATE aciertos SET cierre=?, final_pct=? WHERE ticker=? AND fecha=? AND plazo=? AND final_pct IS NULL AND prospectivo=1 AND version=?",
+                            (dias[fin], round((salida / entrada - 1) * 100, 2), a["ticker"], a["fecha"], a["plazo"], _version()))
                 n += 1
     return n
 
 
 def tarea() -> str:
-    """Una vez por cierre de mercado. Devuelve qué hizo."""
+    """Solo registra durante la ventana de cierre; reintenta faltantes sin inventarlos."""
     iniciar()
-    ahora = dt.datetime.now(AR)
-    if _mercado_abierto(ahora):
-        return "mercado abierto"
-    # el cierre de hoy cuenta desde las 18:15; antes de las 10:30 es el de ayer
-    clave = (ahora if ahora.time() >= dt.time(18, 15) else ahora - dt.timedelta(days=1)).date().isoformat()
-    t = db.leer_tarea("aciertos") or {}
-    if t.get("estado") == clave:
-        return "ya estaba"
-    n, c = anotar(ahora.date().isoformat()), cerrar(ahora.date().isoformat())
-    # si no salió ninguno (sin datos), se reintenta en la próxima vuelta
-    if n or db.ejecutar("SELECT 1 AS x FROM aciertos WHERE anotado>?", ((dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=4)).isoformat(),), uno=True):
-        db.marcar_tarea("aciertos", clave)
-    return f"{n} anotados, {c} cerrados"
+    ahora = _ahora()
+    fecha = ahora.date().isoformat()
+    if not _ventana(ahora, fecha):
+        return "no toca"
+    n = anotar(fecha)
+    c = cerrar(fecha)
+    return f"{n} anotados, {c} cerrados" if n or c else "ya estaba"
 
 
 # ------------------------------------------------------------------ lo que se muestra
@@ -156,19 +194,23 @@ def resumen(plazo: str = "1s") -> dict:
     iniciar()
     if plazo not in PLAZOS:
         plazo = "1s"
-    filas = db.ejecutar("SELECT ticker, nombre, fecha, decision, puntaje, precio, cierre, final_pct FROM aciertos WHERE plazo=? ORDER BY fecha DESC, ticker", (plazo,), todos=True)
+    version = _version()
+    filas = db.ejecutar("SELECT ticker, nombre, fecha, decision, puntaje, precio, cierre, final_pct FROM aciertos WHERE plazo=? AND prospectivo=1 AND version=? ORDER BY fecha DESC, ticker",
+                       (plazo, version), todos=True)
     for f in filas:
         f["nombre"] = "Pampa Energía" if f["nombre"] == "PAM" else (f["nombre"] or f["ticker"]).split(" (")[0]     # los primeros se anotaron con el nombre viejo
     cerrados = [f for f in filas if f["final_pct"] is not None]
     jugados = [f for f in cerrados if f["decision"] != "MANTENER"]
     ultimo = filas[0]["fecha"] if filas else None
-    primero = db.ejecutar("SELECT min(fecha) AS f FROM aciertos", uno=True)["f"]
+    primero = db.ejecutar("SELECT min(fecha) AS f FROM aciertos WHERE prospectivo=1 AND version=?", (version,), uno=True)["f"]
+    excluidos = db.ejecutar("SELECT count(*) AS n FROM aciertos WHERE plazo=? AND (prospectivo IS NULL OR prospectivo<>1 OR version IS NULL OR version<>?)", (plazo, version), uno=True)["n"]
     return {
         "plazo": plazo, "nombre": PLAZOS[plazo][0], "ruedas": PLAZOS[plazo][1], "desde": primero, "minimo": MINIMO,
         "plazos": [{"id": k, "nombre": v[0], "cerrados": n} for k, v in PLAZOS.items()
-                   for n in [db.ejecutar("SELECT count(*) AS n FROM aciertos WHERE plazo=? AND final_pct IS NOT NULL", (k,), uno=True)["n"]]],
+                   for n in [db.ejecutar("SELECT count(*) AS n FROM aciertos WHERE plazo=? AND final_pct IS NOT NULL AND prospectivo=1 AND version=?", (k, version), uno=True)["n"]]],
         "abiertos": len(filas) - len(cerrados), "cerrados": len(cerrados),
         "jugados": len(jugados), "aciertos": sum(bool(_bien(f["decision"], f["final_pct"])) for f in jugados),
+        "version": version, "registros_previos_excluidos": excluidos, "referencia_comprar": _grupo(jugados),
         "todos": _grupo(cerrados), "por_cartel": {d: _grupo([f for f in cerrados if f["decision"] == d]) for d in ("COMPRAR", "MANTENER", "VENDER")},
         "hoy": {"fecha": ultimo, "filas": [{k: f[k] for k in ("ticker", "nombre", "decision", "puntaje")} for f in filas if f["fecha"] == ultimo]},
         "ultimos": [{**{k: f[k] for k in ("ticker", "nombre", "fecha", "decision", "cierre", "final_pct")}, "bien": _bien(f["decision"], f["final_pct"])}

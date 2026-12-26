@@ -305,8 +305,24 @@ def analisis_arbitraje(inst, hasta: str, solo_prima: bool = False) -> str:
 
 
 def serie_en_usd(df_local: pd.DataFrame, hasta: str) -> pd.Series:
-    """Cierre local dividido por CCL (precio en dólares CCL)."""
+    """Cierre local dividido por un CCL positivo y reciente, sin mirar datos futuros.
+    Conserva solo el tramo final continuo con cobertura. No convierte faltantes
+    en retornos de una rueda ni arrastra un CCL indefinidamente.
+    """
+    if df_local is None or df_local.empty:
+        return pd.Series(dtype=float)
+    p = df_local["Close"].sort_index().loc[:pd.Timestamp(hasta)]
+    p = p[~p.index.duplicated(keep="last")]
     ccl = serie_ccl(hasta, 800)
-    j = pd.concat([df_local["Close"], ccl], axis=1, keys=["p", "c"]).ffill().dropna()
-    j = j[j.index.isin(df_local.index)]      # el CCL trae fines de semana: contar solo ruedas de BYMA
-    return j["p"] / j["c"]
+    if ccl is None or ccl.empty or p.empty:
+        return pd.Series(dtype=float)
+    ccl = pd.to_numeric(ccl, errors="coerce").sort_index().loc[:pd.Timestamp(hasta)]
+    ccl = ccl[~ccl.index.duplicated(keep="last")]
+    ccl = ccl.where(np.isfinite(ccl) & (ccl > 0)).dropna()
+    if ccl.empty:
+        return pd.Series(dtype=float)
+    # Hasta cuatro días corridos: admite fines de semana y feriados breves.
+    fx = ccl.reindex(p.index, method="ffill", tolerance=pd.Timedelta(days=4))
+    u = (p / fx).where(np.isfinite(p) & (p > 0) & np.isfinite(fx))
+    faltan = np.flatnonzero(u.isna().to_numpy())
+    return u.iloc[faltan[-1] + 1:] if len(faltan) else u
