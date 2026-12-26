@@ -115,6 +115,21 @@ class Paginas(unittest.TestCase):
         self.assertIn("Analizar Nvidia hoy", h); self.assertIn("Vende más", h); self.assertNotIn("/?r=", h)
         self.assertEqual([publicos.de_que_toca(dt.date(2026, 12, d)) for d in (28, 29, 31)], ["AAPL", "GGAL", "MELI"])
 
+    def test_el_codigo_abre_en_el_python_del_servidor(self):
+        """El servidor usa Python 3.11. Con uno más nuevo pasan cosas que allá no arrancan (comillas repetidas dentro de un texto con f)."""
+        import re as _re
+        import shutil
+        import subprocess
+        raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(raiz, "Dockerfile"), encoding="utf8") as fh:
+            v = _re.search(r"FROM python:(\d\.\d+)", fh.read())[1]
+        py = shutil.which("python" + v)
+        if not py:
+            self.skipTest("falta python" + v)
+        codigo = "import ast,glob,sys\nfor f in ['app.py', *glob.glob('tradingagents_ar/**/*.py', recursive=True)]: ast.parse(open(f, encoding='utf8').read(), f)"
+        r = subprocess.run([py, "-I", "-c", codigo], cwd=raiz, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-600:])
+
     def test_paginas_abren_y_prueba_no_se_indexa(self):
         for r in ("/chequea-el-dato", "/aciertos", "/analisis"):
             h = self.cli.get(r); self.assertEqual(h.status_code, 200); self.assertIn("noindex", h.text)

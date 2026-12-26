@@ -112,6 +112,11 @@ def _precio(x: float, moneda: str) -> str:
     return f"{moneda} {_num(x, 4 if abs(x) < 5 else 2)}"
 
 
+def _rango(y: dict, m: str) -> str:
+    r = y.get("rango") or {}
+    return f"<span class=nw>{_precio(r['bajo'], m)}</span> a <span class=nw>{_precio(r['alto'], m)}</span>" if r.get("bajo") and r.get("alto") else "–"
+
+
 def _hora_ar(iso: str) -> str:
     try:
         d = dt.datetime.fromisoformat(iso).astimezone(AR)
@@ -189,7 +194,7 @@ def html_uno(p: dict) -> str:
     s = x.get("simple") or {}
     cierre = f"precio de las {_hora_ar(f['generado'])[-5:]} del {_d(f['dato_del'])}, con el mercado abierto" if f["abierto"] else f"cierre del {_d(f['dato_del'])}"
     cambios = "".join(f"<div><b class={'si' if v > 0 else 'no' if v < 0 else 'mut'}>{_pct(v)}</b><span>{q}</span></div>" for c, q in (("1d", "último día"), ("1m", "30 días"), ("ytd", "en el año"), ("1a", "12 meses")) if (v := f["cambios"].get(c)) is not None)
-    filas = "".join(f"<tr><td class=nw>{E(y['nombre'])}</td><td>{_cartel(y['decision'])}</td><td>{y['puntaje']} de 100</td><td>{f"<span class=nw>{_precio(y['rango']['bajo'], m)}</span> a <span class=nw>{_precio(y['rango']['alto'], m)}</span>" if (y.get('rango') or {}).get('bajo') and y['rango'].get('alto') else '–'}</td></tr>" for y in f["plazos"].values())
+    filas = "".join(f"<tr><td class=nw>{E(y['nombre'])}</td><td>{_cartel(y['decision'])}</td><td>{y['puntaje']} de 100</td><td>{_rango(y, m)}</td></tr>" for y in f["plazos"].values())
     v, rg, nu = f.get("dividendos"), f.get("riesgo") or {}, f.get("numeros")
     div = f'<section class="card div"><h2>💸 {E(v["titulo"])}</h2><p>{E(v["texto"])}</p><p class="nota">{E(v["ojo"])}</p></section>' if v else ""
     riesgos = "".join(f"<li><b>{E(str(y['nombre']))}: {E(str(y['valor']))}.</b> {E(str(y['porque']))}</li>" for y in (rg.get("datos") or [])[:6])
