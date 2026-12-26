@@ -185,6 +185,9 @@ def limpiar(t: str, informe: bool = False) -> str:
     t = re.sub(r"\bTIR \(TIR(?:,\s*([^)]*))?\)", lambda m: f"TIR ({m[1]})" if m[1] else "TIR", t)
     t = re.sub(r"contado con liquidation", "Contado con Liquidación", t, flags=re.I)
     t = re.sub(r"\bfugar (?:divisas|d[óo]lares|capitales)(?: al exterior)?", "tener dólares afuera", t, flags=re.I)
+    # los rótulos sirven para que la IA separe el dato de la opinión; a quien lee se le muestran en palabras comunes
+    t = re.sub(r"\bHECHO:\s*(\w)", lambda m: m[1].upper(), t)
+    t = re.sub(r"\bINTERPRETACI[OÓ]N:\s*", "Cómo lo leemos: ", re.sub(r"\bESCENARIO:\s*", "Un caso posible: ", t))
     if informe and 0 < t.find("**Qué muestran los datos") < 400:       # saludos y presentaciones ("Como analista de la mesa...")
         t = t[t.find("**Qué muestran los datos"):]
     return t

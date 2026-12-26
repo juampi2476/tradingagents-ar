@@ -100,13 +100,31 @@ def limpiar(t: str | None, patron) -> tuple[str, int]:
 class Filtro:
     """Aplica limpiar() y lleva la cuenta, para poder controlarlo después."""
     def __init__(self, inst):
-        self.patron, self.quitados, self.dif, self.corregidos = filtro_de(inst), 0, None, 0
+        self.patron, self.quitados, self.dif, self.anual, self.corregidos = filtro_de(inst), 0, None, None, 0
 
     def diferencia_sector(self, plazo: dict):
         """Guarda cuánto más o menos rindió que su sector, para que ningún texto lo cuente como la suba o la baja DEL sector."""
         for x in (y for p in plazo.get("partes", []) for y in p.get("datos", []) if y.get("id") == "sector"):
             m = re.search(r"\d+,\d", x["valor"])
             self.dif = m and m[0]
+        for x in (y for p in plazo.get("partes", []) for y in p.get("datos", []) if y.get("id") == "m12"):
+            m = re.search(r"\d+,\d", x["valor"])
+            self.anual = m and m[0]
+
+    def _doce_meses(self, t: str) -> str:
+        """El dato del año deja afuera el último mes. La IA suele olvidarse de decirlo y queda un número que no coincide con el del gráfico."""
+        if not self.anual or self.anual == self.dif:
+            return t
+
+        def aclara(m):
+            ini, fin = max(t.rfind(c, 0, m.start()) for c in ".;\n") + 1, m.end()
+            corte = re.search(r"[.;\n](?!\d)", t[fin:])
+            f = t[ini:fin + (corte.start() if corte else len(t) - fin)]
+            if not re.search(r"\ba[ñn]o\b|12 meses|doce meses|interanual", f, re.I) or re.search(r"[uú]ltimo mes", f, re.I):
+                return m[0]
+            self.corregidos += 1
+            return m[0] + " (sin contar el último mes)"
+        return re.sub(rf"(?<!\d){self.anual.replace(',', '[.,]')}\s?(?:%|por ciento)", aclara, t)
 
     def _sector(self, t: str) -> str:
         if not self.dif or "sector" not in t.lower():
@@ -130,7 +148,7 @@ class Filtro:
             return t
         t, n = limpiar(t, self.patron)
         self.quitados += n
-        return self._sector(t)
+        return self._doce_meses(self._sector(t))
 
 
 def noticias_limpias(notas: list, inst) -> list:

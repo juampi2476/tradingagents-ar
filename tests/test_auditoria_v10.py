@@ -164,5 +164,19 @@ class NadaDelFuturo(unittest.TestCase):
         self.assertNotIn("El próximo", r["texto"]); self.assertEqual(r["pagos"], 3)
 
 
+class TextosDeLaIA(unittest.TestCase):
+    def test_el_ano_sin_el_ultimo_mes_se_aclara(self):
+        """Caso real del 26/12: Galicia bajó 41% en 12 meses y la IA escribió «52,5% en el último año», que es sin contar el último mes."""
+        f = ambito.Filtro(I.resolver_analisis("GGAL"))
+        f.diferencia_sector({"partes": [{"datos": [{"id": "m12", "valor": "-52,5%"}]}]})
+        self.assertEqual(f("Acumula una caída del 52,5% en el último año, lo que confirma la baja. El VIX está en 14,8."), "Acumula una caída del 52,5% (sin contar el último mes) en el último año, lo que confirma la baja. El VIX está en 14,8.")
+        for igual in ("Último año (sin contar el último mes): -52,5%", "El margen es de 52,5%.", "Bajó 152,5% en un año."):
+            self.assertEqual(f(igual), igual)
+        self.assertIn("sin contar el último mes", S._simple({"id": "m12", "valor": "+39,7%", "lectura": "a favor"}))
+
+    def test_rotulos_en_palabras_comunes(self):
+        self.assertEqual(EV.limpiar("HECHO: el ETF vale 28. INTERPRETACIÓN: viene en baja. ESCENARIO: si sube, cambia."), "El ETF vale 28. Cómo lo leemos: viene en baja. Un caso posible: si sube, cambia.")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -409,7 +409,7 @@ def _simple(x: dict) -> str:
     if x["id"] == "r63":
         return f"{'Subió' if bien else 'Bajó'} {num} en tres meses"
     if x["id"] == "m12":
-        return f"{'Subió' if bien else 'Bajó'} {num} en un año"
+        return f"{'Subió' if bien else 'Bajó'} {num} en un año, sin contar el último mes"
     if x["id"] == "ventas":
         return f"Vende {num} {'menos' if menos else 'más'} que hace un año" if bien or menos else "Vende casi lo mismo que hace un año"
     if x["id"] == "margen":
