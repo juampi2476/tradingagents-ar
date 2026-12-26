@@ -71,7 +71,7 @@ def html_aciertos() -> str:
 def html_lista(filas: list) -> str:
     L = "".join(f'<a class="card fila" href="/analisis/{E(f["slug"])}"><div><small>{fecha_larga(f["fecha"])}</small><h2>{E(f["nombre"])} <span>{E(f["ticker"])}</span></h2>'
                 f'<p>{E((f["resumen"] or "")[:170])}{"…" if len(f["resumen"] or "") > 170 else ""}</p></div>{_cartel(f["decision"])}</a>' for f in filas)
-    return ('<h1>Análisis del día</h1><p class="lead">Un activo por día hábil, analizado por los agentes y abierto para todos. No hace falta registrarse.</p>'
+    return ('<h1>Análisis del día</h1><p class="lead">Un activo por día hábil, abierto para todos. No hace falta registrarse.</p>'
             + (L or '<div class="card"><p>El primero sale el próximo día hábil a la mañana.</p></div>') + boton("Analizar el que yo quiera", "/?v=analizar&de=analisis"))
 
 
@@ -93,7 +93,7 @@ def html_uno(p: dict) -> str:
 <section class="card dos">{_motivos("A favor", s.get("favor") or [])}{_motivos("En contra", s.get("contra") or [])}</section>
 <section class="card"><h2>En cada plazo</h2><table><tr><th>Plazo</th><th>Cartel</th><th>Puntaje</th></tr>{filas}</table>
 <p class="nota">El puntaje ordena los datos de hoy: tendencia, empresa, precio y contexto. No predice el futuro. <a href="/aciertos">Mirá cómo nos fue antes</a>.</p></section>
-<div class="cta">{boton("Ver el informe completo", f"/?r={p['analisis']}&de=analisis")}<button class="btn2" type="button" data-compartir="{n} ({t}): qué dicen los datos hoy">Compartir</button></div>"""
+<div class="cta">{boton(f"Pedir el informe de {p['nombre']}", f"/?v=analizar&t={p['ticker']}&de=analisis") if p['datos'].get("solo_numeros") else boton("Ver el informe completo", f"/?r={p['analisis']}&de=analisis")}<button class="btn2" type="button" data-compartir="{n} ({t}): qué dicen los datos hoy">Compartir</button></div>"""
 
 
 class Dato(BaseModel):
@@ -132,7 +132,7 @@ def register(app, email_sesion, requiere_sesion, limite, ip, valuar_cartera):
 
     @app.get("/analisis", response_class=HTMLResponse)
     def v_lista(request: Request):
-        return pagina("Análisis del día | TradingAgents AR", "Un activo por día analizado por agentes de IA y abierto para todos: CEDEARs, acciones argentinas y ETFs.", html_lista(publicos.lista()), "/analisis", "analisis", prueba(request))
+        return pagina("Análisis del día | TradingAgents AR", "Un activo por día, explicado en simple y abierto para todos: CEDEARs, acciones argentinas y ETFs.", html_lista(publicos.lista()), "/analisis", "analisis", prueba(request))
 
     @app.get("/analisis/{slug}", response_class=HTMLResponse)
     def v_uno(slug: str, request: Request):

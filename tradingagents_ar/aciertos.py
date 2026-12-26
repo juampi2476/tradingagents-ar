@@ -46,6 +46,12 @@ def nombre_corto(inst) -> str:
 
 def cartel_de(ticker: str, fecha: str) -> dict | None:
     """Los seis carteles del día, sin IA. None si no hay precio del activo original."""
+    c = evaluar(ticker, fecha)
+    return c and {**{k: c[k] for k in ("simbolo", "nombre", "fecha", "precio")}, "plazos": {k: (p["decision"], p["puntaje"]) for k, p in c["plazos"].items()}}
+
+
+def evaluar(ticker: str, fecha: str) -> dict | None:
+    """El puntaje completo del día, con sus motivos en simple. Sin IA."""
     from .agentes import evaluacion
     from .datos import mercado
     from .instrumentos import resolver_analisis
@@ -57,7 +63,7 @@ def cartel_de(ticker: str, fecha: str) -> dict | None:
                                      "df": mercado.precios(inst.yahoo_local, fecha, 400)}, fecha)
     c = serie["Close"].dropna()
     return {"simbolo": simbolo, "nombre": nombre_corto(inst), "fecha": c.index[-1].date().isoformat(), "precio": float(c.iloc[-1]),
-            "plazos": {k: (p["decision"], p["puntaje"]) for k, p in cal["plazos"].items()}}
+            "plazos": cal["plazos"]}
 
 
 def _mercado_abierto(ahora: dt.datetime) -> bool:

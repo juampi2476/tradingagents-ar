@@ -134,9 +134,15 @@ class Paginas(unittest.TestCase):
         self.assertEqual(h.status_code, 200); self.assertIn("COMPRAR", h.text); self.assertIn("&lt;b&gt;anda", h.text); self.assertNotIn("<script>\"", h.text); self.assertIn(s, self.cli.get("/sitemap.xml").text)
         self.assertEqual(self.cli.get("/analisis/no-existe-2026").status_code, 404)
         falla = lambda t, f: (_ for _ in ()).throw(RuntimeError("sin cupo"))  # noqa: E731
-        for _ in range(3):
-            self.assertRaises(RuntimeError, publicos.tarea, lunes + dt.timedelta(days=1), falla)
-        self.assertEqual(publicos.tarea(lunes + dt.timedelta(days=1), falla), "sin más intentos")
+        martes = lunes + dt.timedelta(days=1)
+        for _ in range(5):
+            self.assertRaises(RuntimeError, publicos.tarea, martes, falla, falla)
+        self.assertEqual(publicos.tarea(martes, falla, falla), "sin más intentos")
+        ev = {"simbolo": "X", "nombre": "X", "fecha": "2026-12-30", "precio": 1.0, "plazos": pl}
+        with patch.object(aciertos, "evaluar", return_value=ev):
+            self.assertEqual(publicos.tarea(lunes + dt.timedelta(days=2), falla), "listo NVDA")
+        h = self.cli.get("/analisis/" + publicos.lista()[0]["slug"]).text
+        self.assertIn("Pedir el informe de Nvidia", h); self.assertIn("Vende más", h); self.assertNotIn("/?r=", h)
         self.assertEqual([publicos.de_que_toca(dt.date(2026, 12, d)) for d in (28, 29, 31)], ["AAPL", "GGAL", "MELI"])
 
     def test_paginas_abren_y_prueba_no_se_indexa(self):

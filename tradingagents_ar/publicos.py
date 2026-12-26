@@ -37,8 +37,23 @@ def _analizar(ticker: str, fecha: str) -> dict:
     return seguimiento.analizar_para(None, ticker, None, fecha, modo="rapido", plazo="1a")
 
 
-def tarea(ahora: dt.datetime | None = None, analizar=_analizar) -> str:
-    """Desde las 8 de un día hábil. Hasta tres intentos por día."""
+def _con_numeros(ticker: str, fecha: str) -> dict:
+    """Sin IA: los mismos carteles y motivos del análisis, que se calculan. Falta solo la charla de los agentes."""
+    import uuid
+    from .aciertos import evaluar
+    c = evaluar(ticker, fecha)
+    if not c:
+        raise ValueError(f"{ticker}: sin precio para analizarlo")
+    p = c["plazos"]["1a"]
+    r = {"id": uuid.uuid4().hex, "ticker": ticker, "fecha": fecha, "solo_numeros": True, "decision": {
+        "decision": p["decision"], "plazo": "1a", "resumen": (p.get("simple") or {}).get("texto") or "", "plazos": {
+            k: {"nombre": x["nombre"], "decision": x["decision"], "puntaje": x["puntaje"], "simple": x.get("simple")} for k, x in c["plazos"].items()}}}
+    db.guardar_analisis(r["id"], None, r)
+    return r
+
+
+def tarea(ahora: dt.datetime | None = None, analizar=_analizar, numeros=_con_numeros) -> str:
+    """Desde las 8 de un día hábil. Si a la primera la IA no puede, sale con los números. Hasta cinco intentos por día."""
     iniciar()
     ahora = ahora or dt.datetime.now(AR)
     f = ahora.date().isoformat()
@@ -47,12 +62,19 @@ def tarea(ahora: dt.datetime | None = None, analizar=_analizar) -> str:
         return "no toca"
     if db.ejecutar("SELECT 1 AS x FROM publicos WHERE fecha=?", (f,), uno=True):
         return "ya estaba"
-    if db.contar_intento(f"publico|{f}", 86400) > 3:
+    intento = db.contar_intento(f"publico|{f}", 86400)
+    if intento > 5:
         return "sin más intentos"
     from .aciertos import nombre_corto
     from .instrumentos import resolver_analisis
     t = "KO" if ahora.weekday() > 4 else de_que_toca(ahora.date())
-    r = analizar(t, f)
+    try:
+        if intento > 1:                    # ya falló una vez hoy: no se insiste con la IA
+            raise RuntimeError("segundo intento")
+        r = analizar(t, f)
+    except RuntimeError as e:
+        print(f"[publico] {t}: sale con los números, sin IA ({str(e)[:60]})", flush=True)
+        r = numeros(t, f)
     d = r["decision"]
     if not d.get("plazos"):
         raise ValueError(f"{t}: el análisis salió sin plazos")

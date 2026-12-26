@@ -285,10 +285,11 @@ def armar(j: dict, h: dict, texto: str) -> dict | None:
     if not puntos:
         return None
     v = _veredicto([p["estado"] for p in puntos])
-    titulo, hay = TITULOS[v], {p["estado"] for p in puntos}
+    titulo, frase, hay = TITULOS[v], FRASES[v][sum(map(ord, texto)) % len(FRASES[v])], {p["estado"] for p in puntos}
     if hay in ({"cierto", "no se sabe"}, {"falso", "no se sabe"}):       # el título no puede decir más de lo que se comprobó
         titulo = "Lo comprobable es " + ("cierto" if "cierto" in hay else "falso")
-    return {"ticker": h["ticker"], "nombre": h["nombre"], "veredicto": v, "titulo": titulo, "frase": FRASES[v][sum(map(ord, texto)) % len(FRASES[v])],
+        frase = "Lo que se puede medir, cierra. Lo demás, tomalo con pinzas." if "cierto" in hay else "Lo que se puede medir no cierra. Lo demás, tomalo con pinzas."
+    return {"ticker": h["ticker"], "nombre": h["nombre"], "veredicto": v, "titulo": titulo, "frase": frase,
             "puntos": puntos, "contexto": h["datos"][:8], "notas": h["notas"][:3]}
 
 
@@ -309,7 +310,7 @@ def revisar(texto: str, chat=None) -> dict:
         return {"error": "No me doy cuenta de qué empresa habla. Escribí el nombre o el ticker (por ejemplo: Tesla o TSLA)."}
     fecha = dt.datetime.now(AR).date().isoformat()
     try:
-        h = cacheado(f"chequeo|{tk}|{dt.datetime.now(AR):%Y-%m-%d %H}", lambda: hechos(tk, fecha), ttl_horas=1)
+        h = cacheado(f"chequeo2|{tk}|{dt.datetime.now(AR):%Y-%m-%d %H}", lambda: hechos(tk, fecha), ttl_horas=1)
     except Exception:  # noqa: BLE001
         h = None
     if not h:
