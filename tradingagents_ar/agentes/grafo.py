@@ -156,6 +156,7 @@ class TradingAgentsAR:
         self._log(f"\n=== {inst.ticker} ({inst.tipo}) al {fecha} ===")
         avisar("datos", "Descargando precios, contexto mundial, noticias y balances" if inter else "Descargando precios, CCL, macro, noticias y balances")
         d = self._datos(inst, fecha)
+        leido = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         orig = d["original"]
         if (d["df"] is None or d["df"].empty) and not orig and not inst.es_bono:
             raise ValueError(rofex.sin_precio(inst.ticker, fecha) if inst.es_futuro else f"No encontré precios para {inst.ticker}. Revisá el ticker.")
@@ -298,6 +299,8 @@ class TradingAgentsAR:
                 try:
                     from ..fuentes import del_analisis
                     ser = orig["df"] if orig else d["df"]
+                    from ..aciertos import foto
+                    dec["foto"] = foto(ser, dec["medicion"]["simbolo"], "US$" if orig else dec["moneda"], leido)
                     dec["fuentes"] = del_analisis(inst, cal["clase"], ser.index[-1], dec["medicion"]["simbolo"], fecha)
                 except Exception as e:  # noqa: BLE001
                     self._log(f"[fuentes] {str(e)[:80]}")

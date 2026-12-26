@@ -22,22 +22,27 @@ def _fecha(x) -> str | None:
 
 
 def _bajar(simbolo: str) -> dict | None:
-    """{pagos: [(fecha, monto por acción)], ex, pago}. None si Yahoo no contestó (no se guarda)."""
+    """{pagos: [(fecha, monto por acción)], splits: [(fecha, ratio)], hasta, ex, pago}. None si Yahoo no contestó (no se guarda).
+    «No contestó» y «no paga» son cosas distintas: solo se da por no pagador si vino la historia de precios y no trae ningún dividendo.
+    `hasta` es el último día que cubre: de ahí en adelante, los dividendos no se conocen."""
     def f():
         import yfinance as yf
         t = yf.Ticker(simbolo)
         try:
-            d = t.dividends
+            h = t.history(period="max", auto_adjust=False, actions=True)
         except Exception:  # noqa: BLE001
             return None
+        if h is None or h.empty or "Dividends" not in h.columns:
+            return None
+        d, sp = h["Dividends"].dropna(), h["Stock Splits"].dropna() if "Stock Splits" in h.columns else []
         try:
             cal = t.calendar
             cal = cal if isinstance(cal, dict) else {}
         except Exception:  # noqa: BLE001
             cal = {}
-        pagos = [(i.date().isoformat(), float(v)) for i, v in d.items() if float(v) > 0][-24:] if d is not None and len(d) else []
-        return {"pagos": pagos, "ex": _fecha(cal.get("Ex-Dividend Date")), "pago": _fecha(cal.get("Dividend Date"))}
-    return cacheado(f"dividendos|{simbolo}|{dt.datetime.now(AR).date().isoformat()}", f, ttl_horas=20)
+        pagos = [(i.date().isoformat(), float(v)) for i, v in d.items() if float(v) > 0][-60:]
+        return {"pagos": pagos, "splits": [(i.date().isoformat(), float(v)) for i, v in sp.items() if float(v) > 0] if len(sp) else [], "hasta": h.index[-1].date().isoformat(), "ex": _fecha(cal.get("Ex-Dividend Date")), "pago": _fecha(cal.get("Dividend Date"))}
+    return cacheado(f"dividendos2|{simbolo}|{dt.datetime.now(AR).date().isoformat()}", f, ttl_horas=20)
 
 
 def _d(x: float, nd: int = 2) -> str:

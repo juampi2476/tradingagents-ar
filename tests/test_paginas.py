@@ -9,6 +9,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from tradingagents_ar.datos import eventos
 from tradingagents_ar import aciertos, db, dividendos, origen, paginas, chequeo, publicos
 
 
@@ -19,7 +20,7 @@ class Paginas(unittest.TestCase):
         self.env = patch.dict(os.environ, {"SQLITE_PATH": self.tmp.name + "/t.sqlite", "TA_SIN_PRECALENTAR": "1"})
         self.env.start()
         db._conn_sqlite = None
-        aciertos._LISTO = origen._LISTO = publicos._LISTO = False
+        eventos._LISTO = aciertos._LISTO = origen._LISTO = publicos._LISTO = False
         db.iniciar()
         app = FastAPI()
 
@@ -49,8 +50,10 @@ class Paginas(unittest.TestCase):
         ):
             self.assertEqual(aciertos.anotar("2026-12-28", self._cartel({"AAA": "COMPRAR", "BBB": "VENDER"})), 6)
             self.assertEqual(aciertos.anotar("2026-12-28", self._cartel({"AAA": "VENDER"})), 0)        # no se cambia
-        s = pd.Series([100, 103, 90, 95, 97, 98.0], index=pd.to_datetime(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05"]))
-        self.assertEqual(aciertos.cerrar("2026-12-28", lambda *a: s[:1]), 0)
+        # se mide desde la apertura siguiente a la señal (acá, 100 el 29/12), que es el primer precio operable
+        s = pd.DataFrame({"Open": [99, 100, 103, 90, 95, 97.0], "Close": [100, 103, 90, 95, 97, 98.0]}, index=pd.to_datetime(["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05"]))
+        self.assertEqual((aciertos.abrir("2026-12-28", lambda *a: s[:1]), aciertos.cerrar("2026-12-28", lambda *a: s[:1])), (0, 0))
+        self.assertEqual(aciertos.abrir("2026-12-29", lambda *a: s[:2]), 6)
         self.assertEqual(aciertos.cerrar("2026-12-29", lambda *a: s[:2]), 3)
         self.assertEqual(aciertos.cerrar("2027-01-04", lambda *a: s[:5]), 0)
         self.assertEqual(aciertos.cerrar("2027-01-05", lambda *a: s), 3)
@@ -108,7 +111,7 @@ class Paginas(unittest.TestCase):
         for _ in range(5):
             self.assertRaises(RuntimeError, T, martes, falla, falla)
         self.assertEqual(T(martes, falla, falla), "sin más intentos")
-        ev = {"simbolo": "X", "nombre": "X", "fecha": "2026-12-30", "precio": 1.0, "moneda": "US$", "clase": "empresa", "plazos": pl}
+        ev = {"simbolo": "X", "nombre": "X", "fecha": "2026-12-30", "precio": 1.0, "moneda": "US$", "clase": "empresa", "plazos": pl, "foto": {"simbolo": "X", "precio": 1.0, "moneda": "US$", "dato_del": "2026-12-29", "leido": "2026-12-30T11:00:00+00:00", "serie": [["2026-12-29", 1.0]]}}
         with patch.object(aciertos, "evaluar", return_value=ev):
             self.assertEqual(T(lunes + dt.timedelta(days=2), falla), "listo NVDA")
         h = self.cli.get("/analisis/" + publicos.lista()[0]["slug"]).text

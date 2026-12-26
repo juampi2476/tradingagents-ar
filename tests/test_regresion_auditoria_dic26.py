@@ -151,7 +151,7 @@ class Registro(unittest.TestCase):
         with patch.object(aciertos,"_ahora",return_value=dt.datetime(2026,12,29,15,tzinfo=aciertos.AR)):
             self.assertEqual(aciertos.anotar("2026-12-29",lambda *a:self.registro("2026-12-29")),0)
         r=db.ejecutar("SELECT * FROM aciertos",uno=True)
-        self.assertEqual((r["prospectivo"],r["version"]),(1,S.VERSION))
+        self.assertEqual((r["prospectivo"],r["version"]),(1,f"{S.VERSION}.{aciertos.METODO}"))   # v11: también cambia si cambia la forma de medir
         self.assertEqual(dt.datetime.fromisoformat(r["anotado"]).astimezone(aciertos.AR).date().isoformat(),f)
 
     def test_migracion_conserva_y_excluye_registros_viejos(self):
@@ -170,9 +170,14 @@ class Registro(unittest.TestCase):
         f="2026-12-28"
         with patch.object(aciertos,"LISTA",["AAA"]), patch.object(aciertos,"_ahora",return_value=dt.datetime(2026,12,28,20,tzinfo=aciertos.AR)):
             self.assertEqual(aciertos.anotar(f,lambda *a:self.registro(f)),1)
-        s=pd.Series([100.,110.],index=pd.to_datetime([f,"2026-12-30"]))
-        self.assertEqual(aciertos.cerrar("2026-12-29",lambda *a:s),0)
+        # v11: el resultado se mide desde la primera apertura posterior a la señal (29/12) y cierra al final de esa rueda
+        s=pd.DataFrame({"Open":[100.,100.,109.],"Close":[100.,110.,50.]},index=pd.to_datetime([f,"2026-12-29","2026-12-30"]))
+        self.assertEqual(aciertos.cerrar(f,lambda *a:s),0)                    # el mismo día de la señal no hay nada que cerrar
+        self.assertEqual(aciertos.cerrar("2026-12-29",lambda *a:s.iloc[:1]),0)      # sin el precio de ese día tampoco
+        self.assertEqual(aciertos.abrir("2026-12-28",lambda *a:s),0)          # la apertura del 28 es anterior a la señal: no sirve
+        self.assertEqual(aciertos.abrir("2026-12-29",lambda *a:s),1)
         self.assertEqual(aciertos.cerrar("2026-12-30",lambda *a:s),1)
+        self.assertAlmostEqual(db.ejecutar("SELECT final_pct FROM aciertos",uno=True)["final_pct"],10)      # y no mira el precio del 30/12
         r=aciertos.resumen("1d")
         self.assertEqual((r["aciertos"],r["referencia_comprar"]["subieron"]),(1,1))
 

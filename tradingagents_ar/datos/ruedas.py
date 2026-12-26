@@ -47,3 +47,13 @@ def abre(d: dt.date) -> bool:
 
 def entre(desde: dt.date, hasta: dt.date) -> list[dt.date]:
     return [d for i in range((hasta - desde).days + 1) if abre(d := desde + dt.timedelta(days=i))]
+
+
+def proxima_apertura(momento: dt.datetime) -> dt.date:
+    """La primera rueda de Nueva York que abre después de ese momento: lo antes que alguien pudo operar algo publicado ahí."""
+    from zoneinfo import ZoneInfo
+    m = momento.astimezone(ZoneInfo("America/New_York"))
+    d = m.date() if m.time() < dt.time(9, 30) else m.date() + dt.timedelta(days=1)
+    while not abre(d):
+        d += dt.timedelta(days=1)
+    return d

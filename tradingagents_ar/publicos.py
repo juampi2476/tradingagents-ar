@@ -3,10 +3,14 @@
 - Los activos rotan en un orden fijo, decidido antes de empezar: no se eligen por cómo vienen ni por cómo salieron.
 - Sigue el calendario de Nueva York. El primero pudo salir un fin de semana y se dice.
 - Lo que se publica queda congelado (la ficha): precio, fecha del dato, carteles, puntajes y textos. Después solo se le agrega el resultado, aparte.
-- No es la señal de Aciertos: esa se anota después del cierre. Esta sale a la mañana, con el cierre anterior, y se sigue con su propio precio."""
+- La ficha sale de la foto que dejó el cálculo (aciertos.foto): el precio, la fecha y la serie con los que se hizo la cuenta. No se vuelve a bajar nada.
+- Una cosa es el precio de referencia (el último cierre, con el que se calculó) y otra el momento de publicación. El resultado se mide desde la
+  primera apertura posterior a la publicación: el primer precio al que alguien que la leyó pudo operar.
+- No es la señal de Aciertos: esa se anota después del cierre. Se siguen por separado."""
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import re
@@ -26,7 +30,9 @@ def iniciar():
     if not _LISTO:
         db.ejecutar("CREATE TABLE IF NOT EXISTS publicos (fecha TEXT PRIMARY KEY, slug TEXT, ticker TEXT, nombre TEXT, analisis TEXT, decision TEXT, resumen TEXT, creado TEXT)")
         db._agregar_columna("publicos", "ficha", "TEXT")
-        db.ejecutar("CREATE TABLE IF NOT EXISTS publicos_resultados (fecha TEXT, plazo TEXT, cierre TEXT, precio REAL, final_pct REAL, vara TEXT, vara_pct REAL, aviso TEXT, anotado TEXT, PRIMARY KEY (fecha, plazo))")
+        db.ejecutar("CREATE TABLE IF NOT EXISTS publicos_seguimiento (fecha TEXT, plazo TEXT, entrada_fecha TEXT, entrada DOUBLE PRECISION, entrada_vista TEXT, cierre TEXT, salida DOUBLE PRECISION, final_pct DOUBLE PRECISION, "
+                    "ref_pct DOUBLE PRECISION, total_pct DOUBLE PRECISION, vara TEXT, vara_pct DOUBLE PRECISION, aviso TEXT, traba TEXT, anotado TEXT, PRIMARY KEY (fecha, plazo))")
+        db._agregar_columna("publicos", "huella", "TEXT")
         _LISTO = True
 
 
@@ -54,14 +60,21 @@ def _con_numeros(ticker: str, fecha: str) -> dict:
         raise ValueError(f"{ticker}: sin precio para analizarlo")
     p = c["plazos"]["1a"]
     try:
+        import pandas as pd
+        from .fuentes import del_analisis
+        from .instrumentos import resolver_analisis
+        fuentes = del_analisis(resolver_analisis(ticker), c["clase"], pd.Timestamp(c["foto"]["dato_del"]), c["simbolo"], fecha)
+    except Exception:  # noqa: BLE001
+        fuentes = []
+    try:
         from .dividendos import importante
         from .instrumentos import resolver_analisis
         div = importante(resolver_analisis(ticker), c["precio"], c["moneda"], c["clase"])
     except Exception:  # noqa: BLE001
         div = None
     r = {"id": uuid.uuid4().hex, "ticker": ticker, "fecha": fecha, "solo_numeros": True, "decision": {
-        "decision": p["decision"], "plazo": "1a", "dividendos": div, "resumen": (p.get("simple") or {}).get("texto") or "", "precio": c["precio"], "moneda": c["moneda"], "clase": c["clase"], "riesgo": c.get("riesgo"),
-        "plazos": {k: {"nombre": x["nombre"], "decision": x["decision"], "puntaje": x["puntaje"], "simple": x.get("simple"), "rango": x.get("rango")} for k, x in c["plazos"].items()}}}
+        "decision": p["decision"], "plazo": "1a", "dividendos": div, "resumen": (p.get("simple") or {}).get("texto") or "", "precio": c["precio"], "moneda": c["moneda"], "clase": c["clase"], "riesgo": c.get("riesgo"), "foto": c["foto"], "fuentes": fuentes,
+        "plazos": {k: {"nombre": x["nombre"], "decision": x["decision"], "puntaje": x["puntaje"], "simple": x.get("simple"), "rango": x.get("rango"), "partes": x.get("partes"), "evento": x.get("evento")} for k, x in c["plazos"].items()}}}
     db.guardar_analisis(r["id"], None, r)
     return r
 
@@ -84,54 +97,55 @@ def _en_castellano(t: str) -> str:
     return re.sub(r"(\d)\.(\d+%)", r"\1,\2", t).replace(", tracking error", ". Se aparta")
 
 
-def _numeros_de(ticker: str, inst, clase: str, hoy: dt.date) -> dict | None:
-    """Los números de base según qué es: una empresa tiene balances; un fondo, composición y costo; una cripto o el oro, nada de eso."""
+def _numeros_de(inst, clase: str, plazos: dict, hoy: dt.date) -> dict | None:
+    """Los datos que entraron en la cuenta de la empresa y su precio, tal como se usaron. En un fondo, su composición: es un dato aparte."""
     if clase in ("empresa", "argentina"):
-        from .comprobar import Activo, panel_valuacion
-        p = panel_valuacion(Activo(ticker, hoy))
-        return {"titulo": "Los números de la empresa", "filas": p["filas"], "fecha": p["fecha"] and f"Balance cerrado el {p['fecha']}", "ojo": p["ojo"]} if p else None
+        partes = {p["id"]: p for p in (plazos.get("1a") or {}).get("partes") or []}
+        L = [[y["nombre"], str(y["valor"])] for k in ("empresa", "precio") for y in (partes.get(k) or {}).get("datos") or []]
+        return {"titulo": "Los números de la empresa", "filas": L, "fecha": "Son los datos que entraron en el puntaje", "ojo": ["El P/E mira lo que ganó, no lo que va a ganar."]} if L else None
     if clase in ("etf", "oro"):
         from .datos.contexto import ficha_fondo
         L = [x[2:].split(": ", 1) for x in ficha_fondo(inst, hoy.isoformat()).splitlines() if x.startswith("- ") and not re.search("decilo|No calculamos|sin datos suficientes", x)]
         L = [[{"Sectores (nombres de Yahoo)": "Sectores"}.get(k[0]) or ("Contra el índice que copia, en un año" if k[0].startswith("Contra su índice") else k[0]), _en_castellano(k[1])] for k in L if len(k) == 2]
-        return {"titulo": "Qué tiene adentro el fondo", "filas": L, "fecha": f"Datos al {hoy:%d/%m/%Y}", "ojo": []} if L else None
+        return {"titulo": "Qué tiene adentro el fondo", "filas": L, "fecha": f"Composición al {hoy:%d/%m/%Y}. No entra en el puntaje", "ojo": []} if L else None
     return None
 
 
-def ficha(ticker: str, d: dict, ia: bool, ahora: dt.datetime) -> dict:
-    """La foto de lo que se publica. Cada parte que falle queda vacía: la página lo dice, no lo inventa."""
-    from .datos import contexto, mercado, ruedas
-    from .fuentes import del_analisis
+def ficha(ticker: str, d: dict, ia: bool, publicado: dt.datetime) -> dict:
+    """La foto de lo que se publica, armada solo con lo que se usó en la cuenta. Sin esa foto no se publica. Lo accesorio que falle queda vacío."""
+    import pandas as pd
+    from .datos import ruedas
     from .instrumentos import resolver_analisis
-    inst, f = resolver_analisis(ticker), ahora.date().isoformat()
-
-    def prueba(g):
-        try:
-            return g()
-        except Exception as e:  # noqa: BLE001
-            print(f"[publico] {ticker}: falta una parte ({type(e).__name__}: {str(e)[:80]})", flush=True)
-            return None
-    serie, simbolo, _ = mercado.senales_de(inst, f)
-    c = serie["Close"].dropna()
-    fin = c.index[-1].date()
-    clase = d.get("clase") or contexto.clase_de(inst)
-    abierto = fin == ahora.date() and ahora.time() < dt.time(18, 15)
+    inst, fo = resolver_analisis(ticker), d.get("foto")
+    if not fo:
+        raise ValueError(f"{ticker}: el análisis no trajo el precio con el que se calculó")
+    if d.get("precio") and abs(float(d["precio"]) / fo["precio"] - 1) > 1e-4:
+        raise ValueError(f"{ticker}: el precio del análisis y el de la foto no coinciden")
+    c = pd.Series([v for _, v in fo["serie"]], index=pd.to_datetime([x for x, _ in fo["serie"]]), dtype=float)
+    fin, clase = dt.date.fromisoformat(fo["dato_del"]), d.get("clase") or ""
+    leido = dt.datetime.fromisoformat(fo["leido"]).astimezone(AR)
+    abierto = fin == leido.date() and leido.time() < dt.time(18, 15)
     ev = []
-    b = prueba(lambda: contexto.balance_en_dias(inst.yahoo_externo or inst.ticker, f)) if clase in ("empresa", "argentina") else None
-    if b:
-        ev.append({"que": f"Balance: alrededor del {b[1]}", "porque": "Es una fecha estimada. Ese día el precio puede saltar para cualquier lado."})
+    b = next((y for y in (d.get("riesgo") or {}).get("datos") or [] if y["nombre"] == "Próximo balance"), None)
+    m = b and re.search(r"\d\d/\d\d/\d{4}", b["porque"])
+    if m:
+        ev.append({"que": f"Balance: alrededor del {m[0]}", "porque": "Es una fecha estimada. Ese día el precio puede saltar para cualquier lado."})
     div = d.get("dividendos")
     m = re.search(r"antes del (\d\d/\d\d/\d{4})", (div or {}).get("texto", ""))
     if m:
         ev.append({"que": f"Dividendo: lo cobra quien la tenga antes del {m[1]}", "porque": "Ese día el precio suele bajar más o menos lo que paga."})
-    finde = "" if ruedas.abre(ahora.date()) else f"Salió un día sin mercado: usa los datos del {fin:%d/%m/%Y}."
-    return {"version": d.get("version_puntaje") or _version(), "ia": ia, "generado": ahora.astimezone(dt.timezone.utc).isoformat(timespec="seconds"), "simbolo": simbolo, "clase": clase,
-            "precio": float(c.iloc[-1]), "moneda": d.get("moneda") or "US$", "dato_del": fin.isoformat(), "abierto": abierto, "sin_mercado": finde,
+    try:
+        numeros = _numeros_de(inst, clase, d["plazos"], publicado.date())
+    except Exception as e:  # noqa: BLE001
+        print(f"[publico] {ticker}: falta una parte ({type(e).__name__}: {str(e)[:80]})", flush=True)
+        numeros = None
+    finde = "" if ruedas.abre(publicado.date()) else f"Salió un día sin mercado: usa los datos del {fin:%d/%m/%Y}."
+    return {"version": d.get("version_puntaje") or _version(), "ia": ia, "generado": publicado.astimezone(dt.timezone.utc).isoformat(timespec="seconds"), "leido": fo["leido"], "simbolo": fo["simbolo"], "clase": clase,
+            "precio": fo["precio"], "moneda": fo["moneda"], "dato_del": fo["dato_del"], "abierto": abierto, "sin_mercado": finde, "operable": ruedas.proxima_apertura(publicado).isoformat(),
             "cambios": {"1d": round((float(c.iloc[-1]) / float(c.iloc[-2]) - 1) * 100, 2) if len(c) > 1 else None, "1m": _cambio(c, 30), "ytd": _cambio(c, None, f"{fin.year - 1}-12-31"), "1a": _cambio(c, 365)},
-            "serie": [[x.date().isoformat(), round(float(v), 4)] for x, v in c.tail(260).items()], "plazo": d.get("plazo") or "1a",
+            "serie": fo["serie"], "plazo": d.get("plazo") or "1a",
             "plazos": {k: {"nombre": x["nombre"], "decision": x["decision"], "puntaje": int(x["puntaje"]), "simple": x.get("simple") or {}, "rango": {z: (x.get("rango") or {}).get(z) for z in ("bajo", "alto")}} for k, x in d["plazos"].items()},
-            "resumen": str(d.get("resumen") or ""), "riesgo": d.get("riesgo"), "dividendos": div, "eventos": ev, "numeros": prueba(lambda: _numeros_de(ticker, inst, clase, ahora.date())),
-            "fuentes": d.get("fuentes") or prueba(lambda: del_analisis(inst, clase, c.index[-1], simbolo, f)) or []}
+            "resumen": str(d.get("resumen") or ""), "riesgo": d.get("riesgo"), "dividendos": div, "eventos": ev, "numeros": numeros, "fuentes": d.get("fuentes") or []}
 
 
 def _version() -> str:
@@ -139,10 +153,11 @@ def _version() -> str:
     return VERSION
 
 
-def tarea(ahora: dt.datetime | None = None, analizar=_analizar, numeros=_con_numeros, armar=ficha) -> str:
+def tarea(ahora: dt.datetime | None = None, analizar=_analizar, numeros=_con_numeros, armar=ficha, reloj=None) -> str:
     """Desde las 8 de un día de mercado. Si a la primera la IA no puede, sale con los números. Hasta cinco intentos por día."""
     from .datos import ruedas
     iniciar()
+    reloj = reloj or ((lambda: ahora) if ahora else lambda: dt.datetime.now(AR))
     ahora = ahora or dt.datetime.now(AR)
     ahora = ahora if ahora.tzinfo else ahora.replace(tzinfo=AR)
     f = ahora.date().isoformat()
@@ -168,49 +183,64 @@ def tarea(ahora: dt.datetime | None = None, analizar=_analizar, numeros=_con_num
     if not d.get("plazos"):
         raise ValueError(f"{t}: el análisis salió sin plazos")
     n = nombre_corto(resolver_analisis(t))
-    fi = armar(t, d, ia, ahora)
-    db.ejecutar("INSERT INTO publicos (fecha, slug, ticker, nombre, analisis, decision, resumen, creado, ficha) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (fecha) DO NOTHING",
-                (f, slug(n, t, f), t, n, r["id"], d["decision"], str(d.get("resumen") or "")[:600], db.ahora(), json.dumps(fi, ensure_ascii=False)))
+    publicado = reloj()                    # el análisis tarda minutos: vale la hora en que sale, no la hora en que empezó
+    texto = json.dumps(armar(t, d, ia, publicado if publicado.tzinfo else publicado.replace(tzinfo=AR)), ensure_ascii=False)
+    db.ejecutar("INSERT INTO publicos (fecha, slug, ticker, nombre, analisis, decision, resumen, creado, ficha, huella) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (fecha) DO NOTHING",
+                (f, slug(n, t, f), t, n, r["id"], d["decision"], str(d.get("resumen") or "")[:600], db.ahora(), texto, huella(t, f, texto)))
     return f"listo {t}"
 
 
-def seguir(fecha: str | None = None, serie=None) -> int:
-    """Completa el resultado de cada publicación que ya cumplió un plazo, contra el precio que se publicó. No toca la publicación."""
-    from . import aciertos
+def huella(ticker: str, fecha: str, texto: str) -> str:
+    """De la ficha entera, tal como se guardó."""
+    return "h2:" + hashlib.sha256(f"{ticker}|{fecha}|{texto}".encode()).hexdigest()
+
+
+def seguir(fecha: str | None = None, serie=None, splits=None, dividendos=None) -> int:
+    """Anota la primera apertura posterior a cada publicación y, cuando vence cada plazo, el resultado. No toca la publicación."""
+    from . import aciertos as A
     from .agentes.puntaje import PLAZOS
     iniciar()
     ahora = dt.datetime.now(AR)
     fecha = fecha or (ahora.date() if ahora.time() >= dt.time(19, 30) else ahora.date() - dt.timedelta(days=1)).isoformat()      # nunca con un precio de mitad de rueda
-    serie = serie or aciertos._serie
-    ya = {(r["fecha"], r["plazo"]) for r in db.ejecutar("SELECT fecha, plazo FROM publicos_resultados", todos=True)}
-    n, cache = 0, {}
-
-    def de(sim, desde):
-        if (sim, desde) not in cache:
-            try:
-                cache[sim, desde] = aciertos._limpia(serie(sim, desde, fecha), fecha)
-            except Exception as e:  # noqa: BLE001
-                LOG.warning("publicos: %s: %s", sim, e)
-                cache[sim, desde] = {}
-        return cache[sim, desde]
+    dividendos = dividendos or (A._dividendos if serie is None else lambda sim: None)
+    hay = {(r["fecha"], r["plazo"]): r for r in db.ejecutar("SELECT * FROM publicos_seguimiento", todos=True)}
+    faltan = []
     for p in db.ejecutar("SELECT fecha, ticker, ficha FROM publicos WHERE ficha IS NOT NULL", todos=True):
         fi = json.loads(p["ficha"])
-        base = fi["dato_del"]
-        if fi.get("abierto"):              # salió con el mercado abierto: ese precio no es comparable con cierres
+        dia = A.primera_rueda(fi["generado"])
+        for k in fi["plazos"]:
+            h = hay.get((p["fecha"], k)) or {}
+            if k in PLAZOS and dia <= fecha and h.get("final_pct") is None and (not h.get("entrada") or (dt.date.fromisoformat(fecha) - dt.date.fromisoformat(dia)).days >= PLAZOS[k][1] - 1):
+                faltan.append((p, fi, k, dia, h))
+    if not faltan:
+        return 0
+    n, de, pagos = 0, A.Bajador(serie or A._serie, min(fi["dato_del"] for _, fi, *_ in faltan), fecha), {}
+    dias = list(de(A.BOLSA[0]))
+    for p, fi, k, dia, h in faltan:
+        sim, s = fi["simbolo"], de(fi["simbolo"])
+        if not s:
             continue
-        pasaron = (dt.date.fromisoformat(fecha) - dt.date.fromisoformat(base)).days
-        faltan = [k for k in fi["plazos"] if k in PLAZOS and (p["fecha"], k) not in ya and pasaron >= max(1, int(PLAZOS[k][1] * 1.38))]
-        if not faltan:
-            continue
-        s, v = de(fi["simbolo"], base), aciertos.VARA.get(p["ticker"], aciertos.BOLSA)
-        for k in faltan:
-            r = aciertos.medir(s, base, float(fi["precio"]), PLAZOS[k][1])
-            if not r:
+        if not h.get("entrada"):
+            ap = (s.get(dia) or (None, None))[0]
+            h = {"entrada_fecha": dia, "entrada": ap, "entrada_vista": db.ahora() if ap else None, "traba": None if ap else f"Falta la apertura del {dia[8:10]}/{dia[5:7]}/{dia[:4]} en la fuente."}
+            db._upsert("publicos_seguimiento", {"fecha": p["fecha"], "plazo": k}, h)
+            if not ap:
                 continue
-            fin, salida, _, de_base, aviso = r
-            w = de(v[0], base)
-            n += bool(db.ejecutar("INSERT INTO publicos_resultados (fecha, plazo, cierre, precio, final_pct, vara, vara_pct, aviso, anotado) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (fecha, plazo) DO NOTHING RETURNING fecha",
-                                  (p["fecha"], k, fin, salida, round((salida / de_base - 1) * 100, 4), v[0], round((w[fin] / w[base] - 1) * 100, 4) if base in w and fin in w else None, aviso, db.ahora()), uno=True))
+        if sim not in pagos:
+            try:
+                pagos[sim] = dividendos(sim)
+            except Exception:  # noqa: BLE001
+                pagos[sim] = None
+        r = A.medir(s, dias, {"fecha": fi["dato_del"], "precio": float(fi["precio"]), "entrada_fecha": h["entrada_fecha"], "entrada": h["entrada"]}, PLAZOS[k][1], fecha, splits, sim, pagos[sim])
+        if not r:
+            continue
+        if not r["traba"]:
+            v = A.VARA.get(p["ticker"], A.BOLSA)
+            r = {c: r[c] for c in ("cierre", "salida", "final_pct", "ref_pct", "total_pct", "aviso", "traba")} | {"vara": v[0], "vara_pct": A.vara_entre(de(v[0]), h["entrada_fecha"], r["cierre"]), "anotado": db.ahora()}
+            n += 1
+        else:
+            r = {"traba": r["traba"]}
+        db._upsert("publicos_seguimiento", {"fecha": p["fecha"], "plazo": k}, r)
     return n
 
 
@@ -234,4 +264,4 @@ def uno(s: str) -> dict | None:
         return None
     vecino = lambda op, orden: db.ejecutar(f"SELECT slug, nombre, fecha FROM publicos WHERE fecha{op}? ORDER BY fecha {orden} LIMIT 1", (f,), uno=True)  # noqa: E731
     return {**p, "datos": a or {}, "ficha": json.loads(p["ficha"]) if p.get("ficha") else None, "antes": vecino("<", "DESC"), "despues": vecino(">", "ASC"),
-            "resultados": {r["plazo"]: r for r in db.ejecutar("SELECT * FROM publicos_resultados WHERE fecha=?", (f,), todos=True)}}
+            "resultados": {r["plazo"]: r for r in db.ejecutar("SELECT * FROM publicos_seguimiento WHERE fecha=?", (f,), todos=True)}}

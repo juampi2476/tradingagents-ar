@@ -50,29 +50,37 @@ def dia(x) -> str:
 # ------------------------------------------------------------------ tolerancias, a la vista
 
 def tolerancia(valor: float, unidad: str, comparador: str) -> float:
-    """Cuánto puede errar el número dicho. Exacto: 0,5 puntos o 5% del número (lo que sea más). Aproximado («casi», «unos»): 1 punto o 15%.
-    En plata: 2% y 10%. En múltiplos (P/E): 5% y 15%."""
+    """Cuánto puede diferir el número dicho del real, según cómo lo dice:
+    - «exactamente 29%»: nada, salvo el redondeo a la cantidad de decimales que se muestra (0,05 puntos).
+    - «29%»: el redondeo de quien habla. Medio punto, que es redondear al entero, o 2% del número cuando es grande (105 por 104).
+    - «casi», «cerca de», «unos 29%»: 1 punto o 10% del número: quien dice «cerca de 30» redondea a la decena más próxima o a la mitad.
+    - «más de», «menos de», «al menos», «como mucho»: nada. Son límites, y un límite se cumple o no.
+    En plata, 1% y 10%. En múltiplos (P/E), 0,3 o 2%, y 1 o 10%."""
     v = abs(valor)
+    if comparador == "==":
+        return {"%": .05, "veces": .05}.get(unidad, max(.005, .0001 * v))
     if unidad == "%":
-        return max(1.0, .15 * v) if comparador == "~" else max(.5, .05 * v)
+        return max(1.0, .10 * v) if comparador == "~" else max(.5, .02 * v)
     if unidad == "veces":
-        return max(1.0, .15 * v) if comparador == "~" else max(.3, .05 * v)
-    return (.10 if comparador == "~" else .02) * v
+        return max(1.0, .10 * v) if comparador == "~" else max(.3, .02 * v)
+    return (.10 if comparador == "~" else .01) * v
 
 
 def cumple(real: float, a: Afirmacion) -> tuple[bool, str]:
     """¿El número real es el que dice la afirmación? Devuelve también la regla usada, en palabras."""
     v, c, u = a.valor, a.comparador, a.unidad
+    real = round(real, 6)                     # 130 ÷ 100 − 1 no da 0,3 justo en la computadora
     f = (lambda x: num(x, 1) + "%") if u == "%" else (lambda x: num(x, 1)) if u == "veces" else (lambda x: plata(x, a.moneda or "USD"))
     if c == "entre":
         lo, hi = sorted((v, a.valor2))
-        return lo - .05 <= real <= hi + .05, f"entre {f(lo)} y {f(hi)}"
+        return lo <= real <= hi, f"entre {f(lo)} y {f(hi)}, los dos incluidos"
+    if c == "><":
+        return v < real < a.valor2, f"más de {f(v)} y menos de {f(a.valor2)}, las dos cosas"
     if c in (">", ">=", "<", "<="):
-        eps = .05 if u == "%" else abs(v) * .0005
-        ok = {">": real > v - eps, ">=": real >= v - eps, "<": real < v + eps, "<=": real <= v + eps}[c]
+        ok = {">": real > v, ">=": real >= v, "<": real < v, "<=": real <= v}[c]      # sin margen: 30% no es «más de 30%»
         return ok, {">": "más de", ">=": "al menos", "<": "menos de", "<=": "como mucho"}[c] + " " + f(v)
     t = tolerancia(v, u, c)
-    return abs(real - v) <= t, f"{f(v)}{' aproximado' if c == '~' else ''}: se acepta de {f(v - t)} a {f(v + t)}"
+    return abs(real - v) <= t + 1e-9, f"{f(v)}{' aproximado' if c == '~' else ' exacto' if c == '==' else ''}: se acepta de {f(v - t)} a {f(v + t)}"
 
 
 # ------------------------------------------------------------------ los datos
@@ -353,6 +361,16 @@ OPC_PERIODO = [("Hoy", "hoy"), ("Último mes", "en el último mes"), ("Este año
 ALTERNATIVA = {"mes": "1m", "sem": "1s"}      # «este mes» puede ser desde el día 1 o los últimos 30 días
 
 
+def _dicho(a: Afirmacion) -> str:
+    """El número tal como lo dice la frase: «más de 30%», «exactamente 29%»."""
+    f = lambda v: num(v, 2).rstrip("0").rstrip(",") + "%"  # noqa: E731
+    if a.comparador == "><":
+        return f"más de {f(a.valor)} y menos de {f(a.valor2)}"
+    if a.valor2 is not None:
+        return f"entre {f(a.valor)} y {f(a.valor2)}"
+    return {">": "más de ", ">=": "al menos ", "<": "menos de ", "<=": "como mucho ", "~": "cerca de ", "==": "exactamente "}.get(a.comparador, "") + f(a.valor)
+
+
 def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
     """(estado, explicación corta, regla) de un cambio porcentual real `r`, sin mirar la negación."""
     real, dijo = ("subió" if r > 0 else "bajó"), ("subió" if a.signo > 0 else "bajó")
@@ -368,8 +386,11 @@ def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
         return V, f"Es así: {real} {num(abs(r), 1)}%.", "alcanza con que se haya movido para ese lado"
     m = r * (1 if a.signo >= 0 else -1)                       # cuánto se movió para el lado que dice
     ok, regla = cumple(m, a)
+    fino = 2 if min(abs(m - z) for z in (a.valor, a.valor2) if z is not None) < .1 and abs(m - round(m, 1)) > 1e-6 else 1      # cerca del límite se muestran dos decimales
+    if a.comparador in (">", ">=", "<", "<=", "><", "==", "entre") and not ok and m > 0:
+        return F, f"Es verdad que {real}, pero no eso: fue {num(abs(r), fino)}% y dice {_dicho(a)}.", regla
     if ok:
-        return V, f"Es así: {real} {num(abs(r), 1)}%.", regla
+        return V, f"Es así: {real} {num(abs(r), fino if a.comparador in ('>', '<', '><') else 1)}%.", regla
     if m <= 0:
         return F, f"Fue al revés: {real} {num(abs(r), 1)}%, y dice que {dijo} {num(a.valor, 1)}%.", regla
     return F, f"Es verdad que {dijo}, pero no eso: fue {num(abs(r), 1)}% y dice {num(a.valor, 1)}%.", regla
@@ -377,7 +398,7 @@ def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
 
 def variacion(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
     v = "subió" if a.signo > 0 else "bajó"
-    cuanto = (f" {({'>': 'más de ', '>=': 'al menos ', '<': 'menos de ', '<=': 'como mucho ', '~': 'cerca de '}).get(a.comparador, '')}{num(a.valor, 1).removesuffix(',0')}%" + (f" a {num(a.valor2, 1).removesuffix(',0')}%" if a.valor2 is not None else "")) if a.valor is not None else ""
+    cuanto = " " + _dicho(a) if a.valor is not None else ""
     afirma = lambda p: f"{x.nombre} {'no ' if a.negada else ''}{v}{cuanto} {nombre_periodo(p)}" + (" en pesos" if a.moneda == "ARS" and x.moneda != "ARS" else "")  # noqa: E731
     if a.moneda == "EUR":
         return _res(a, x, N, "No comprobamos variaciones en euros.")
@@ -396,6 +417,8 @@ def variacion(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
         if a.negada:
             e = V if (a.valor is None and abs(k[0]) < .05) else _invertir(e)
             ex = f"{'Subió' if k[0] > 0 else 'Bajó'} {num(abs(k[0]), 1)}%." if abs(k[0]) >= .05 else "Prácticamente no se movió."
+            if a.valor is not None:
+                ex += f" El dato niega que haya sido {_dicho(a)}, y {'es así' if e == V else 'sí fue eso'}."
         return e, ex, regla
     est, ex, regla = juzgar(c)
     # «este mes»: si desde el día 1 y en los últimos 30 días dan distinto, se pregunta en vez de elegir
@@ -881,10 +904,10 @@ def macro(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
 # ------------------------------------------------------------------ la puerta de entrada
 
 def comprobar(a: Afirmacion, activo_de, hoy: dt.date) -> dict:
-    """La cuenta, más una regla de prudencia: si el mensaje dice una cantidad que no supimos leer, nunca se da por verdadero."""
+    """La cuenta, más una regla de prudencia: si hay una parte del mensaje que no supimos leer, se pide que lo aclare."""
     r = _comprobar(a, activo_de, hoy)
-    if a.sin_leer and r["estado"] in (V, P):
-        r.update(estado=N, explica=f"{r['explica']} Pero el dato dice una cantidad que no pudimos leer: escribila con un número y lo revisamos.")
+    if a.sin_leer and r["estado"] in (V, P, F):        # ni verdadero ni falso: con una parte sin entender, cualquiera de los dos sería adivinar
+        r.update(estado=A, explica=f"No estamos seguros de entenderlo. {a.duda or 'Hay una parte que no pudimos leer.'} Escribilo en una frase corta, con un solo dato: por ejemplo, «{r['leimos'].get('activo') or 'Apple'} subió 10% este año».", calculo="", regla="", valuacion=None)
     return r
 
 
@@ -904,6 +927,8 @@ def _comprobar(a: Afirmacion, activo_de, hoy: dt.date) -> dict:
             return _res(a, x, N, "Es una opinión, no un dato: no hay un número que la confirme.", afirma=f"Una opinión sobre {x.nombre}")
         if a.medida in ("barata", "cara", "endeudada", "pe", "pe_historico"):
             return valuacion(a, x, hoy)
+        if a.medida == "dato":
+            return _res(a, x, A, f"Parece un dato, pero no entendimos bien qué dice. Escribilo en una frase corta: por ejemplo, «{x.nombre} subió 10% este año» o «{x.nombre} vende más que hace un año».")
         if not a.medida:
             return _res(a, x, N, "Con precios y balances no lo podemos comprobar. Mirá si alguna noticia seria lo cuenta.")
         if a.clase == "comparacion":

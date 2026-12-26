@@ -71,10 +71,10 @@ def html_chequeo() -> str:
 <button class="btn" id="bp">Revisar el dato</button><p class="err" id="ep" role="alert"></p>
 <div class="ej" aria-label="Ejemplos"><button type="button">Nvidia subió 50% en el último mes</button><button type="button">Tesla está regalada y va a explotar</button><button type="button">Coca-Cola paga dividendos</button><button type="button">El dólar blue subió 15% este año</button></div>
 <p class="nota">No guardamos lo que escribís. Sirve para acciones, CEDEARs, ETFs, criptos, dólar, inflación y riesgo país.</p></form><section id="rp" aria-live="polite" tabindex="-1"></section>
-<details class="card"><summary>Cómo lo revisamos</summary><ul><li>Las cuentas las hace el programa con precios y balances publicados. La IA solo ayuda a entender frases raras: no decide si algo es verdadero.</li>
+<details class="card"><summary>Cómo lo revisamos</summary><ul><li>Las cuentas las hace el programa con precios y balances publicados. La IA solo ayuda a separar opiniones, rumores y pronósticos: nunca lee el número ni decide si algo es verdadero.</li>
 <li>Miramos también el número. Si te dicen «subió 50%» y subió 2%, es falso.</li>
-<li>Para un porcentaje exacto aceptamos medio punto de diferencia, o 5% del número si es más. Si dice «cerca de», un punto o 15%. En «más de» y «menos de» no hay margen.</li>
-<li>Los pronósticos, los rumores y las opiniones no se pueden verificar, aunque suenen razonables.</li><li>Si falta el período o la moneda, te preguntamos.</li></ul></details>""" + PLANES.format(de="chequeo")
+<li>Si dice «30%», aceptamos medio punto de diferencia, que es redondear, o 2% del número si es grande. Si dice «cerca de», un punto o 10% del número. En «más de», «menos de» y «exactamente» no hay margen.</li>
+<li>Los pronósticos, los rumores y las opiniones no se pueden verificar, aunque suenen razonables.</li><li>Si falta el período o la moneda, o no entendemos la frase, te preguntamos antes de contestar.</li></ul></details>""" + PLANES.format(de="chequeo")
 
 
 def html_aciertos() -> str:
@@ -88,10 +88,12 @@ def html_aciertos() -> str:
 <dt>Simulación</dt><dd>La curva de esta página: qué habría pasado siguiendo los carteles ya anotados, con una regla fija y costos. Nadie operó esa plata.</dd>
 <dt>Validación en vivo</dt><dd>Los registros de esta página. Es lo único que cuenta como prueba, y recién empieza.</dd></dl></section>
 <section class="card"><h2>Cómo lo medimos</h2><ul><li>Son siempre los mismos {len(aciertos.LISTA)} activos, elegidos antes de empezar. Se anotan todos, todos los días de mercado, salga lo que salga.</li>
-<li>Se anota después de las 19:30, con el cierre de ese día, la hora y la versión. Si un activo no se pudo evaluar, queda escrito por qué. No completamos días pasados.</li>
-<li>Lo anotado no se cambia. Si la fuente corrige un precio viejo, vale el que anotamos y lo avisamos.</li>
+<li>Se anota después de las 19:30, con el cierre de ese día, la hora y la versión. Si un activo no se pudo evaluar, queda escrito por qué. No completamos días pasados: los que faltan bajan la cobertura.</li>
+<li>El cartel sale cuando el mercado ya cerró, así que nadie pudo comprar a ese precio. El resultado se mide desde la apertura siguiente hasta el cierre del último día del plazo.</li>
+<li>Lo anotado no se cambia. Si la fuente cambia un precio viejo, solo lo pasamos a otra escala cuando un split figura en el calendario de Nasdaq o en un balance oficial. Si no, ese caso queda como «no evaluable».</li>
+<li>Cada señal lleva una huella que resume todo lo que se anotó: activo, hora, precio, rango, puntaje y datos. Con el CSV se puede rehacer.</li>
 <li>COMPRAR acierta si el precio subió. VENDER acierta si bajó. MANTENER no suma ni resta, pero aparece en todas las tablas.</li>
-<li>El resultado es la variación del precio en dólares, sin dividendos ni costos. Acertar la dirección no es lo mismo que ganar plata.</li>
+<li>El resultado es la variación del precio en dólares, sin dividendos ni costos. Los dividendos van aparte y, si no se conocen, se dice: no se cuentan como cero. Acertar la dirección no es lo mismo que ganar plata.</li>
 <li>Las señales de días seguidos miran casi los mismos días, y los activos se mueven juntos. Por eso el margen de error se calcula con bloques de días enteros y no como si cada señal fuera independiente. Además, como miramos seis plazos a la vez, para decir «le gana» pedimos un margen más exigente.</li>
 <li>Antes de {aciertos.MINIMO} casos no mostramos porcentajes. Antes de 10 períodos completos que no se pisan no mostramos margen de error.</li></ul>
 <h3>La regla de la simulación</h3><ul><li>La plata se divide en {len(aciertos.LISTA)} partes iguales, una por activo.</li><li>COMPRAR: se compra esa parte. VENDER: se vende y queda en efectivo, sin interés. MANTENER: no se toca. Nunca se apuesta a la baja.</li>
@@ -157,21 +159,25 @@ def _link(x: dict) -> str:
 
 def _seguimiento(p: dict, f: dict) -> str:
     from .agentes.puntaje import PLAZOS
-    if f.get("abierto"):
+    if not f.get("operable"):                 # publicadas antes de medir desde la apertura siguiente
         return ""
     filas = ""
     for k, x in f["plazos"].items():
         r = p["resultados"].get(k)
-        if r:
+        if r and r["final_pct"] is not None:
             bien = aciertos._bien(x["decision"], r["final_pct"])
             como = "" if bien is None else '<span class="si">Acertó</span>' if bien else '<span class="no">Erró</span>'
             v = f"{E(NOMBRE_VARA.get(r['vara'], r['vara']))} {_pct(r['vara_pct'])}" if r["vara_pct"] is not None else "sin dato"
             filas += f"<tr><td class=nw>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td>{_d(r['cierre'])}</td><td>{_pct(r['final_pct'])}</td><td>{v}</td><td>{como}</td></tr>"
+        elif r and r["traba"]:
+            filas += f"<tr><td class=nw>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td colspan=4 class=mut>No evaluable: {E(r['traba'])}</td></tr>"
         else:
             n = PLAZOS[k][1] if k in PLAZOS else 0
-            filas += f"<tr><td class=nw>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td colspan=4 class=mut>Pendiente: se mide {'1 rueda' if n == 1 else f'{n} ruedas'} después</td></tr>"
-    avisos = "".join(f'<p class="nota">{E(r["aviso"])}</p>' for r in p["resultados"].values() if r.get("aviso"))
-    return f"""<section class="card ancho" id="resultado"><h2>Qué pasó después</h2><p class="nota arriba">Se mide desde el precio de este análisis: {_precio(f['precio'], f['moneda'])}, el cierre del {_d(f['dato_del'])}. La señal que anotamos después de cada cierre es otra y está en <a href="/aciertos?ticker={E(p['ticker'])}">Aciertos</a>.</p>
+            filas += f"<tr><td class=nw>{E(x['nombre'])}</td><td>{_cartel(x['decision'])}</td><td colspan=4 class=mut>Pendiente: {'al cierre de esa rueda' if n == 1 else f'al cierre de la rueda {n}'}</td></tr>"
+    ap = next((r["entrada"] for r in p["resultados"].values() if r.get("entrada")), None)
+    entrada = f", {_precio(ap, f['moneda'])}" if ap else ""
+    avisos = "".join(f'<p class="nota">{E(a)}</p>' for a in sorted({r["aviso"] for r in p["resultados"].values() if r.get("aviso")}))
+    return f"""<section class="card ancho" id="resultado"><h2>Qué pasó después</h2><p class="nota arriba">El análisis se hizo con {_precio(f['precio'], f['moneda'])}, un precio que ya había pasado. Por eso el resultado se mide desde la primera apertura después de publicarlo: la del {_d(f['operable'])}{entrada}. La señal que anotamos después de cada cierre es otra y está en <a href="/aciertos?ticker={E(p['ticker'])}">Aciertos</a>.</p>
 <table><tr><th>Plazo</th><th>Decía</th><th>Fecha</th><th>El precio</th><th>Referencia</th><th></th></tr>{filas}</table>{avisos}</section>"""
 
 
@@ -192,7 +198,7 @@ def html_uno(p: dict) -> str:
     k = f["plazo"] if f["plazo"] in f["plazos"] else list(f["plazos"])[-1]
     x, m = f["plazos"][k], f["moneda"]
     s = x.get("simple") or {}
-    cierre = f"precio de las {_hora_ar(f['generado'])[-5:]} del {_d(f['dato_del'])}, con el mercado abierto" if f["abierto"] else f"cierre del {_d(f['dato_del'])}"
+    cierre = f"precio de las {_hora_ar(f.get('leido') or f['generado'])[-5:]} del {_d(f['dato_del'])}, con el mercado abierto" if f["abierto"] else f"cierre del {_d(f['dato_del'])}"
     cambios = "".join(f"<div><b class={'si' if v > 0 else 'no' if v < 0 else 'mut'}>{_pct(v)}</b><span>{q}</span></div>" for c, q in (("1d", "último día"), ("1m", "30 días"), ("ytd", "en el año"), ("1a", "12 meses")) if (v := f["cambios"].get(c)) is not None)
     filas = "".join(f"<tr><td class=nw>{E(y['nombre'])}</td><td>{_cartel(y['decision'])}</td><td>{y['puntaje']} de 100</td><td>{_rango(y, m)}</td></tr>" for y in f["plazos"].values())
     v, rg, nu = f.get("dividendos"), f.get("riesgo") or {}, f.get("numeros")
@@ -208,7 +214,7 @@ def html_uno(p: dict) -> str:
     pedir = boton(f"Analizar {p['nombre']} hoy", f"/?v=analizar&t={p['ticker']}&de=analisis")
     completo = f'<a class="btn2" href="/?r={E(p["analisis"])}&de=analisis">Leer el informe completo</a>' if f["ia"] and p["datos"] else ""
     return f"""<p class="migas"><a href="/analisis">Análisis del día</a> · {fecha_larga(p['fecha'])}</p><h1>{n} <span class="tk">{t}</span></h1>
-<p class="meta">Publicado el {_hora_ar(f['generado'])} (hora argentina). Datos: {cierre}. {E(f['sin_mercado'])}</p>
+<p class="meta">Publicado el {_hora_ar(f['generado'])} (hora argentina). Precio de referencia: {cierre}. {E(f['sin_mercado'])}</p>
 <section class="card grande"><div class="arriba2"><div><small>A {E(x['nombre'])}</small>{_cartel(x['decision'])}</div><div class="px"><b>{_precio(f['precio'], m)}</b><small>{E(f['simbolo'])}</small></div></div>
 <div class="barra" role="img" aria-label="Puntaje {x['puntaje']} de 100"><i style="left:{x['puntaje']}%"></i></div><div class="escala"><span>0 vender</span><span>puntaje {x['puntaje']}</span><span>100 comprar</span></div>
 <p>{E(str(texto or ''))}</p><p class="nota">{como}</p></section>{div}
@@ -252,6 +258,10 @@ class Visita(BaseModel):
 
 def _reloj():
     """Los carteles de aciertos después de cada cierre y el análisis abierto a la mañana."""
+    try:
+        aciertos.activar()                 # desde ahora, lo que no se anote cuenta como falta
+    except Exception:  # noqa: BLE001
+        LOG.exception("aciertos: no se pudo activar la versión")
     time.sleep(150)
     while True:
         for nombre, f in (("aciertos", aciertos.tarea), ("publico", publicos.tarea), ("seguimiento", lambda: f"{n} resultados" if (n := publicos.seguir()) else "no toca")):

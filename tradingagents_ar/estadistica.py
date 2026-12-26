@@ -98,9 +98,10 @@ def simular(senales: pd.DataFrame, abre: pd.DataFrame, cierra: pd.DataFrame, cos
             "rotacion_anual": movido / (len(dias) / RUEDAS_ANIO) if len(dias) else 0.0, "operaciones": ops}
 
 
-def comprar_y_mantener(abre: pd.DataFrame, cierra: pd.DataFrame, desde, costo_lado: float, dividendos: pd.DataFrame | None = None) -> pd.Series:
-    """La vara: el mismo capital, comprado entero en la primera apertura posible y nunca vendido."""
-    s = pd.DataFrame("COMPRAR", index=[pd.Timestamp(desde)], columns=cierra.columns)
+def comprar_y_mantener(abre: pd.DataFrame, cierra: pd.DataFrame, desde, costo_lado: float, dividendos: pd.DataFrame | None = None, universo=None) -> pd.Series:
+    """La vara: el mismo capital, comprado entero en la primera apertura posible y nunca vendido. `universo`: la misma lista que la estrategia. El
+    capital se parte entre toda la lista; la parte de un activo sin precios queda en efectivo, igual que en la estrategia."""
+    s = pd.DataFrame("COMPRAR", index=[pd.Timestamp(desde)], columns=list(universo if universo is not None else cierra.columns))
     return simular(s, abre, cierra, costo_lado, dividendos)["neto"]
 
 

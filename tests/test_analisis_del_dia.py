@@ -67,13 +67,38 @@ class DelDia(unittest.TestCase):
 
     def test_con_la_rueda_abierta_no_dice_cierre(self):
         d = self.con_ia("AAPL", "x")["decision"]
-        serie, sim, n = mercado.senales_de(I.resolver_analisis("AAPL"), A.FECHA)
-        ahora = dt.datetime.combine(serie.index[-1].date(), dt.time(13, 5), publicos.AR)
-        with patch.object(mercado, "senales_de", return_value=(serie, sim, n)):
-            f = publicos.ficha("AAPL", d, True, ahora); g = publicos.ficha("AAPL", d, True, ahora.replace(hour=20))
+        dia = dt.date.fromisoformat(d["foto"]["dato_del"])
+
+        def con(hora):
+            t = dt.datetime.combine(dia, hora, publicos.AR)
+            return publicos.ficha("AAPL", {**d, "foto": {**d["foto"], "leido": t.isoformat()}}, True, t + dt.timedelta(minutes=9))
+        f, g = con(dt.time(13, 5)), con(dt.time(20, 0))
         self.assertEqual((f["abierto"], g["abierto"]), (True, False))
         p = {"fecha": "2026-12-28", "nombre": "Apple", "ticker": "AAPL", "analisis": "d" * 32, "datos": {}, "ficha": f, "resultados": {}, "antes": None, "despues": None}
-        h = paginas.html_uno(p); self.assertIn("13:05", h); self.assertIn("con el mercado abierto", h); self.assertNotIn("cierre del", h); self.assertNotIn("Qué pasó después", h)
+        h = paginas.html_uno(p); self.assertIn("13:05", h); self.assertIn("13:14 (hora argentina)", h); self.assertIn("con el mercado abierto", h); self.assertNotIn("cierre del", h)
+
+    def test_la_ficha_es_la_foto_del_calculo(self):
+        """La auditoría: la ficha volvía a bajar el precio después de calcular el cartel. Ahora no toca la red y sale con lo que se usó."""
+        real = A._precios(1750.)
+        for hacer in (self.con_ia, publicos._con_numeros):
+            d = hacer("AAPL", "2026-12-28")["decision"]
+            self.assertEqual(d["foto"]["precio"], d["precio"])
+
+            def nada(*a, **k):
+                raise AssertionError("la ficha no tiene que bajar precios")
+            with patch.object(mercado, "precios", side_effect=nada), patch.object(mercado, "senales_de", side_effect=nada), patch.object(contexto, "_cierre", side_effect=nada), patch.object(contexto, "balance_en_dias", side_effect=nada):
+                f = publicos.ficha("AAPL", d, True, LUNES)
+            self.assertEqual((f["precio"], f["dato_del"], f["serie"], f["leido"]), (d["foto"]["precio"], d["foto"]["dato_del"], d["foto"]["serie"], d["foto"]["leido"]))
+            self.assertEqual(f["serie"][-1][1], round(float(real("AAPL", A.FECHA)["Close"].iloc[-1]), 6))
+        self.assertRaises(ValueError, publicos.ficha, "AAPL", {**d, "foto": None}, True, LUNES)
+        self.assertRaises(ValueError, publicos.ficha, "AAPL", {**d, "precio": d["precio"] * 1.01}, True, LUNES)
+
+    def test_vale_la_hora_en_que_sale(self):
+        """Empieza antes de que abra Nueva York y sale después: el primer precio operable es el del día siguiente."""
+        empieza, sale = LUNES.replace(hour=11, minute=25), LUNES.replace(hour=11, minute=36)
+        publicos.tarea(empieza, self.con_ia, reloj=lambda: sale)
+        f = json.loads(publicos.lista()[0]["ficha"])
+        self.assertEqual((f["generado"], f["operable"]), ("2026-12-28T14:36:00+00:00", "2026-12-29"))
 
     def test_fin_de_semana_se_dice(self):
         self.assertEqual(publicos.tarea(dt.datetime(2026, 12, 26, 10, tzinfo=publicos.AR), self.con_ia), "listo KO")

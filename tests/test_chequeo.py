@@ -1,4 +1,4 @@
-"""Chequeá el dato: 243 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
+"""Chequeá el dato: 283 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
 Los datos son sintéticos (tests/mercado_inventado.py): acá se prueba la lectura y la cuenta, no a Yahoo ni a la IA."""
 import collections
 import datetime as dt
@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from tests import mercado_inventado as M
-from tests.datos.afirmaciones import CASOS, CASOS_NUEVOS, CASOS_REALES, CASOS_ULTIMOS
+from tests.datos.afirmaciones import CASOS, CASOS_AUDITORIA, CASOS_NUEVOS, CASOS_REALES, CASOS_ULTIMOS
 from tradingagents_ar import afirmaciones as F, chequeo, comprobar as C
 
 LETRA = {"verdadero": "V", "parcial": "P", "falso": "F", "no verificable": "N", "aclarar": "A"}
@@ -30,7 +30,7 @@ def letra(r):
 
 class Etiquetadas(unittest.TestCase):
     def test_todas_las_afirmaciones(self):
-        casos = CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES
+        casos = CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES + CASOS_AUDITORIA
         self.assertGreaterEqual(len(casos), 100)
         self.assertEqual(len({t for t, *_ in casos}), len(casos), "hay afirmaciones repetidas")
         mal = [(t, e, letra(r)) for t, e, _ in casos for r in [revisar(t)] if letra(r) != e]
@@ -58,7 +58,8 @@ class Reglas(unittest.TestCase):
 
     def test_tolerancias_exactas(self):
         A = lambda v, c, u="%": F.Afirmacion("x", ["X"], "hecho", "variacion", 1, v, None, u, c)  # noqa: E731
-        for v, c, real, ok in [(50, "=", 47.5, 1), (50, "=", 47.4, 0), (2, "=", 2.5, 1), (2, "=", 2.6, 0), (50, "~", 42.5, 1), (50, "~", 42.4, 0), (50, ">", 50.0, 1), (50, ">", 49.9, 0), (50, "<", 50.2, 0), (50, "<", 2, 1)]:
+        for v, c, real, ok in [(50, "=", 49, 1), (50, "=", 48.9, 0), (2, "=", 2.5, 1), (2, "=", 2.6, 0), (50, "~", 45, 1), (50, "~", 44.9, 0), (50, ">", 50.0, 0), (50, ">", 50.01, 1), (50, ">=", 50.0, 1), (50, ">=", 49.99, 0),
+                               (50, "<", 50, 0), (50, "<", 49.99, 1), (50, "<=", 50, 1), (50, "==", 50.04, 1), (50, "==", 50.1, 0), (50, "==", 49, 0)]:
             self.assertEqual(C.cumple(real, A(v, c))[0], bool(ok), (v, c, real))
 
     def test_pronosticos_y_rumores_nunca_se_confirman(self):
@@ -113,6 +114,16 @@ class Reglas(unittest.TestCase):
 
 
 class IA(unittest.TestCase):
+    def test_la_ia_no_puede_llevar_a_un_veredicto(self):
+        """Diga lo que diga la IA, lo que las reglas no entendieron no termina ni en verdadero ni en falso."""
+        for tipo in (*chequeo.TIPOS, "subio", "bajo", "verdadero", "vende_mas"):
+            for t in ("Apple anduvo rarísima este año", "Apple hizo de las suyas con el 30 por ciento", "Esa acción subió 30% este año"):
+                r = revisar(t, lambda s, u: json.dumps({"tipo": tipo, "ticker": "AAPL"}))
+                self.assertIn(r["veredicto"], ("aclarar", "no verificable"), (tipo, t))
+        p = revisar("Esa acción subió 30% este año", lambda s, u: '{"ticker":"AAPL"}')["puntos"][0]
+        self.assertEqual(p["opciones"], [{"boton": "Sí, de Apple", "agrega": "(AAPL)"}])
+        self.assertEqual(revisar("Esa acción subió 30% este año (AAPL)")["veredicto"], "verdadero")
+
     def test_la_ia_no_decide_ni_puede_ser_manipulada(self):
         pedidos = []
 
@@ -144,6 +155,32 @@ class IA(unittest.TestCase):
             def cierres(self, moneda=""):
                 raise ConnectionError("sin red")
         self.assertIn("error", revisar("Apple subió 30% este año", activo=lambda t: Roto(t, M.HOY)))
+
+
+class EvaluacionCiega(unittest.TestCase):
+    def test_lo_que_encontro_sigue_corregido(self):
+        """Las corridas ciegas quedaron guardadas como salieron. Con el código de hoy, ninguna de esas frases da un «verdadero» que no era."""
+        from tests.datos import medir_ciega as X
+        from tests.datos.evaluacion_ciega import CIEGAS, CIEGAS_2
+        for casos, arch, piso, fijos in ((CIEGAS, "evaluacion_ciega_resultado.json", 127, []), (CIEGAS_2, "evaluacion_ciega_resultado_2.json", 57, ["Las ventas de Nvidia crecieron más de 100% en un año"])):
+            self.assertEqual([x["frase"] for x in json.loads((X.AQUI / arch).read_text(encoding="utf8"))], [c[0] for c in casos])
+            m = X.medidas(X.correr(casos))
+            self.assertGreaterEqual(m["bien"], piso)
+            self.assertEqual((m["falsos_verdadero"], m["falsos_falso"]), ([], fijos))      # «en un año» es ambiguo: trimestre contra trimestre o año cerrado
+        # las frases que ya estaban en los casos de ajuste no cuentan en la medición
+        quedan = {x["frase"] for x in X.nuevas(X.correr(CIEGAS + CIEGAS_2))}
+        self.assertFalse(quedan & {c[0] for c in CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES + CASOS_AUDITORIA})
+        self.assertGreater(len(quedan), 150)
+
+
+class Portada(unittest.TestCase):
+    def test_separa_puntaje_probabilidad_y_rendimiento(self):
+        from pathlib import Path
+        h = (Path(__file__).parent.parent / "static" / "index.html").read_text(encoding="utf8")
+        for t in ("No es una probabilidad", "Tampoco dice cuánto vas a ganar", "es lo que ya pasó, no lo que esperamos", "¿Está demostrado que acierta?", "Todavía no hay resultados suficientes"):
+            self.assertIn(t, h)
+        from tradingagents_ar.agentes import puntaje
+        self.assertIn(f"{puntaje.COMPRAR} o más es comprar, {puntaje.VENDER} o menos es vender", h)
 
 
 if __name__ == "__main__":

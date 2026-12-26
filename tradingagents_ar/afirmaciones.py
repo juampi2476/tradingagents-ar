@@ -55,7 +55,7 @@ class Afirmacion:
     valor: float | None = None
     valor2: float | None = None      # «entre 10 y 20»
     unidad: str = ""                 # %, dinero, veces
-    comparador: str = "="            # =, ~ (aproximado), >, >=, <, <=, entre
+    comparador: str = "="            # =, == (exactamente), ~ (aproximado), >, >=, <, <=, entre, >< (más de tanto y menos de tanto)
     moneda: str = ""                 # USD, ARS o vacío
     periodo: str = ""                # ver PERIODOS y periodo_de()
     negada: bool = False
@@ -64,7 +64,8 @@ class Afirmacion:
     condicional: bool = False        # «habría subido»
     ironia: bool = False
     historico: bool = False          # máximo histórico, no del año
-    sin_leer: bool = False           # dice una cantidad que no entendimos: no se puede dar por cierta
+    sin_leer: bool = False           # dice algo que no entendimos (otra cantidad, una condición, un «o»): no se contesta, se pregunta
+    duda: str = ""                   # qué es lo que no se entendió
     por_anio: bool = False           # «10% por año durante 5 años»
     aviso: str = ""
 
@@ -87,11 +88,12 @@ CONDICIONAL = re.compile(r"\b(habria[n]?|tendria[n]?|seria[n]?|estaria[n]?|podri
 SUBE = (r"(?:sub(?:io|ieron|e|en|iendo|ido|ia|ieran?|a|ian)|trep(?:o|aron|a|ando)|vol(?:o|aron|ando)|vuela[n]?|gan(?:o|aron|a|an|ando)|avanz(?:o|aron|a|ando)|aument(?:o|aron|a|an|ando|ado)|crec(?:io|ieron|e|en|iendo|ido)|"
         r"rebot(?:o|aron|a)|se dispar(?:o|aron)|salt(?:o|aron)|acumula[n]? (?:una )?(?:suba|ganancia)|suba|alza|rend?i(?:o|eron|ndio)|rindio|rindieron|rinde[n]?|se aprecio|recupero|mejor(?:o|aron))")
 BAJA = (r"(?:baj(?:o|aron|a|an|ando|ado|aba|aran?)|cay(?:o|eron|endo)|cae[n]?|caid[oa]|perd(?:io|ieron|iendo|ido)|pierde[n]?|retroced(?:io|ieron|e)|se desplom(?:o|aron)|desplome|se derrumb(?:o|aron)|se hund(?:io|ieron)|"
-        r"se desinfl(?:o|aron)|se desvalorizo|se deprecio|baja|resto|cedi(?:o|eron)|recort(?:o|aron))")
+        r"abajo(?! de)|se desinfl(?:o|aron)|se desvalorizo|se deprecio|baja|resto|cedi(?:o|eron)|recort(?:o|aron))")
 RS, RB = re.compile(rf"\b{SUBE}\b"), re.compile(rf"\b{BAJA}\b")
 MUCHO = re.compile(r"\b(mucho|muchisimo|un monton|una locura|una barbaridad|fuerte|fuertemente|un disparate|se disparo|se desplomo|se derrumbo|se hundio|volo|vuela|bocha)\b")
 
 APROX = r"(?:aproximadamente|aprox\.?|mas o menos|cerca de(?:l)?|alrededor de(?:l)?|casi|unos|unas|como un|en torno a(?:l)?|rondando|practicamente|un poco (?:mas|menos) de)"
+EXACTO = r"(?:exactamente|exacto|exactos|justo|justito|clavados?|precisamente|ni mas ni menos(?: que| de)?|ni un punto mas ni un punto menos)"
 MAS = r"(?:mas de(?:l)?|mas que|por encima de(?:l)?|supera(?:ndo)?(?: el| los)?|supero(?: el| los)?|arriba de(?:l)?|sobre los|mayor a)"
 AL_MENOS = r"(?:al menos|por lo menos|como minimo|no menos de)"
 MENOS = r"(?:menos de(?:l)?|menos que|por debajo de(?:l)?|debajo de(?:l)?|no llega a|menor a|ni)"
@@ -131,7 +133,7 @@ def periodo_de(n: str, hoy: dt.date) -> tuple[str, tuple[int, int]] | None:
         mes = _mes(m[1])
         a = int(m[2]) if m[2] else hoy.year if mes <= hoy.month else hoy.year - 1
         return f"m:{a}-{mes:02d}", m.span()
-    m = r(r"\b(?:en|durante)(?: el)?(?: ano)? (20\d\d)\b")
+    m = r(r"\b(?:en|durante|cerro|termino)(?: el)?(?: ano)? (20\d\d)\b")
     if m:
         return ("ytd" if int(m[1]) == hoy.year else f"y:{m[1]}"), m.span()
     m = r(r"\bel ano pasado\b")
@@ -193,9 +195,11 @@ def _cantidades(n: str, fuera: tuple | None) -> list[dict]:
         out.append({"valor": v * k, "valor2": None, "unidad": "dinero" if (mon or k > 1) else "numero", "moneda": mon, "ini": m.start(), "fin": m.end(), "signo": 0, "escala": m[3] or ""})
     for x in out:
         antes = n[max(0, x["ini"] - 34):x["ini"]]
-        x["comparador"] = "entre" if x["valor2"] is not None else next((c for c, rx in ((">=", AL_MENOS), ("<=", HASTA), (">", MAS), ("<", MENOS), ("~", APROX)) if re.search(rx + r"(?: un| el| los| las| al)?\s*$", antes)), "=")
+        x["comparador"] = "entre" if x["valor2"] is not None else next((c for c, rx in (("==", EXACTO), (">=", AL_MENOS), ("<=", HASTA), (">", MAS), ("<", MENOS), ("~", APROX)) if re.search(rx + r"(?: un| el| los| las| al)?\s*$", antes)), "=")
         if x["comparador"] == "=" and re.match(r"\s*(?:o mas|y pico|largos?)\b", n[x["fin"]:]):
             x["comparador"] = ">="
+        elif x["comparador"] == "=" and re.match(rf"\s*(?:de forma )?{EXACTO}\b", n[x["fin"]:]):
+            x["comparador"] = "=="
         elif x["comparador"] == "=" and re.match(r"\s*(?:aprox|mas o menos|masomenos|y monedas)", n[x["fin"]:]):
             x["comparador"] = "~"
         elif re.search(r"un poco (?:mas|menos) de(?: un| el)?\s*$", antes):
@@ -214,14 +218,17 @@ def partir(texto: str) -> list[tuple[int, int]]:
     """Tramos del mensaje con una idea cada uno. No corta en la coma de «2,5%» ni en el punto de «1.500»."""
     n = norm(texto)
     cortes = [0]
-    for m in re.finditer(r"(?<!\d)[.,;:!?]+(?=\s|$)|(?<=\d)[.,;:!?]+(?=\s|$)|\n+|\s+(?:y|e|pero|aunque|mientras que|ademas|porque|asi que|sino que)\s+(?:que\s+)?|(?<!\blo)(?<!\bmas)(?<!\bmenos)(?<!\bmejor)(?<!\bpeor)(?<!\btiene)\s+que\s+", n):
+    for m in re.finditer(r"(?<!\d)[.,;:!?]+(?=\s|$)|(?<=\d)[.,;:!?]+(?=\s|$)|\n+|\s+(?:y|e|pero|aunque|mientras que|ademas|porque|asi que|sino que|sino)\s+(?:que\s+)?|\s+(?=ni (?:\w+ )?(?:sub|baj|cay|gan|perd|pag|trep|vend|factur|cotiz|val))|(?<!\blo)(?<!\bmas)(?<!\bmenos)(?<!\bmejor)(?<!\bpeor)(?<!\btiene)\s+que\s+", n):
         cortes += [m.start(), m.end()]
     cortes.append(len(texto))
     tramos = [(cortes[i], cortes[i + 1]) for i in range(0, len(cortes) - 1, 2) if texto[cortes[i]:cortes[i + 1]].strip(" .,;:!?\n")]
     out: list = []
     for a, b in tramos:
-        # sin verbo propio no es una idea aparte: «Apple y Microsoft subieron», «subió, en un mes, 10%»
-        if out and not _PREDICADO.search(n[a:b]) and not re.search(rf"\b{SUBE}|{BAJA}\b", n[a:b]):
+        # sin verbo propio no es una idea aparte: «Apple y Microsoft subieron», «subió, en un mes, 10%». Salvo que traiga su propio número y
+        # la anterior ya tenga el suyo: «Apple subió 30% y Tesla 10%», «subió 30% este año y 10% en el mes»
+        if out and re.search(r"\d ?(?:%|por ciento)", n[a:b]) and re.search(r"\d ?(?:%|por ciento)", n[out[-1][0]:out[-1][1]]) and not re.search(r"\bentre [^,;]{1,14}$", n[out[-1][0]:out[-1][1]]) and not re.match(rf"\s*(?:{MENOS}|{MAS}|{HASTA}|{AL_MENOS})", n[a:b]):
+            out.append((a, b))
+        elif out and not _PREDICADO.search(n[a:b]) and not re.search(rf"\b{SUBE}|{BAJA}\b", n[a:b]):
             out[-1] = (out[-1][0], b)
         elif out and not _PREDICADO.search(n[out[-1][0]:out[-1][1]]):
             out[-1] = (out[-1][0], b)
@@ -270,8 +277,35 @@ def _multiplo(n: str) -> float | None:
     return None
 
 
+# «no es cierto que…» niega todo lo que sigue, no solo el verbo
+NEGADOR = re.compile(r"^\W*(?:(?:pero|y|bueno|che|mira|para mi|en realidad),? )*(?P<no>no )?(?:es |seria |era )?(?P<que>(?<=no es )(?=que )|cierto|verdad|correcto|asi|mentira|falso|mentiras|un mito|un invento|un verso|verso|cuento|puro cuento|una mentira|una falsedad)(?: eso)?(?: de)? ?que (?:es (?:cierto|verdad) que )?")
+
+
+def quitar_negador(texto: str) -> tuple[str, bool]:
+    """(lo que sigue, si lo que sigue está negado). «No es mentira que» afirma."""
+    m = NEGADOR.search(norm(texto))
+    if not m:
+        return texto, False
+    positivo = m["que"] in ("", "cierto", "verdad", "correcto", "asi")
+    return texto[m.end():], positivo == bool(m["no"])
+
+
+# lo que cambia el sentido y no sabemos calcular: se pregunta en vez de adivinar
+DUDAS = ((re.compile(r"\brespectivamente\b"), "Decís varios números para varios activos."), (re.compile(r"\b(?:excepto|salvo|a menos que|a no ser que)\b"), "Hay una excepción en la frase."),
+         (re.compile(r"\d ?(?:%|por ciento)? o (?:del? |un |el )?\d|\b(?:subio|bajo|cayo|gano|perdio) o (?:subio|bajo|cayo|gano|perdio)\b"), "La frase da dos opciones con «o»."), (re.compile(r"^\W*o \w+.* o (?:yo |no |es |estoy )"), "La frase da dos opciones con «o»."),
+         (re.compile(r"^\W*si (?!claro|senor|,|compra|hubiera|hubiese|inverti|pon|tenia|ibas|ganabas)\w+ \w+"), "Es una condición («si pasa tal cosa…»)."),
+         (re.compile(r"\b(?:nadie|dudo|no creo|no estoy segur[oa]|no se si)\b"), "No queda claro si lo afirmás o lo negás."),
+         (re.compile(r"\bhasta (?:un |el )?\d"), "«Hasta» puede ser un tope o lo que subió."),
+         (re.compile(r"\bpuntos? porcentual\w*|\bveces mas que\b"), ""))
+
+
 def _negada(n: str) -> bool:
-    return bool(re.search(r"\bdej(?:o|aron|a) de\b|\b(no|nunca|jamas|tampoco|ni)\b(?! (?:menos|mas) de)(?!\s*(?:solo|obstante|se si))", n))
+    n = re.sub(EXACTO, " ", n)                 # «ni más ni menos que 30%» no niega
+    n = re.sub(r"\bni ((?:\w+ ){1,3})ni (?=\w)", r"ni \1 y ", n)      # «ni Apple ni Microsoft bajaron»: una sola negación
+    n = re.sub(r"\bno (?:solo|solamente|obstante|se si)\b|\bni (?=(?:un |el |siquiera )*\d)", " ", n)
+    n = re.sub(r"\b(?:no|ni) (?=(?:menos|mas) de)", " ", n)
+    veces = len(re.findall(r"\bdej(?:o|aron|a) de\b|\b(?:no|jamas|tampoco|nunca)\b|^\W*ni\b|\bni (?=\w+ (?:ni\b|sub|baj|cay|gan|perd))", n))
+    return veces > 0 if re.search(r"\bno \w+(?: \w+){0,2} (?:nunca|jamas|tampoco)\b", n) else veces % 2 == 1      # «no subió nunca» es una sola negación
 
 
 def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
@@ -294,6 +328,18 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
         a.periodo = pe[0]
         a.por_anio = pe[0][:2] in ("a:", "y:", "de") and bool(re.search(r"(?:por|al|cada) ano|anual", n))
     q = _cantidades(n, pe[1] if pe else None)
+    pcs = [x for x in q if x["unidad"] == "%"]
+    if len(pcs) == 2 and {x["comparador"] for x in pcs} <= {">", ">=", "<", "<="} and pcs[0]["comparador"][0] != pcs[1]["comparador"][0]:      # «más de 20% pero menos de 40%»: las dos juntas
+        pcs.sort(key=lambda x: x["comparador"][0] == "<")
+        una = {**pcs[0], "valor2": pcs[1]["valor"], "comparador": "><"}
+        q = [una] + [x for x in q if x["unidad"] != "%"]
+    elif len(pcs) > 1:
+        a.sin_leer, a.duda = True, "Hay más de un porcentaje y no sabemos cuál va con qué."
+    for rx, por in DUDAS:
+        if rx.search(n) and por:
+            a.sin_leer, a.duda = True, por
+    if re.search(r"\bno \w+ ni (?:un |el |siquiera )*\d", n):           # «no subió ni 10%»: es «menos de 10%», no una negación
+        a.negada = False
     pc = next((x for x in q if x["unidad"] == "%"), None)
     din = next((x for x in q if x["unidad"] == "dinero"), None)
     num = next((x for x in q if x["unidad"] == "numero"), None)
@@ -390,14 +436,14 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
             poner(din)
             return hecho("ganancia_nivel", -1)
         return hecho("ganancia", -1)
-    if re.search(r"\b(gan\w+) (?:mucha |un monton de |muchisima |(?:cada vez |mucho |bastante )?(?:mas |menos ))?(?:plata|dinero)|\bda(?:n)? ganancias?|\bes rentable\b|\btuvo ganancias?|\b(?:ganancias?|utilidades|beneficios?|resultado neto)\b", n) or (din and re.search(r"\bgan(?:o|a|aron)\b", n)):
+    if re.search(r"\b(gan\w+) (?:mucha |un monton de |muchisima |(?:cada vez |mucho |bastante )?(?:mas |menos ))?(?:plata|dinero)|\bgan(?:o|a|aron) (?:mas|menos) (?:plata )?que hace un ano|\bda(?:n)? ganancias?|\bes rentable\b|\btuvo ganancias?|\b(?:ganancias?|utilidades|beneficios?|resultado neto)\b", n) or (din and re.search(r"\bgan(?:o|a|aron)\b", n)):
         if pc:
             poner(pc)
             return hecho("ganancia_crece", direccion or 1)
         if din:
             poner(din)
             return hecho("ganancia_nivel", 1)
-        if re.search(r"\bgan\w+ (?:cada vez |mucho |bastante )?(?:mas|menos) (?:plata|dinero)|\b(?:ganancias?|utilidades|beneficios) .*\b(?:mayor|menor|mas|menos)", n):      # «gana cada vez menos plata» habla del cambio, no de si gana o pierde
+        if re.search(r"\bgan\w+ (?:cada vez |mucho |bastante )?(?:mas|menos) (?:plata|dinero|que hace un ano)|\b(?:ganancias?|utilidades|beneficios) .*\b(?:mayor|menor|mas|menos)", n):      # «gana cada vez menos plata» habla del cambio, no de si gana o pierde
             return hecho("ganancia_crece", -1 if MENOR.search(n) else 1)
         if re.search(r"ganancias?|utilidades|beneficios", n) and direccion and not re.search(r"\bda(?:n)? ganancia|tuvo ganancia", n):
             return hecho("ganancia_crece", direccion)
@@ -474,20 +520,43 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
 def extraer(texto: str, activos_de, hoy: dt.date) -> list[Afirmacion]:
     """Todas las afirmaciones del mensaje. `activos_de(tramo)` -> [(ticker, posición)]. Un tramo sin activo hereda el anterior."""
     texto = sin_prefacio(texto)
-    out, ultimo, per, ironia = [], [], "", bool(IRONIA.search(norm(texto)))
+    texto, niega = quitar_negador(texto)
+    if not niega and re.search(r"(?:[,.;:]\s*(?:pero )?(?:eso )?|\s+(?:pero )?eso )(?:es (?:mentira|falso)|no es (?:cierto|verdad|asi)|mentira|falso)\W*$", norm(texto)):      # «Apple subió 30%, mentira»
+        m = re.search(r"(?:[,.;:]\s*(?:pero )?(?:eso )?|\s+(?:pero )?eso )(?:es (?:mentira|falso)|no es (?:cierto|verdad|asi)|mentira|falso)\W*$", norm(texto))
+        texto, niega = (texto[:m.start()], True) if m.start() > 8 else (texto, False)
+    texto = sin_prefacio(texto) if niega else texto
+    # «no subió 30% sino 10%» son dos datos con el mismo verbo
+    m = re.search(r"\bno (\w+)\b([^.;]*?),?\s+sino\s+(?=(?:un |el |mas |menos |casi |cerca |\d))", norm(texto))
+    if m:
+        texto = texto[:m.start()] + texto[m.start():m.end(2)] + ", " + texto[m.start(1):m.end(1)] + " " + texto[m.end():]
+    m = re.search(r"\bno es que (?=\w)", norm(texto))      # «Apple no es que haya bajado»: niega lo que sigue
+    if m:
+        texto = texto[:m.start()] + "no " + texto[m.end():]
+    out, ultimo, per, ironia, previa = [], [], "", bool(IRONIA.search(norm(texto))), None
     for i, j in partir(texto):
         tramo = texto[i:j]
         act = activos_de(tramo)
         a = leer(tramo, act, hoy)
         a.ironia = ironia
+        if previa and previa.medida == "variacion" and a.valor is None and not re.search(rf"\b(?:{SUBE}|{BAJA})\b", norm(tramo)) and a.medida in ("", "variacion"):      # sin verbo: usa el de la idea anterior
+            q = [x for x in _cantidades(norm(tramo), (periodo_de(norm(tramo), hoy) or (0, None))[1]) if x["unidad"] == "%"]
+            if len(q) == 1:
+                a = replace(a, clase="hecho", medida="variacion", signo=previa.signo, valor=q[0]["valor"], valor2=q[0]["valor2"], unidad="%", comparador=q[0]["comparador"], negada=a.negada)
+        elif previa and previa.medida == "variacion" and a.medida == "variacion" and a.valor is not None and not re.search(rf"\b(?:{SUBE}|{BAJA})\b", norm(tramo)) and not re.search(r"[-+] ?\d", norm(tramo)):
+            a.signo = previa.signo                 # «y Tesla 10%»
+        if previa and previa.medida == a.medida == "variacion" and a.periodo and not previa.periodo:      # «Apple subió 30% y Tesla bajó este año»: el plazo es de los dos
+            for x in out:
+                x.periodo = x.periodo or (a.periodo if x.medida == "variacion" else "")
+        previa = a if a.medida else previa
         if a.signo > 0 and a.valor is None and a.medida in ("ventas", "ganancia", "ganancia_crece", "margen", "dividendo") and MENOR.search(norm(tramo)):
-            a.sin_leer = True                  # dice «menos» y se leyó como «más»: ante la duda no se confirma
+            a.sin_leer, a.duda = True, "Dice «menos» y no nos queda claro de qué."                  # dice «menos» y se leyó como «más»: ante la duda no se confirma
         elif a.medida and a.valor is None:     # ¿quedó una cantidad sin leer? Entonces no se puede confirmar sin decirlo
             m = norm(tramo)
             for t in (r"s&p ?\d+|sp\d+|nasdaq \d+|\bq[1-4]\b", r"\b(19|20)\d\d\b"):
                 m = re.sub(t, " ", m)
             pe = periodo_de(m, hoy)
-            a.sin_leer = bool(CANTIDAD.search(m[:pe[1][0]] + " " + m[pe[1][1]:] if pe else m))
+            if CANTIDAD.search(m[:pe[1][0]] + " " + m[pe[1][1]:] if pe else m):
+                a.sin_leer, a.duda = True, a.duda or "Dice una cantidad que no pudimos leer."
         if not a.activos:
             a.activos = list(ultimo[:1])
         elif a.clase != "comparacion":
@@ -502,5 +571,15 @@ def extraer(texto: str, activos_de, hoy: dt.date) -> list[Afirmacion]:
         if varios:
             for x in out[-len(set(a.activos)):]:
                 x.aviso = x.aviso or "varios"
+    for rx, por in (DUDAS[0], DUDAS[1], DUDAS[3], DUDAS[4], DUDAS[5]):      # alcanzan a todo el mensaje: «si A, entonces B» no afirma ninguna de las dos
+        if rx.search(norm(texto)):
+            for a in out:
+                a.sin_leer, a.duda = True, por
+    if niega:                                   # la negación de afuera se suma a la de adentro: dos negaciones afirman
+        medibles = [a for a in out if a.medida]
+        for a in medibles:
+            if len(medibles) > 1:              # «no es cierto que A y B»: alcanza con que falle una, así que no se sabe cuál se niega
+                a.sin_leer, a.duda = True, "Negás varias cosas juntas. Escribilas de a una."
+            a.negada = not a.negada
     utiles = [a for a in out if a.medida]
     return (utiles or out[:1])[:4]
