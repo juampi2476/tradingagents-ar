@@ -393,7 +393,7 @@ def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
     if a.comparador in (">", ">=", "<", "<=", "><", "==", "entre") and not ok and m > 0:
         return F, f"Es verdad que {real}, pero no eso: fue {num(abs(r), fino)}% y dice {_dicho(a)}.", regla
     if ok:
-        return V, f"Es así: {real} {num(abs(r), fino if a.comparador in ('>', '<', '><') else 1)}%.", regla
+        return V, f"Es así: {real} {num(abs(r), fino if a.comparador in ('>', '<', '><', '==') else 1)}%.", regla
     return F, f"Es verdad que {dijo}, pero no eso: fue {num(abs(r), 1)}% y dice {num(a.valor, 1)}%.", regla
 
 

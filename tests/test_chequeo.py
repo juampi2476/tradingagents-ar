@@ -134,6 +134,11 @@ class SeEntiende(unittest.TestCase):
         for t, e in (("Meta está cara", ["META"]), ("Vista subió en el último mes", ["VIST"]), ("La meta es ganar 10% este año", []), ("A simple vista subió mucho", [])):
             self.assertEqual([x for x, _ in chequeo.activos_de(t)], e, t)
 
+    def test_exactamente_muestra_los_decimales_que_compara(self):
+        """Visto con datos reales: «exactamente 27,15%» daba verdadero y mostraba 27,2%."""
+        self.assertIn("9,33%", revisar("Tesla bajó exactamente 9,33% este año")["puntos"][0]["explica"])
+        self.assertIn("9,33%", revisar("Tesla bajó exactamente 9,30% este año")["puntos"][0]["explica"])
+
     def test_una_sola_pregunta(self):
         for t in ("Apple y Tesla subieron 30% y 10% respectivamente este año", "No es cierto que Apple subió 30% y Tesla bajó 9,3% este año", "Si Apple subió 30% este año, Tesla bajó"):
             p = revisar(t)["puntos"]
