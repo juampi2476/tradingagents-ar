@@ -66,6 +66,7 @@ class Afirmacion:
     historico: bool = False          # máximo histórico, no del año
     sin_leer: bool = False           # dice algo que no entendimos (otra cantidad, una condición, un «o»): no se contesta, se pregunta
     duda: str = ""                   # qué es lo que no se entendió
+    medio: float | None = None       # la mitad del último decimal que se dijo: «27,15%» llega hasta 0,005
     por_anio: bool = False           # «10% por año durante 5 años»
     aviso: str = ""
 
@@ -95,9 +96,10 @@ MUCHO = re.compile(r"\b(mucho|muchisimo|un monton|una locura|una barbaridad|fuer
 APROX = r"(?:aproximadamente|aprox\.?|mas o menos|cerca de(?:l)?|alrededor de(?:l)?|casi|unos|unas|como un|en torno a(?:l)?|rondando|practicamente|un poco (?:mas|menos) de)"
 EXACTO = r"(?:exactamente|exacto|exactos|justo|justito|clavados?|precisamente|ni mas ni menos(?: que| de)?|ni un punto mas ni un punto menos)"
 MAS = r"(?:mas de(?:l)?|mas que|por encima de(?:l)?|supera(?:ndo)?(?: el| los)?|supero(?: el| los)?|arriba de(?:l)?|sobre los|mayor a)"
-AL_MENOS = r"(?:al menos|por lo menos|como minimo|no menos de)"
+AL_MENOS = r"(?:al menos|por lo menos|como minimo|cuanto menos|no menos de(?:l)?)"
 MENOS = r"(?:menos de(?:l)?|menos que|por debajo de(?:l)?|debajo de(?:l)?|no llega a|menor a|ni)"
-HASTA = r"(?:como mucho|a lo sumo|hasta un|no mas de)"
+HASTA = r"(?:como mucho|como maximo|cuanto mucho|a lo sumo|hasta un|no mas de(?:l)?)"
+TOPE = r"(?:(?:un )?{} (?:de(?:l)? )?)(?:un |el )?"                    # «máximo 30%», «un mínimo de 30%»: solo pegado a un porcentaje, para no confundirlo con el precio máximo
 
 # ---------------------------------------------------------------- períodos
 
@@ -172,6 +174,13 @@ def _mes(t: str) -> int:
 
 # ---------------------------------------------------------------- cantidades
 
+def medio(t: str, piso: int = 1) -> float:
+    """La mitad del último decimal que se escribió: «27,15» es 0,005. Un entero se toma con `piso` decimales: 27,2% no es «exactamente 27%»."""
+    m = re.search(r"[.,](\d+)$", t.strip())
+    d = len(m[1]) if m and not re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", t.strip()) else 0
+    return .5 * 10 ** -max(d, piso)
+
+
 def _cantidades(n: str, fuera: tuple | None) -> list[dict]:
     """Porcentajes y montos del texto, con su calificador («casi», «más de»). `fuera`: el tramo del período, que también tiene números."""
     out = []
@@ -180,7 +189,7 @@ def _cantidades(n: str, fuera: tuple | None) -> list[dict]:
         if fuera and m.start() < fuera[1] and m.end() > fuera[0]:
             continue
         v = numero(m[2]) if m[2][0].isdigit() else sum(UNI[x] for x in m[2].split(" y "))
-        out.append({"valor": numero(m[1]) if m[1] else v, "valor2": v if m[1] else None, "unidad": "%", "moneda": "", "ini": m.start(), "fin": m.end(), "signo": -1 if n[max(0, m.start() - 1):m.start()] == "-" else 0})
+        out.append({"medio": medio(m[2]), "valor": numero(m[1]) if m[1] else v, "valor2": v if m[1] else None, "unidad": "%", "moneda": "", "ini": m.start(), "fin": m.end(), "signo": -1 if n[max(0, m.start() - 1):m.start()] == "-" else 0})
     esc = r"(mil millones|miles de millones|billones|billon|trillones|trillon|millones|millon|mil|bn|b|m|k)?"
     for m in re.finditer(rf"(us\$|u\$s|u\$d|usd|\$|ar\$|€)? ?({_NUM}) ?{esc}\b ?(?:de )?(dolares|usd|us\$|pesos|ars|verdes|euros)?(?! ?%| ?por ciento)", n):
         if any(m.start(2) < x["fin"] and m.end(2) > x["ini"] for x in out) or (fuera and m.start(2) < fuera[1] and m.end(2) > fuera[0]):
@@ -192,11 +201,18 @@ def _cantidades(n: str, fuera: tuple | None) -> list[dict]:
             continue
         k = {"mil millones": 1e9, "miles de millones": 1e9, "bn": 1e9, "b": 1e9, "billones": 1e12, "billon": 1e12, "trillones": 1e18, "trillon": 1e18, "millones": 1e6, "millon": 1e6, "m": 1e6, "mil": 1e3, "k": 1e3}.get(m[3] or "", 1)
         mon = "ARS" if (m[4] in ("pesos", "ars") or m[1] == "ar$") else "USD" if (m[1] in ("us$", "u$s", "u$d", "usd") or m[4] in ("dolares", "usd", "us$", "verdes")) else "EUR" if (m[1] == "€" or m[4] == "euros") else "?" if m[1] == "$" else ""
-        out.append({"valor": v * k, "valor2": None, "unidad": "dinero" if (mon or k > 1) else "numero", "moneda": mon, "ini": m.start(), "fin": m.end(), "signo": 0, "escala": m[3] or ""})
+        out.append({"medio": medio(m[2], 1 if k > 1 else 2) * k, "valor": v * k, "valor2": None, "unidad": "dinero" if (mon or k > 1) else "numero", "moneda": mon, "ini": m.start(), "fin": m.end(), "signo": 0, "escala": m[3] or ""})
     for x in out:
         antes = n[max(0, x["ini"] - 34):x["ini"]]
-        x["comparador"] = "entre" if x["valor2"] is not None else next((c for c, rx in (("==", EXACTO), (">=", AL_MENOS), ("<=", HASTA), (">", MAS), ("<", MENOS), ("~", APROX)) if re.search(rx + r"(?: un| el| los| las| al)?\s*$", antes)), "=")
-        if x["comparador"] == "=" and re.match(r"\s*(?:o mas|y pico|largos?)\b", n[x["fin"]:]):
+        x["comparador"] = "entre" if x["valor2"] is not None else next((c for c, rx in (("==", EXACTO), (">=", AL_MENOS), ("<=", HASTA), (">", MAS), ("<", MENOS), ("~", APROX)) if re.search(rx + r",?(?: un| el| los| las| al)?\s*$", antes)), "=")
+        despues = n[x["fin"]:]
+        if x["unidad"] == "%" and x["comparador"] == "=" and re.search(TOPE.format("maximo") + "$", antes):
+            x["comparador"] = "<="
+        elif x["unidad"] == "%" and x["comparador"] == "=" and re.search(TOPE.format("minimo") + "$", antes):
+            x["comparador"] = ">="
+        elif x["comparador"] == "=" and re.match(rf",?\s*(?:o menos|{HASTA}|(?:de )?maximo)\b", despues):
+            x["comparador"] = "<="
+        elif x["comparador"] == "=" and re.match(rf",?\s*(?:o mas|y pico|largos?|{AL_MENOS}|(?:de )?minimo)\b", despues):
             x["comparador"] = ">="
         elif x["comparador"] == "=" and re.match(rf"\s*(?:de forma )?{EXACTO}\b", n[x["fin"]:]):
             x["comparador"] = "=="
@@ -338,14 +354,17 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
     for rx, por in DUDAS:
         if rx.search(n) and por:
             a.sin_leer, a.duda = True, por
-    if re.search(r"\bno \w+ ni (?:un |el |siquiera )*\d", n):           # «no subió ni 10%»: es «menos de 10%», no una negación
-        a.negada = False
+    if re.search(r"\bno \w+ ni (?:un |el |siquiera )*\d", n):           # «no subió ni 10%» niega que haya subido 10% o más: también es cierto si bajó
+        a.negada = True
+        for x in q:
+            x["comparador"] = ">=" if x["comparador"] == "<" else x["comparador"]
     pc = next((x for x in q if x["unidad"] == "%"), None)
     din = next((x for x in q if x["unidad"] == "dinero"), None)
     num = next((x for x in q if x["unidad"] == "numero"), None)
 
     def poner(x):
         a.valor, a.valor2, a.unidad, a.comparador = x["valor"], x["valor2"], x["unidad"], x["comparador"]
+        a.medio = x.get("medio")
         if x["moneda"] in ("USD", "ARS", "EUR"):
             a.moneda = x["moneda"]
         if x["signo"]:
@@ -377,7 +396,7 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
             a.medida = "capitalizacion"
         elif re.search(r"\b(vend\w+|factur\w+|ventas|ingresos)\b", n):
             a.medida = "ventas_nivel"
-        elif re.search(r"\bgan\w+ (?:mas|menos) (?:plata|dinero)|\bganancias?\b", n):
+        elif re.search(r"\bgan\w+ (?:mas|menos) (?:plata|dinero)|\bganancias?\b|\bgan(?:o|a|aron) (?:mas|menos) que\b.*\btrimestre", n):      # en un trimestre se gana plata: la bolsa se mide en meses
             a.medida = "ganancia_nivel"
         elif re.search(r"\bpaga[n]?\b.*dividendo|dividendo", n):
             a.medida = "dividendo"
@@ -478,7 +497,7 @@ def leer(tramo: str, activos: list, hoy: dt.date) -> Afirmacion:
         a.negada = False
         return hecho("no_bajo_de", 0)
     alto = re.search(r"\b(maximos?|precio mas alto|record)\b|\b(?:toco|en su) (?:techo|pico)", n)
-    if (alto or re.search(r"\b(minimos?|precio mas bajo)\b|\b(?:toco|en su) piso", n)) and not re.search(r"como minimo|como maximo", n):
+    if (alto or re.search(r"\b(minimos?|precio mas bajo)\b|\b(?:toco|en su) piso", n)) and not re.search(rf"como minimo|como maximo|(?:de )?(?:minimo|maximo) (?:de(?:l)? )?(?:un |el )?{_NUM} ?(?:%|por ciento)|(?:%|por ciento),? (?:de )?(?:minimo|maximo)\b", n):
         a.historico = bool(re.search(r"histor|de todos los tiempos|record|jamas|nunca (?:antes|valio)", n))
         return hecho("maximo" if alto else "minimo", 1)
     if mult and not din:
@@ -541,7 +560,7 @@ def extraer(texto: str, activos_de, hoy: dt.date) -> list[Afirmacion]:
         if previa and previa.medida == "variacion" and a.valor is None and not re.search(rf"\b(?:{SUBE}|{BAJA})\b", norm(tramo)) and a.medida in ("", "variacion"):      # sin verbo: usa el de la idea anterior
             q = [x for x in _cantidades(norm(tramo), (periodo_de(norm(tramo), hoy) or (0, None))[1]) if x["unidad"] == "%"]
             if len(q) == 1:
-                a = replace(a, clase="hecho", medida="variacion", signo=previa.signo, valor=q[0]["valor"], valor2=q[0]["valor2"], unidad="%", comparador=q[0]["comparador"], negada=a.negada)
+                a = replace(a, clase="hecho", medida="variacion", signo=previa.signo, valor=q[0]["valor"], valor2=q[0]["valor2"], unidad="%", comparador=q[0]["comparador"], medio=q[0].get("medio"), negada=a.negada)
         elif previa and previa.medida == "variacion" and a.medida == "variacion" and a.valor is not None and not re.search(rf"\b(?:{SUBE}|{BAJA})\b", norm(tramo)) and not re.search(r"[-+] ?\d", norm(tramo)):
             a.signo = previa.signo                 # «y Tesla 10%»
         if previa and previa.medida == a.medida == "variacion" and a.periodo and not previa.periodo:      # «Apple subió 30% y Tesla bajó este año»: el plazo es de los dos

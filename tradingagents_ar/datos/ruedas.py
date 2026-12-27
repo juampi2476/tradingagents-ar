@@ -1,6 +1,6 @@
 """Qué días abre la bolsa de Nueva York, por regla (sin depender de una fuente). Ahí cotizan todos los activos de Aciertos y del análisis del
-día, incluidas las argentinas por su ADR. No contempla cierres extraordinarios (duelo nacional, tormentas): esos días no hay precio y se anotan
-como faltantes con su motivo."""
+día, incluidas las argentinas por su ADR. Los cierres extraordinarios (duelo nacional, tormentas) no salen de ninguna regla: se agregan a mano en
+EXTRAORDINARIOS. Mientras uno no esté cargado, los resultados que vencen ese día quedan como no evaluables: no se corren de fecha."""
 from __future__ import annotations
 
 import datetime as dt
@@ -25,6 +25,9 @@ def _n(a: int, mes: int, dia: int, n: int) -> dt.date:
     return u - dt.timedelta(days=(u.weekday() - dia) % 7)
 
 
+EXTRAORDINARIOS = {dt.date(2012, 10, 29): "Huracán Sandy", dt.date(2012, 10, 30): "Huracán Sandy", dt.date(2018, 12, 5): "Duelo nacional", dt.date(2025, 1, 9): "Duelo nacional"}
+
+
 @lru_cache(maxsize=32)
 def feriados(a: int) -> dict:
     out = {_n(a, 1, 0, 3): "Martin Luther King", _n(a, 2, 0, 3): "Día de los Presidentes", _pascua(a) - dt.timedelta(days=2): "Viernes Santo",
@@ -42,7 +45,21 @@ def feriados(a: int) -> dict:
 
 
 def abre(d: dt.date) -> bool:
-    return d.weekday() < 5 and d not in feriados(d.year)
+    return d.weekday() < 5 and d not in feriados(d.year) and d not in EXTRAORDINARIOS
+
+
+def hora_cierre(d: dt.date) -> dt.time:
+    """Hora de Nueva York. Hay tres ruedas cortas: la víspera de la Independencia, el viernes de Acción de Gracias y Nochebuena."""
+    corta = (d.month, d.day) in ((7, 3), (12, 24)) or d - dt.timedelta(days=1) == _n(d.year, 11, 3, 4)
+    return dt.time(13) if corta else dt.time(16)
+
+
+def cerrada(d: dt.date, momento: dt.datetime, margen: int = 20) -> bool:
+    """¿En ese momento ya había un cierre oficial de esa rueda? `margen`: minutos hasta que la fuente lo publica."""
+    from zoneinfo import ZoneInfo
+    m = momento.astimezone(ZoneInfo("America/New_York"))
+    fin = dt.datetime.combine(d, hora_cierre(d), m.tzinfo) + dt.timedelta(minutes=margen)
+    return m >= fin
 
 
 def entre(desde: dt.date, hasta: dt.date) -> list[dt.date]:

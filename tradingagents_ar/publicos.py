@@ -124,7 +124,7 @@ def ficha(ticker: str, d: dict, ia: bool, publicado: dt.datetime) -> dict:
     c = pd.Series([v for _, v in fo["serie"]], index=pd.to_datetime([x for x, _ in fo["serie"]]), dtype=float)
     fin, clase = dt.date.fromisoformat(fo["dato_del"]), d.get("clase") or ""
     leido = dt.datetime.fromisoformat(fo["leido"]).astimezone(AR)
-    abierto = fin == leido.date() and leido.time() < dt.time(18, 15)
+    abierto = fin == leido.date() and not ruedas.cerrada(fin, leido)          # con el calendario y la hora de Nueva York: cambia con el horario de verano y en las ruedas cortas
     ev = []
     b = next((y for y in (d.get("riesgo") or {}).get("datos") or [] if y["nombre"] == "Próximo balance"), None)
     m = b and re.search(r"\d\d/\d\d/\d{4}", b["porque"])
@@ -195,13 +195,34 @@ def huella(ticker: str, fecha: str, texto: str) -> str:
     return "h2:" + hashlib.sha256(f"{ticker}|{fecha}|{texto}".encode()).hexdigest()
 
 
+def _control(fi: dict) -> dict:
+    """Si el precio publicado se leyó con la rueda abierta, no hay cierre de ese día para compararlo: la escala se comprueba con el último cierre que quedó en la misma ficha."""
+    if not fi.get("abierto"):
+        return {}
+    ant = [x for x in fi.get("serie") or [] if x[0] < fi["dato_del"]]
+    return {"control_fecha": ant[-1][0], "control": float(ant[-1][1])} if ant else {"control_fecha": None, "control": None}
+
+
+def _completar(hay: dict, fecha: str, serie) -> int:
+    """La referencia que faltó el día del resultado, cuando aparece. Mismas fechas: no se corre ninguna."""
+    from . import aciertos as A
+    filas = [r for r in hay.values() if r.get("final_pct") is not None and r.get("vara_pct") is None and r.get("vara") and r.get("entrada_fecha")]
+    de, n = A.Bajador(serie, min((r["entrada_fecha"] for r in filas), default=fecha), fecha), 0
+    for r in filas:
+        v = A.vara_entre(de(r["vara"]), r["entrada_fecha"], r["cierre"])
+        if v is not None:
+            db._upsert("publicos_seguimiento", {"fecha": r["fecha"], "plazo": r["plazo"]}, {"vara_pct": v})
+            n += 1
+    return n
+
+
 def seguir(fecha: str | None = None, serie=None, splits=None, dividendos=None) -> int:
     """Anota la primera apertura posterior a cada publicación y, cuando vence cada plazo, el resultado. No toca la publicación."""
     from . import aciertos as A
     from .agentes.puntaje import PLAZOS
     iniciar()
     ahora = dt.datetime.now(AR)
-    fecha = fecha or (ahora.date() if ahora.time() >= dt.time(19, 30) else ahora.date() - dt.timedelta(days=1)).isoformat()      # nunca con un precio de mitad de rueda
+    fecha = fecha or (ahora.date() if ahora.time() >= dt.time(19, 30) else ahora.date() - dt.timedelta(days=1)).isoformat()      # aunque se pida antes, Bajador no toma como cierre un precio de mitad de rueda
     dividendos = dividendos or (A._dividendos if serie is None else lambda sim: None)
     hay = {(r["fecha"], r["plazo"]): r for r in db.ejecutar("SELECT * FROM publicos_seguimiento", todos=True)}
     faltan = []
@@ -212,10 +233,10 @@ def seguir(fecha: str | None = None, serie=None, splits=None, dividendos=None) -
             h = hay.get((p["fecha"], k)) or {}
             if k in PLAZOS and dia <= fecha and h.get("final_pct") is None and (not h.get("entrada") or (dt.date.fromisoformat(fecha) - dt.date.fromisoformat(dia)).days >= PLAZOS[k][1] - 1):
                 faltan.append((p, fi, k, dia, h))
+    _completar(hay, fecha, serie or A._serie)
     if not faltan:
         return 0
-    n, de, pagos = 0, A.Bajador(serie or A._serie, min(fi["dato_del"] for _, fi, *_ in faltan), fecha), {}
-    dias = list(de(A.BOLSA[0]))
+    n, de, pagos = 0, A.Bajador(serie or A._serie, min(_control(fi).get("control_fecha") or fi["dato_del"] for _, fi, *_ in faltan), fecha), {}
     for p, fi, k, dia, h in faltan:
         sim, s = fi["simbolo"], de(fi["simbolo"])
         if not s:
@@ -231,7 +252,7 @@ def seguir(fecha: str | None = None, serie=None, splits=None, dividendos=None) -
                 pagos[sim] = dividendos(sim)
             except Exception:  # noqa: BLE001
                 pagos[sim] = None
-        r = A.medir(s, dias, {"fecha": fi["dato_del"], "precio": float(fi["precio"]), "entrada_fecha": h["entrada_fecha"], "entrada": h["entrada"]}, PLAZOS[k][1], fecha, splits, sim, pagos[sim])
+        r = A.medir(s, {"fecha": fi["dato_del"], "precio": float(fi["precio"]), "entrada_fecha": h["entrada_fecha"], "entrada": h["entrada"], **_control(fi)}, PLAZOS[k][1], fecha, splits, sim, pagos[sim])
         if not r:
             continue
         if not r["traba"]:

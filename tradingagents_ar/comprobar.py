@@ -79,7 +79,7 @@ def cumple(real: float, a: Afirmacion) -> tuple[bool, str]:
     if c in (">", ">=", "<", "<="):
         ok = {">": real > v, ">=": real >= v, "<": real < v, "<=": real <= v}[c]      # sin margen: 30% no es «más de 30%»
         return ok, {">": "más de", ">=": "al menos", "<": "menos de", "<=": "como mucho"}[c] + " " + f(v)
-    t = tolerancia(v, u, c)
+    t = a.medio if c == "==" and a.medio else tolerancia(v, u, c)      # «exactamente»: hasta el último decimal que se dijo
     return abs(real - v) <= t + 1e-9, f"{f(v)}{' aproximado' if c == '~' else ' exacto' if c == '==' else ''}: se acepta de {f(v - t)} a {f(v + t)}"
 
 
@@ -363,7 +363,8 @@ ALTERNATIVA = {"mes": "1m", "sem": "1s"}      # «este mes» puede ser desde el 
 
 def _dicho(a: Afirmacion) -> str:
     """El número tal como lo dice la frase: «más de 30%», «exactamente 29%»."""
-    f = lambda v: num(v, 2).rstrip("0").rstrip(",") + "%"  # noqa: E731
+    dec = round(-math.log10(2 * a.medio)) if a.medio else 1
+    f = lambda v: (num(v, dec) if a.comparador == "==" and dec > 1 else num(v, 2).rstrip("0").rstrip(",")) + "%"  # noqa: E731
     if a.comparador == "><":
         return f"más de {f(a.valor)} y menos de {f(a.valor2)}"
     if a.valor2 is not None:
@@ -386,13 +387,13 @@ def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
         return V, f"Es así: {real} {num(abs(r), 1)}%.", "alcanza con que se haya movido para ese lado"
     m = r * (1 if a.signo >= 0 else -1)                       # cuánto se movió para el lado que dice
     ok, regla = cumple(m, a)
-    fino = 2 if min(abs(m - z) for z in (a.valor, a.valor2) if z is not None) < .1 and abs(m - round(m, 1)) > 1e-6 else 1      # cerca del límite se muestran dos decimales
+    if a.signo and round(m, 6) <= 0 and a.valor != 0:         # primero el lado y después la magnitud: una suba no confirma «bajó menos de 10%»
+        return F, f"Fue al revés: {real} {num(abs(r), 1)}%, y dice que {dijo} {_dicho(a)}." if abs(r) >= .05 else f"Prácticamente no se movió, y dice que {dijo} {_dicho(a)}.", regla
+    fino = max(1, min(4, round(-math.log10(2 * a.medio)))) if a.comparador == "==" and a.medio and a.medio < .05 else 2 if min(abs(m - z) for z in (a.valor, a.valor2) if z is not None) < .1 and abs(m - round(m, 1)) > 1e-6 else 1      # cerca del límite se muestran dos decimales
     if a.comparador in (">", ">=", "<", "<=", "><", "==", "entre") and not ok and m > 0:
         return F, f"Es verdad que {real}, pero no eso: fue {num(abs(r), fino)}% y dice {_dicho(a)}.", regla
     if ok:
         return V, f"Es así: {real} {num(abs(r), fino if a.comparador in ('>', '<', '><') else 1)}%.", regla
-    if m <= 0:
-        return F, f"Fue al revés: {real} {num(abs(r), 1)}%, y dice que {dijo} {_dicho(a)}.", regla
     return F, f"Es verdad que {dijo}, pero no eso: fue {num(abs(r), 1)}% y dice {num(a.valor, 1)}%.", regla
 
 
@@ -462,6 +463,7 @@ def variacion_dinero(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
         return _res(a, x, N, "No tenemos precios que cubran ese período.")
     m = (c[2] - c[1]) * a.signo
     ok, regla = cumple(m, a)
+    ok = ok and m > 0
     e = _invertir(V if ok else F) if a.negada else V if ok else F
     return _res(a, x, e, f"Pasó de {plata(c[1], mon)} a {plata(c[2], mon)}.", [_dato(f"{plata(c[1], mon)} {_al(x, c[3], hoy)}", c[3], x, mon), _dato(f"{plata(c[2], mon)} {_al(x, c[4], hoy)}", c[4], x, mon)],
                 f"{plata(c[2], mon)} − {plata(c[1], mon)} = {plata(c[2] - c[1], mon)}", ["Es por acción."], regla, f"{x.nombre} {'subió' if a.signo > 0 else 'bajó'} {plata(a.valor, mon)} {nombre_periodo(a.periodo)}")
@@ -616,78 +618,78 @@ def balance(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
     neg = lambda e: _invertir(e) if a.negada else e  # noqa: E731
     d = lambda t, f=fin: _dato(t, f, x)  # noqa: E731
     trimestre = f"trimestre cerrado el {dia(fin)}" if fin is not None else "último trimestre"
-    anual = a.periodo in ("1a", "ytd") or a.periodo[:2] in ("y:", "a:")
     lim = ["Balance publicado por la empresa. Puede corregirse después."]
     if k.get("viejo"):
         lim.append("Es posible que ya haya un balance más nuevo que todavía no tenemos.")
     if mon == "ARS":
         lim.append("El balance está en pesos: una suba incluye la inflación.")
 
+    # un crecimiento, una venta o una ganancia pueden ser del trimestre, de 12 meses o del año cerrado. Si no lo dice y no dan lo mismo, se pregunta
+    n = a.dice.lower()
+    pide_tri = bool(re.search(r"trimestr", n)) or a.periodo in ("q", "3m")
+    pide_ano = not pide_tri and (a.periodo[:2] == "y:" or bool(re.search(r"a[nñ]o (?:cerrado|completo|fiscal)|balance anual|ejercicio", n)))
+    pide_12m = not pide_tri and not pide_ano and bool(re.search(r"(?:12|doce) meses", n))
+    cierre_anual = f"año cerrado el {dia(k['cierre_anual'])}" if k.get("cierre_anual") is not None else "último año completo"
+    BOT = {"q": ("Último trimestre", "en el último trimestre"), "a": ("Últimos 12 meses", "en los últimos 12 meses"), "y": ("Último año cerrado", "en el último año cerrado")}
+    botones = lambda cs: [{"boton": BOT[c][0], "agrega": BOT[c][1]} for c in cs]  # noqa: E731
+    if m in ("ventas", "ganancia_crece", "ventas_nivel", "ganancia_nivel", "ganancia"):
+        if pide_ano and a.periodo[:2] == "y:" and (k.get("cierre_anual") is None or str(k["cierre_anual"])[:4] != a.periodo[2:]):
+            return _res(a, x, N, "No tenemos el balance de ese año para comparar.")
+        if a.periodo and not (pide_tri or pide_ano or a.periodo in ("1a", "ytd")):
+            return _res(a, x, N, "Los balances salen cada tres meses. Comprobamos el último trimestre, los últimos 12 meses o el último año cerrado: de ese período no tenemos el dato.")
+
     if m in ("ventas", "ganancia_crece"):
         q, y = ("ventas", "ventas_anual") if m == "ventas" else ("ganancia", "ganancia_anual")
         n1 = "ventas" if m == "ventas" else "ganancias"
-        pares = {"trimestre": (k.get(q), k.get(q + "_hace_un_ano"), trimestre, "contra el mismo trimestre del año anterior"),
-                 "ano": (k.get(y), k.get(y + "_previa"), f"año cerrado el {dia(k['cierre_anual'])}" if k.get("cierre_anual") is not None else "último año completo", "contra el año anterior")}
+        pares = {"q": (k.get(q), k.get(q + "_hace_un_ano"), trimestre, "contra el mismo trimestre del año anterior", fin), "y": (k.get(y), k.get(y + "_previa"), cierre_anual, "contra el año anterior", k.get("cierre_anual"))}
 
         def ver(cual):
-            v1, v0, cuando, contra = pares[cual]
+            v1, v0, cuando, contra, f = pares[cual]
             if v1 is None or v0 is None or v0 <= 0:
                 return None
             r = (v1 / v0 - 1) * 100
-            est, ex, regla = _juzga_cambio(a, r)
-            ex = ex.replace("subió", "crecieron").replace("bajó", "cayeron").replace("Es así: ", "Es así: ").replace("fue ", "fue ")
-            return r, neg(est), f"En el {cuando}, las {n1} {'crecieron' if r >= 0 else 'cayeron'} {num(abs(r), 1)}% {contra}.", regla, v1, v0
-        if a.periodo == "1a" and re.search(r"hace un a[nñ]o|interanual|(?:contra|que) (?:el )?mismo trimestre", a.dice, re.I):
-            anual = False                      # «contra hace un año» es cómo se compara, no cuánto dura
-        elegido = ver("ano") if anual else ver("trimestre")
-        if a.periodo.startswith("y:") and (k.get("cierre_anual") is None or str(k["cierre_anual"])[:4] != a.periodo[2:]):
-            return _res(a, x, N, "No tenemos el balance de ese año para comparar.")
-        if elegido is None and not anual:
-            elegido = ver("ano")
-        if elegido is None:
+            est, _, regla = _juzga_cambio(a, r)
+            return {"c": cual, "r": r, "e": neg(est), "ex": f"En el {cuando}, las {n1} {'crecieron' if r >= 0 else 'cayeron'} {num(abs(r), 1)}% {contra}.", "regla": regla, "v": (v1, v0), "f": f}
+        L = [z for c in (("q",) if pide_tri else ("y",) if pide_ano else ("y", "q") if a.periodo == "1a" and not re.search(r"hace un a[nñ]o|interanual", n) else ("q", "y")) if (z := ver(c))]
+        if not L:
             return _res(a, x, N, f"No tenemos dos balances comparables de sus {n1}" + (" (hace un año perdía plata, y ahí un porcentaje no significa nada)." if m == "ganancia_crece" else "."))
-        otro = ver("ano") if not anual else None
-        if not a.periodo and otro and otro[1] != elegido[1]:
-            return _res(a, x, A, f"Depende del período: {elegido[2][0].lower() + elegido[2][1:]} {otro[2]} ¿Cuál querés revisar?", opciones=[{"boton": "Último trimestre", "agrega": "en el último trimestre"}, {"boton": "Último año", "agrega": "en el último año"}])
-        r, est, ex, regla, v1, v0 = elegido
-        return _res(a, x, est, ex, [d(f"{n1.capitalize()}: {plata(v1, mon)}, contra {plata(v0, mon)} un año antes", k["cierre_anual"] if "año cerrado" in ex else fin)], f"({plata(v1, mon)} ÷ {plata(v0, mon)}) − 1 = {pct(r, 1)}", lim, regla,
-                    f"Las {n1} de {x.nombre} {'no ' if a.negada else ''}{'crecieron' if a.signo > 0 else 'cayeron'}" + (f" {num(a.valor, 1).removesuffix(',0')}%" if a.valor is not None else ""), medido=round(r, 2))
+        datos = [d(f"{n1.capitalize()}: {plata(z['v'][0], mon)}, contra {plata(z['v'][1], mon)} un año antes", z["f"]) for z in L]
+        if len({z["e"] for z in L}) > 1:
+            return _res(a, x, A, f"No dice de qué período habla, y no da lo mismo. {' '.join(z['ex'] for z in L)} ¿Cuál querés revisar?", datos, opciones=botones([z["c"] for z in L]))
+        z = L[0]
+        return _res(a, x, z["e"], " ".join(w["ex"] for w in L), datos, f"({plata(z['v'][0], mon)} ÷ {plata(z['v'][1], mon)}) − 1 = {pct(z['r'], 1)}", lim + (["No dice de qué período habla: con las dos cuentas da lo mismo."] if len(L) > 1 else []), z["regla"],
+                    f"Las {n1} de {x.nombre} {'no ' if a.negada else ''}{'crecieron' if a.signo > 0 else 'cayeron'}" + (f" {_dicho(a)}" if a.valor is not None else ""), medido=round(z["r"], 2))
     if m in ("ventas_nivel", "ganancia_nivel"):
         q = "ventas" if m == "ventas_nivel" else "ganancia"
         n1 = "vendió" if q == "ventas" else "ganó" if a.signo > 0 else "perdió"
-        tri, ano = k.get(q), k.get(q + "_12m")
         sig = -1 if (q == "ganancia" and a.signo < 0) else 1
-        cual = "q" if a.periodo in ("q", "3m") else "a" if a.periodo in ("1a", "ytd") else ""
-        if a.periodo and not cual:
-            return _res(a, x, N, "Comprobamos el último trimestre o los últimos 12 meses. De ese período no tenemos el dato.")
-        op = [(c, v, t) for c, v, t in (("q", tri, f"en el {trimestre}"), ("a", ano, f"en los 12 meses cerrados el {dia(fin)}" if fin is not None else "en 12 meses")) if v is not None and (not cual or c == cual)]
+        cuales = ("q",) if pide_tri else ("y",) if pide_ano else ("a",) if pide_12m else ("a", "y") if a.periodo in ("1a", "ytd") else ("q", "a", "y")
+        op = [(c, v, t, f) for c, v, t, f in (("q", k.get(q), f"en el {trimestre}", fin), ("a", k.get(q + "_12m"), f"en los 12 meses cerrados el {dia(fin)}" if fin is not None else "en 12 meses", fin), ("y", k.get(q + "_anual"), f"en el {cierre_anual}", k.get("cierre_anual"))) if v is not None and c in cuales]
         if not op:
             return _sin_balance(a, x)
         if a.moneda and a.moneda != mon:
             return _res(a, x, N, f"El balance está en {'pesos' if mon == 'ARS' else 'dólares'} y el dato en otra moneda.")
-        rs = [(c, cumple(v * sig, a), v, t) for c, v, t in op]
-        if len(rs) == 2 and rs[0][1][0] != rs[1][1][0]:
-            return _res(a, x, A, f"No dice en cuánto tiempo. {rs[0][3].capitalize()}: {plata(tri, mon)}. {rs[1][3].capitalize()}: {plata(ano, mon)}. ¿Cuál es?", opciones=[{"boton": "Último trimestre", "agrega": "en el último trimestre"}, {"boton": "Último año", "agrega": "en el último año"}])
-        c, (ok, regla), v, t = rs[0]
-        e, extra = V if ok else F, []
-        if e == F and a.aviso == "escala" and cumple(v * sig * 1000, a)[0]:
+        bien = lambda v: (q == "ventas" or v * sig > 0) and cumple(v * sig, a)[0]        # una pérdida no es «ganó menos de tanto»  # noqa: E731
+        hizo = lambda v: "vendió" if q == "ventas" else "ganó" if v >= 0 else "perdió"  # noqa: E731
+        datos = [d(f"{'Ventas' if q == 'ventas' else 'Resultado neto'}: {plata(v_, mon)} {t_}", f_) for _, v_, t_, f_ in op]
+        if len({bien(v) for _, v, *_ in op}) > 1:
+            return _res(a, x, A, "No dice de qué período habla, y no da lo mismo. " + " ".join(f"{t.capitalize()} {hizo(v)} {plata(abs(v), mon)}." for _, v, t, _ in op) + " ¿Cuál es?", datos, opciones=botones([c for c, *_ in op]))
+        _, v, t, _ = op[0]
+        e, extra = V if bien(v) else F, []
+        if e == F and a.aviso == "escala" and any(cumple(v_ * sig * 1000, a)[0] for _, v_, *_ in op):
             extra = ["La cifra parece mal traducida: un «billion» en inglés son mil millones, no un billón."]
-        return _res(a, x, neg(e), f"{t.capitalize()} {'vendió' if q == 'ventas' else 'ganó' if v >= 0 else 'perdió'} {plata(abs(v), mon)}.", [d(f"{'Ventas' if q == 'ventas' else 'Resultado neto'}: {plata(v_, mon)} {t_}") for _, _, v_, t_ in rs], "", lim + extra, regla, f"{x.nombre} {n1} {plata(a.valor, a.moneda or mon)}")
+        return _res(a, x, neg(e), f"{t.capitalize()} {hizo(v)} {plata(abs(v), mon)}.", datos, "", lim + extra, cumple(v * sig, a)[1], f"{x.nombre} {'no ' if a.negada else ''}{n1} {plata(a.valor, a.moneda or mon)}")
     if m == "ganancia":
-        g = k.get("ganancia_12m")
-        if a.periodo in ("q", "3m") and k.get("ganancia") is not None:      # «el último trimestre»: se mira ese trimestre
-            t = k["ganancia"]
-            return _res(a, x, neg(V if (t > 0) == (a.signo > 0) else F), f"En el {trimestre} {'ganó' if t > 0 else 'perdió'} {plata(abs(t), mon)}.", [d(f"Resultado neto del trimestre: {plata(t, mon)}")], "", lim, "resultado neto del último trimestre",
-                        f"{x.nombre} {'no ' if a.negada else ''}{'ganó' if a.signo > 0 else 'perdió'} plata en el último trimestre")
-        if a.periodo and a.periodo not in ("1a", "ytd", "q", "3m"):
-            return _res(a, x, N, "Comprobamos el último trimestre o los últimos 12 meses. De ese período no tenemos el dato.")
-        if g is None:
+        op = [(c, v, t, f) for c, v, t, f in (("a", k.get("ganancia_12m"), "En 12 meses", fin), ("q", k.get("ganancia"), f"En el {trimestre}", fin), ("y", k.get("ganancia_anual"), f"En el {cierre_anual}", k.get("cierre_anual"))) if v is not None
+              and c in (("q",) if pide_tri else ("y",) if pide_ano else ("a",) if pide_12m else ("a", "y") if a.periodo else ("a", "q"))]
+        if not op:
             return _sin_balance(a, x)
-        e = V if (g > 0) == (a.signo > 0) else F
-        t = k.get("ganancia")
-        if t is not None and (t > 0) != (g > 0):
-            lim.append(f"En el último trimestre solo fue al revés: {'ganó' if t > 0 else 'perdió'} {plata(abs(t), mon)}.")
-        return _res(a, x, neg(e), f"En 12 meses {'ganó' if g > 0 else 'perdió'} {plata(abs(g), mon)}.", [d(f"Resultado neto de 12 meses: {plata(g, mon)}")], "", lim, "resultado neto de los últimos 12 meses", f"{x.nombre} {'no ' if a.negada else ''}{'gana' if a.signo > 0 else 'pierde'} plata")
+        datos = [d(f"Resultado neto {t[0].lower() + t[1:]}: {plata(v, mon)}", f) for _, v, t, f in op]
+        frase = lambda v, t: f"{t} {'ganó' if v > 0 else 'perdió'} {plata(abs(v), mon)}."  # noqa: E731
+        if len({v > 0 for _, v, *_ in op}) > 1:
+            return _res(a, x, A, "No dice de qué período habla, y no da lo mismo. " + " ".join(frase(v, t) for _, v, t, _ in op) + " ¿Cuál querés revisar?", datos, opciones=botones([c for c, *_ in op]))
+        _, g, t, _ = op[0]
+        return _res(a, x, neg(V if (g > 0) == (a.signo > 0) else F), frase(g, t), datos, "", lim, "resultado neto del período", f"{x.nombre} {'no ' if a.negada else ''}{'gana' if a.signo > 0 else 'pierde'} plata" + (" en el último trimestre" if pide_tri else ""))
     if m == "margen":
         g, v = k.get("ganancia_12m"), k.get("ventas_12m")
         if a.valor is None or g is None or not v:
@@ -698,6 +700,14 @@ def balance(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
             return _res(a, x, N, "No tenemos su resultado operativo completo.")
         r = r / v * 100
         ok, regla = cumple(r, a)
+        z1, z0 = k.get("operativo" if oper else "ganancia"), k.get("ventas")
+        if not ok and not pide_12m and z1 is not None and z0 and cumple(z1 / z0 * 100, a)[0]:
+            return _res(a, x, A, f"No dice de qué período habla, y no da lo mismo. Su margen {'operativo' if oper else 'neto'} fue {num(r, 1)}% en 12 meses y {num(z1 / z0 * 100, 1)}% en el {trimestre}. ¿Cuál querés revisar?", opciones=botones(["a", "q"])) if not pide_tri else \
+                _res(a, x, neg(V), f"Su margen {'operativo' if oper else 'neto'} del {trimestre} fue {num(z1 / z0 * 100, 1)}%.", [d(f"De cada 100 que vendió le quedaron {num(z1 / z0 * 100, 1)}")], f"{plata(z1, mon)} ÷ {plata(z0, mon)} = {num(z1 / z0 * 100, 1)}%", lim, regla, f"{x.nombre} tuvo un margen de {_dicho(a)} en el último trimestre", medido=round(z1 / z0 * 100, 2))
+        if pide_tri:
+            if z1 is None or not z0:
+                return _res(a, x, N, "No tenemos ese margen del último trimestre.")
+            return _res(a, x, neg(F), f"Su margen {'operativo' if oper else 'neto'} del {trimestre} fue {num(z1 / z0 * 100, 1)}%.", [d(f"De cada 100 que vendió le quedaron {num(z1 / z0 * 100, 1)}")], f"{plata(z1, mon)} ÷ {plata(z0, mon)} = {num(z1 / z0 * 100, 1)}%", lim, regla, f"{x.nombre} tuvo un margen de {_dicho(a)} en el último trimestre", medido=round(z1 / z0 * 100, 2))
         return _res(a, x, neg(V if ok else F), f"Su margen {'operativo' if oper else 'neto'} de 12 meses es {num(r, 1)}%.", [d(f"De cada 100 que vendió le quedaron {num(r, 1)}")], f"{plata(r * v / 100, mon)} ÷ {plata(v, mon)} = {num(r, 1)}%", lim + ([] if oper or "neto" in a.dice.lower() else ["No dice qué margen: tomamos el neto."]), regla,
                     f"{x.nombre} tiene un margen de {num(a.valor, 1).removesuffix(',0')}%", medido=round(r, 2))
     if m in ("deuda", "deuda_neta", "deuda_nivel"):
@@ -806,7 +816,7 @@ def comparacion(a: Afirmacion, x: Activo, y: Activo, hoy: dt.date) -> dict:
             cola = f" {x.nombre} no cayó."
         elif a.valor is not None:
             ok, _ = cumple(dif * (1 if mas else -1), a)
-            e = V if ok else F
+            e = V if ok and (dif > 0) == mas else F
         else:
             e = V if abs(dif) >= .05 and (dif > 0) == mas else F
         regla = "puntos porcentuales de diferencia" + (f": {cumple(0, a)[1]}" if a.valor is not None else "")
@@ -828,6 +838,15 @@ def comparacion(a: Afirmacion, x: Activo, y: Activo, hoy: dt.date) -> dict:
     if clave != "capitalizacion" and k.get("moneda", "USD") != q.get("moneda", "USD"):
         return _res(a, x, N, "Sus balances están en monedas distintas: no se pueden comparar así.")
     e = V if (k[clave] > q[clave]) == mas else F
+    corto = {"ventas_12m": "ventas", "ganancia_12m": "ganancia"}.get(clave)
+    if corto and k.get(corto) is not None and q.get(corto) is not None:
+        otro = V if (k[corto] > q[corto]) == mas else F
+        if a.periodo in ("q", "3m") or "trimestr" in a.dice.lower():
+            clave, e, n1 = corto, otro, n1.split(" en ")[0] + " en el último trimestre"
+        elif otro != e and not a.periodo:
+            v_ = n1.split(" en ")[0]
+            return _res(a, x, A, f"No dice de qué período habla, y no da lo mismo. En 12 meses {x.nombre} {v_} {plata(k[clave], k.get('moneda', 'USD'))} y {y.nombre} {plata(q[clave], k.get('moneda', 'USD'))}. En el último trimestre, {plata(k[corto], k.get('moneda', 'USD'))} y {plata(q[corto], k.get('moneda', 'USD'))}. ¿Cuál querés revisar?",
+                        opciones=[{"boton": "Últimos 12 meses", "agrega": "en los últimos 12 meses"}, {"boton": "Último trimestre", "agrega": "en el último trimestre"}])
     mon = "USD" if clave == "capitalizacion" else k.get("moneda", "USD")
     return _res(a, x, _invertir(e) if a.negada else e, f"{x.nombre} {n1} {plata(k[clave], mon)} y {y.nombre} {plata(q[clave], mon)}.", [_dato(f"{z.nombre}: {plata(w[clave], mon)}", w.get("precio_fecha" if clave == "capitalizacion" else "cierre"), z) for z, w in ((x, k), (y, q))], "", ["Comparamos el valor total de la empresa, no el precio de cada acción."] if clave == "capitalizacion" else [], "",
                 f"{x.nombre} {'vale' if clave == 'capitalizacion' else 'vende' if 'ventas' in clave else 'gana'} {'más' if mas else 'menos'} que {y.nombre}")

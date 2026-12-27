@@ -1,4 +1,4 @@
-"""Chequeá el dato: 283 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
+"""Chequeá el dato: 338 afirmaciones etiquetadas a mano contra un mercado inventado y fijo, más tolerancias, privacidad y fallas.
 Los datos son sintéticos (tests/mercado_inventado.py): acá se prueba la lectura y la cuenta, no a Yahoo ni a la IA."""
 import collections
 import datetime as dt
@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from tests import mercado_inventado as M
-from tests.datos.afirmaciones import CASOS, CASOS_AUDITORIA, CASOS_NUEVOS, CASOS_REALES, CASOS_ULTIMOS
+from tests.datos.afirmaciones import CASOS, CASOS_AUDITORIA, CASOS_AUDITORIA_V11, CASOS_NUEVOS, CASOS_REALES, CASOS_ULTIMOS
 from tradingagents_ar import afirmaciones as F, chequeo, comprobar as C
 
 LETRA = {"verdadero": "V", "parcial": "P", "falso": "F", "no verificable": "N", "aclarar": "A"}
@@ -30,7 +30,7 @@ def letra(r):
 
 class Etiquetadas(unittest.TestCase):
     def test_todas_las_afirmaciones(self):
-        casos = CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES + CASOS_AUDITORIA
+        casos = CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES + CASOS_AUDITORIA + CASOS_AUDITORIA_V11
         self.assertGreaterEqual(len(casos), 100)
         self.assertEqual(len({t for t, *_ in casos}), len(casos), "hay afirmaciones repetidas")
         mal = [(t, e, letra(r)) for t, e, _ in casos for r in [revisar(t)] if letra(r) != e]
@@ -188,15 +188,15 @@ class EvaluacionCiega(unittest.TestCase):
     def test_lo_que_encontro_sigue_corregido(self):
         """Las corridas ciegas quedaron guardadas como salieron. Con el código de hoy, ninguna de esas frases da un «verdadero» que no era."""
         from tests.datos import medir_ciega as X
-        from tests.datos.evaluacion_ciega import CIEGAS, CIEGAS_2
-        for casos, arch, piso, fijos in ((CIEGAS, "evaluacion_ciega_resultado.json", 127, []), (CIEGAS_2, "evaluacion_ciega_resultado_2.json", 57, ["Las ventas de Nvidia crecieron más de 100% en un año"])):
+        from tests.datos.evaluacion_ciega import CIEGAS, CIEGAS_2, CIEGAS_3
+        for casos, arch, piso, fijos in ((CIEGAS, "evaluacion_ciega_resultado.json", 127, []), (CIEGAS_2, "evaluacion_ciega_resultado_2.json", 57, []), (CIEGAS_3, "evaluacion_ciega_resultado_3.json", 40, [])):
             self.assertEqual([x["frase"] for x in json.loads((X.AQUI / arch).read_text(encoding="utf8"))], [c[0] for c in casos])
             m = X.medidas(X.correr(casos))
             self.assertGreaterEqual(m["bien"], piso)
-            self.assertEqual((m["falsos_verdadero"], m["falsos_falso"]), ([], fijos))      # «en un año» es ambiguo: trimestre contra trimestre o año cerrado
+            self.assertEqual((m["falsos_verdadero"], m["falsos_falso"]), ([], fijos))
         # las frases que ya estaban en los casos de ajuste no cuentan en la medición
-        quedan = {x["frase"] for x in X.nuevas(X.correr(CIEGAS + CIEGAS_2))}
-        self.assertFalse(quedan & {c[0] for c in CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES + CASOS_AUDITORIA})
+        quedan = {x["frase"] for x in X.nuevas(X.correr(CIEGAS + CIEGAS_2 + CIEGAS_3))}
+        self.assertFalse(quedan & {c[0] for c in CASOS + CASOS_NUEVOS + CASOS_ULTIMOS + CASOS_REALES + CASOS_AUDITORIA + CASOS_AUDITORIA_V11})
         self.assertGreater(len(quedan), 150)
 
 

@@ -73,7 +73,7 @@ def html_chequeo() -> str:
 <p class="nota">No guardamos lo que escribís. Sirve para acciones, CEDEARs, ETFs, criptos, dólar, inflación y riesgo país.</p></form><section id="rp" aria-live="polite" tabindex="-1"></section>
 <details class="card"><summary>Cómo lo revisamos</summary><ul><li>Las cuentas las hace el programa con precios y balances publicados. La IA solo ayuda a separar opiniones, rumores y pronósticos: nunca lee el número ni decide si algo es verdadero.</li>
 <li>Miramos también el número. Si te dicen «subió 50%» y subió 2%, es falso.</li>
-<li>Si dice «30%», aceptamos medio punto de diferencia, que es redondear, o 2% del número si es grande. Si dice «cerca de», un punto o 10% del número. En «más de», «menos de» y «exactamente» no hay margen.</li>
+<li>Si dice «30%», aceptamos medio punto de diferencia, que es redondear, o 2% del número si es grande. Si dice «cerca de», un punto o 10% del número. En «más de», «menos de» y «como máximo» no hay margen. «Exactamente» se mira hasta el último decimal que escribas.</li><li>Primero miramos para qué lado se movió. Si subió, «bajó menos de 10%» es falso.</li><li>Las ventas y las ganancias pueden ser del trimestre, de 12 meses o del año cerrado. Si no lo dice y el resultado cambia, te preguntamos.</li>
 <li>Los pronósticos, los rumores y las opiniones no se pueden verificar, aunque suenen razonables.</li><li>Si falta el período o la moneda, o no entendemos la frase, te preguntamos antes de contestar.</li></ul></details>""" + PLANES.format(de="chequeo")
 
 
@@ -89,7 +89,7 @@ def html_aciertos() -> str:
 <dt>Validación en vivo</dt><dd>Los registros de esta página. Es lo único que cuenta como prueba, y recién empieza.</dd></dl></section>
 <section class="card"><h2>Cómo lo medimos</h2><ul><li>Son siempre los mismos {len(aciertos.LISTA)} activos, elegidos antes de empezar. Se anotan todos, todos los días de mercado, salga lo que salga.</li>
 <li>Se anota después de las 19:30, con el cierre de ese día, la hora y la versión. Si un activo no se pudo evaluar, queda escrito por qué. No completamos días pasados: los que faltan bajan la cobertura.</li>
-<li>El cartel sale cuando el mercado ya cerró, así que nadie pudo comprar a ese precio. El resultado se mide desde la apertura siguiente hasta el cierre del último día del plazo.</li>
+<li>El cartel sale cuando el mercado ya cerró, así que nadie pudo comprar a ese precio. El resultado se mide desde la apertura siguiente hasta el cierre del último día del plazo. Ese día sale del calendario de la bolsa de Nueva York: si falta un precio, no usamos el de otro día.</li>
 <li>Lo anotado no se cambia. Si la fuente cambia un precio viejo, solo lo pasamos a otra escala cuando un split figura en el calendario de Nasdaq o en un balance oficial. Si no, ese caso queda como «no evaluable».</li>
 <li>Cada señal lleva una huella que resume todo lo que se anotó: activo, hora, precio, rango, puntaje y datos. Con el CSV se puede rehacer.</li>
 <li>COMPRAR acierta si el precio subió. VENDER acierta si bajó. MANTENER no suma ni resta, pero aparece en todas las tablas.</li>

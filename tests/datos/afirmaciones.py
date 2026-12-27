@@ -91,7 +91,7 @@ CASOS = [
     ("Coca-Cola subió el dividendo", "F", "los dos últimos pagos son iguales"),
     # --- resultados
     ("Nvidia duplicó sus ventas", "A", "+101,8% en el trimestre y +66% en el año: depende del período (primera etiqueta: V)"),
-    ("Las ventas de Apple crecieron 8,7% contra hace un año", "V", ""),
+    ("Las ventas de Apple crecieron 8,7% contra hace un año", "A", "v12: 8,7% es el trimestre; el año cerrado da 3,9%. No lo dice, se pregunta. Antes V: "),
     ("Las ventas de Apple crecieron 40%", "F", ""),
     ("Tesla vende cada vez menos", "V", ""),
     ("Apple vende cada vez menos", "F", ""),
@@ -101,7 +101,7 @@ CASOS = [
     ("Snap pierde plata", "V", ""),
     ("Apple ganó 28 mil millones de dólares en el último trimestre", "V", ""),
     ("Apple ganó 28 billones de dólares en el último trimestre", "F", "mal traducido"),
-    ("Apple factura 410 mil millones de dólares por año", "V", ""),
+    ("Apple factura 410 mil millones de dólares por año", "A", "v12: 410 son los últimos 12 meses; el año cerrado, 400. Se pregunta. Antes V: "),
     ("Apple tiene un margen neto de 26%", "V", "25,6%"),
     ("Apple tiene un margen neto de 45%", "F", ""),
     ("Nvidia tiene más caja que deuda", "V", ""),
@@ -228,7 +228,7 @@ CASOS_ULTIMOS = [
     ("Coca-Cola dejó de pagar dividendos", "F", ""),
     ("Tesla facturó más que Microsoft", "F", ""),
     ("Nvidia gana más plata que Apple", "V", "237 contra 105"),
-    ("Tesla ganó 4 mil millones en el último año", "V", ""),
+    ("Tesla ganó 4 mil millones en el último año", "A", "v12: 4,0 son los últimos 12 meses; el año cerrado, 3,8. Se pregunta. Antes V: "),
     ("Tesla ganó 40 mil millones en el último año", "F", ""),
     ("Las ventas de Snap cayeron", "F", ""),
     ("El P/E de Nvidia es menor que su promedio histórico", "V", ""),
@@ -314,4 +314,24 @@ CASOS_AUDITORIA = [
     ('Apple subió hasta 30% este año', 'A', ""),
     ('Apple subió entre 20% y 30% este año', 'V', ""),
     ('Apple subió entre 31% y 40% este año', 'F', ""),
+]
+
+# Auditoría de la v11 (26/12/2026): dirección antes que magnitud, topes, precisión de «exactamente» y período de los balances.
+# Apple +30,00% en el año · Tesla -9,3% · Microsoft +5% · Nvidia: ventas +101,8% en el trimestre y +66,2% en el año cerrado.
+CASOS_AUDITORIA_V11 = [
+    ("Apple bajó menos de 40% este año", "F", "subió: no puede confirmar una caída"), ("Apple cayó como mucho 5% este año", "F", ""), ("Tesla subió menos de 10% este año", "F", ""), ("Tesla subió como máximo 5% este año", "F", ""),
+    ("Tesla ganó menos de 20% este año", "F", ""), ("Apple bajó entre 0% y 50% este año", "F", ""), ("Apple no bajó menos de 40% este año", "V", "niega algo falso"), ("Tesla no subió más de 5% este año", "V", ""),
+    ("Tesla bajó menos de 10% este año", "V", ""), ("Apple subió menos de 40% este año", "V", ""), ("Apple no subió ni 40% este año", "V", ""), ("Tesla bajó menos de 1000 dólares este año", "V", ""), ("Tesla subió menos de 1000 dólares este año", "F", "bajó"),
+    ("Snap ganó menos de 1000 millones de dólares en el último trimestre", "F", "perdió plata"),
+    ("Apple subió como máximo 30% este año", "V", ""), ("Apple subió como máximo 29% este año", "F", ""), ("Apple subió 30% como máximo este año", "V", ""), ("Apple subió 25% como máximo este año", "F", ""), ("Apple subió, como mucho, 25% este año", "F", ""),
+    ("Apple subió 25% como mucho este año", "F", ""), ("Apple subió un máximo de 25% este año", "F", ""), ("Apple subió cuanto mucho 29% este año", "F", ""), ("Apple subió 30% o menos este año", "V", ""),
+    ("Apple subió como mínimo 30% este año", "V", ""), ("Apple subió como mínimo 31% este año", "F", ""), ("Apple subió 31% como mínimo este año", "F", ""), ("Apple subió un mínimo de 25% este año", "V", ""), ("Apple subió 25% por lo menos este año", "V", ""),
+    ("Apple subió mínimo 31% en el año", "F", ""), ("Tesla bajó como máximo 5% este año", "F", ""), ("Tesla bajó como mínimo 9% este año", "V", ""),
+    ("Apple subió exactamente 30,00% este año", "V", ""), ("Apple subió exactamente 30,04% este año", "F", "dos decimales: 30,00 no es 30,04"), ("Tesla bajó exactamente 9,33% este año", "V", "9,333…%"), ("Tesla bajó exactamente 9,30% este año", "F", ""),
+    ("Tesla bajó exactamente 9,3% este año", "V", "un decimal"), ("Tesla bajó exactamente 9% este año", "F", "un entero se toma con un decimal"), ("Apple cotiza a exactamente 260,00 dólares", "V", ""), ("Apple cotiza a exactamente 260,40 dólares", "F", ""),
+    ("Las ventas de Nvidia crecieron más de 100% interanual", "A", ""), ("Las ventas de Nvidia crecieron más de 100% en el último trimestre", "V", ""), ("Las ventas de Nvidia crecieron más de 100% en el último año cerrado", "F", ""), ("Las ventas de Nvidia crecieron más de 100% en 2025", "F", ""),
+    ("Las ventas de Nvidia crecieron más de 100% en 2023", "N", "ese balance no lo tenemos"), ("Las ventas de Nvidia crecieron más de 50%", "V", "las dos cuentas dan lo mismo"), ("Las ventas de Nvidia crecieron más de 100% este año", "A", "el año no cerró"),
+    ("Las ganancias de Nvidia crecieron más de 100% en un año", "A", ""), ("Las ventas de Nvidia crecieron más de 100% en el último mes", "N", "los balances son trimestrales"), ("Apple vendió 400 mil millones de dólares en 2025", "V", ""),
+    ("Apple vendió 410 mil millones de dólares en los últimos 12 meses", "V", ""), ("Apple vendió 100 mil millones de dólares en el último trimestre", "V", ""), ("Apple vendió 410 mil millones de dólares en el último año cerrado", "F", ""),
+    ("El margen neto de Apple es de 28%", "A", "28% es el del trimestre; 25,6%, el de 12 meses"), ("El margen neto de Apple fue de 28% en el último trimestre", "V", ""), ("El margen neto de Apple es de 50%", "F", ""),
 ]

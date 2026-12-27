@@ -229,14 +229,24 @@ def _dividendos(simbolo: str) -> dict | None:
     return _bajar(simbolo)
 
 
-def _limpia(df, fecha: str) -> dict:
-    """{día: (apertura o None, cierre)} hasta esa fecha."""
+def _limpia(df, fecha: str, ahora: dt.datetime | None = None) -> dict:
+    """{día: (apertura o None, cierre o None)} hasta esa fecha. En una rueda que todavía no terminó lo último que muestra la fuente no es un cierre:
+    queda la apertura y el cierre va vacío."""
+    from .datos import ruedas
     if df is None or not len(df):
         return {}
     df = df.sort_index().loc[:fecha]
     df = df[~df.index.duplicated(keep="last")]
     bien = lambda v: float(v) if v == v and math.isfinite(float(v)) and float(v) > 0 else None  # noqa: E731
-    return {x.date().isoformat(): (bien(a), c) for x, a, c in zip(df.index, df["Open"], map(bien, df["Close"])) if c}
+    ahora = ahora or _ahora()
+    viva = ahora.astimezone(dt.timezone.utc).date()
+    out = {}
+    for x, a, c in zip(df.index, df["Open"], df["Close"]):
+        d = x.date()
+        c = None if abs((d - viva).days) <= 1 and ruedas.abre(d) and not ruedas.cerrada(d, ahora) and ahora.date() >= d else bien(c)
+        if c or bien(a):
+            out[d.isoformat()] = (bien(a), c)
+    return out
 
 
 def dividendos_entre(d: dict | None, desde: str, hasta: str) -> float | None:
@@ -251,28 +261,43 @@ def primera_rueda(momento: str) -> str:
     return ruedas.proxima_apertura(dt.datetime.fromisoformat(momento)).isoformat()
 
 
-def medir(s: dict, calendario: list, a: dict, ruedas: int, hoy_: str, buscar=None, simbolo: str = "", div=None) -> dict | None:
-    """El resultado de una señal, o None si todavía no venció. `a`: fecha y precio de referencia, entrada_fecha y entrada, tal como se anotaron.
-    `calendario`: días con rueda (los del S&P 500). Si algo no se puede comprobar vuelve {"traba": motivo} y no se inventa un número."""
+def vence(entrada: str, ruedas_: int) -> str:
+    """El día en que vence un plazo, contado con el calendario oficial de Nueva York. A un día: se compra en la apertura y se mira el cierre de esa rueda.
+    No depende de qué días trae la fuente: si falta una cotización, la fecha no se corre."""
+    from .datos import ruedas
+    d, n = dt.date.fromisoformat(entrada), ruedas_ - 1
+    while n > 0:
+        d += dt.timedelta(days=1)
+        n -= ruedas.abre(d)
+    return d.isoformat()
+
+
+def medir(s: dict, a: dict, ruedas: int, hoy_: str, buscar=None, simbolo: str = "", div=None) -> dict | None:
+    """El resultado de una señal, o None si todavía no venció. `a`: fecha y precio de referencia, entrada_fecha y entrada, tal como se anotaron. Si la
+    referencia se leyó con la rueda abierta, `control` y `control_fecha` son el último cierre oficial de esa misma lectura: la escala se comprueba
+    cierre contra cierre, porque lo que se movió el precio hasta el final del día no es una revisión ni un split. Si algo no se puede comprobar vuelve {"traba": motivo} y no se inventa un número."""
     from .datos import eventos
-    if a["entrada_fecha"] not in calendario:
+    fin = vence(a["entrada_fecha"], ruedas)
+    if fin > hoy_:
         return None
-    fin = calendario.index(a["entrada_fecha"]) + ruedas - 1          # a un día: se compra en la apertura y se mira el cierre de esa rueda
-    if fin >= len(calendario):
-        return None
-    fin = calendario[fin]
-    if fin not in s:
+    if not (s.get(fin) or (None, None))[1]:
+        if fin == hoy_ and (s.get(fin) or (None,))[0]:
+            return None                                              # la rueda del vencimiento está abierta: todavía no hay cierre
         return {"traba": f"Falta el cierre del {fin[8:10]}/{fin[5:7]}/{fin[:4]} en la fuente."}
-    ap, ref = (s.get(a["entrada_fecha"]) or (None, None))[0], (s.get(a["fecha"]) or (None, None))[1]
+    intra = "control" in a
+    f_ref, p_ref = (a["control_fecha"], a["control"]) if intra else (a["fecha"], a["precio"])
+    if not f_ref or not p_ref:
+        return {"traba": "La referencia se leyó con el mercado abierto y no quedó guardado ningún cierre anterior: no se puede comprobar la escala."}
+    ap, ref = (s.get(a["entrada_fecha"]) or (None, None))[0], (s.get(f_ref) or (None, None))[1]
     if not ap or not ref:
         return {"traba": "La fuente ya no muestra el precio de referencia o el de la apertura: no se puede comprobar la escala."}
     ke, m1 = eventos.escala(simbolo, a["entrada_fecha"], hoy_, a["entrada"], ap, buscar)
-    kr, m2 = eventos.escala(simbolo, a["fecha"], hoy_, a["precio"], ref, buscar)
+    kr, m2 = eventos.escala(simbolo, f_ref, hoy_, p_ref, ref, buscar)
     if not ke or not kr:
         return {"traba": m1 if not ke else m2, "ref_revisada": ref}
     base, salida = a["entrada"] / ke, s[fin][1]
     dv = dividendos_entre(div, a["entrada_fecha"], fin)
-    return {"cierre": fin, "salida": salida, "final_pct": round((salida / base - 1) * 100, 4), "ref_pct": round((salida / (a["precio"] / kr) - 1) * 100, 4), "ref_revisada": ref, "escala": kr,
+    return {"cierre": fin, "salida": salida, "final_pct": round((salida / base - 1) * 100, 4), "ref_pct": round((salida / (a["precio"] / kr) - 1) * 100, 4), "ref_revisada": None if intra else ref, "escala": kr,
             "aviso": m2 or m1 or None, "total_pct": None if dv is None else round(((salida + dv) / base - 1) * 100, 4), "traba": None}
 
 
@@ -323,6 +348,7 @@ def cerrar(fecha: str | None = None, serie=_serie, dividendos=None, splits=None)
     from .agentes.puntaje import PLAZOS
     iniciar()
     fecha, n = fecha or hoy(), 0
+    completar_referencias(fecha, serie)
     tope = {k: (dt.date.fromisoformat(fecha) - dt.timedelta(days=v[1] - 1)).isoformat() for k, v in PLAZOS.items()}
     abiertos = [a for a in db.ejecutar("SELECT ticker, simbolo, fecha, plazo, precio, entrada_fecha, entrada, traba FROM aciertos WHERE final_pct IS NULL AND entrada IS NOT NULL AND prospectivo=1", todos=True)
                 if a["plazo"] in tope and a["entrada_fecha"] <= tope[a["plazo"]]]
@@ -330,7 +356,7 @@ def cerrar(fecha: str | None = None, serie=_serie, dividendos=None, splits=None)
         return 0
     de = Bajador(serie, min(a["fecha"] for a in abiertos), fecha)
     dividendos = dividendos or (_dividendos if serie is _serie else lambda sim: None)
-    dias, pagos = list(de(BOLSA[0])), {}
+    pagos = {}
     for a in abiertos:
         sim = a["simbolo"]
         if not de(sim):
@@ -340,7 +366,7 @@ def cerrar(fecha: str | None = None, serie=_serie, dividendos=None, splits=None)
                 pagos[sim] = dividendos(sim)
             except Exception:  # noqa: BLE001
                 pagos[sim] = None
-        r = medir(de(sim), dias, a, PLAZOS[a["plazo"]][1], fecha, splits, sim, pagos[sim])
+        r = medir(de(sim), a, PLAZOS[a["plazo"]][1], fecha, splits, sim, pagos[sim])
         if not r:
             continue
         if not r["traba"]:
@@ -351,6 +377,22 @@ def cerrar(fecha: str | None = None, serie=_serie, dividendos=None, splits=None)
         hecho = db.ejecutar(f"UPDATE aciertos SET {', '.join(k + '=?' for k in r)} WHERE ticker=? AND fecha=? AND plazo=? AND final_pct IS NULL AND prospectivo=1 RETURNING ticker",
                             (*r.values(), a["ticker"], a["fecha"], a["plazo"]), uno=True)
         n += bool(hecho and not r["traba"])
+    return n
+
+
+def completar_referencias(fecha: str, serie=_serie) -> int:
+    """El resultado de un activo no espera a su referencia. Si ese día faltó el precio del índice, se completa cuando aparece, con las mismas fechas."""
+    filas = db.ejecutar("SELECT ticker, fecha, plazo, entrada_fecha, cierre, sp_pct, vara, vara_pct FROM aciertos WHERE final_pct IS NOT NULL AND entrada_fecha IS NOT NULL AND (sp_pct IS NULL OR vara_pct IS NULL) AND prospectivo=1", todos=True)
+    if not filas:
+        return 0
+    de, n = Bajador(serie, min(f["entrada_fecha"] for f in filas), fecha), 0
+    for f in filas:
+        v = f["vara"] or VARA.get(f["ticker"], BOLSA)[0]
+        sp = vara_entre(de(BOLSA[0]), f["entrada_fecha"], f["cierre"]) if f["sp_pct"] is None else f["sp_pct"]
+        va = vara_entre(de(v), f["entrada_fecha"], f["cierre"]) if f["vara_pct"] is None else f["vara_pct"]
+        if sp != f["sp_pct"] or va != f["vara_pct"]:
+            db.ejecutar("UPDATE aciertos SET sp_pct=?, vara=?, vara_pct=? WHERE ticker=? AND fecha=? AND plazo=?", (sp, v, va, f["ticker"], f["fecha"], f["plazo"]))
+            n += 1
     return n
 
 
@@ -384,8 +426,12 @@ def simular(fecha: str | None = None, precios=_precios, dividendos=_dividendos) 
             V[t] = None
     if "_bolsa" not in P or len(P) < 2:
         return 0
-    dias = P["_bolsa"].index
-    dias = dias[dias <= pd.Timestamp(fecha)]
+    from .datos import ruedas
+    dias = pd.DatetimeIndex([d for d in ruedas.entre(dt.date.fromisoformat(desde), dt.date.fromisoformat(fecha)) if d < _ahora().date() or ruedas.cerrada(d, _ahora()) or d > _ahora().date()])      # el calendario oficial, no los días que trae el índice
+    hay = [d for d in dias if any(d in x.index for x in P.values())]
+    if not hay:
+        return 0
+    dias = dias[dias <= hay[-1]]
     ult = dias[-1].date().isoformat()
     abre, cierra = (pd.DataFrame({t: x[c].reindex(dias) for t, x in P.items()}) for c in ("Open", "Close"))
     sin_div = [t for t in P if not V.get(t) or (V[t].get("hasta") or "") < ult]          # no se sabe si pagaron: no se suman como si fueran cero

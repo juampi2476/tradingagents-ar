@@ -83,3 +83,20 @@ CIEGAS_2 = [
     ("El dólar blue está arriba de 1.700", "V", "macro"), ("La tasa de la Fed está en 3,25%", "F", "macro"),
     ("Tesla debería valer el doble", "N", "opinión"), ("Dicen en Twitter que Microsoft compra Tesla", "N", "rumor"), ("Apple superaría los 300 dólares en marzo", "N", "pronóstico"), ("Nvidia subió un montón", "A", "incompleta"),
 ]
+
+# Tercera tanda (v12): dirección, topes, precisión y período de los balances. Escrita con el código congelado (CONGELADO_3) y corrida una sola vez.
+CONGELADO_3 = {'afirmaciones.py': '38faef9e576da69db12662ef099948ee7b15b59a8609beafce5ab83cc688d78c', 'comprobar.py': '5f63756503b749deb3457cf2b3161fc39d7d8ba9b027cc1d4f134e8098311a9b', 'chequeo.py': '73f925090f3ddb1ab4aed9d7b2693f4e8ced6e10ff044bac166b34808d8b3037'}
+CIEGAS_3 = [
+    ("Bitcoin subió menos de 50% este año", "F", "dirección"), ("El S&P 500 perdió menos de 10% este año", "F", "dirección"), ("Snap trepó no más de 30% en 2026", "F", "dirección"), ("Coca-Cola cayó menos de 1% este año", "F", "dirección"),
+    ("Nvidia retrocedió menos de 25% este año", "V", "dirección"), ("Galicia en dólares avanzó por debajo de 50% este año", "F", "dirección"), ("Es falso que Tesla subió menos de 20% este año", "V", "dirección"), ("Bitcoin no subió ni 1% este año", "V", "dirección"),
+    ("Microsoft bajó entre 1% y 10% este año", "F", "dirección"), ("Tesla subió alrededor de 1% este año", "F", "dirección"),
+    ("Microsoft subió a lo sumo 5% este año", "V", "tope"), ("Microsoft subió 4% a lo sumo este año", "F", "tope"), ("Snap cayó como mínimo un 25% este año", "V", "tope"), ("Snap cayó 26% como mínimo este año", "F", "tope"),
+    ("El S&P 500 sumó como mucho un 9% en el año", "V", "tope"), ("Nvidia cayó como máximo un 20% en 2026", "F", "tope"), ("Bitcoin bajó 45% o menos este año", "V", "tope"), ("Coca-Cola subió por lo menos 4% este año", "F", "tope"),
+    ("Tesla perdió cuanto mucho 10% este año", "V", "tope"), ("Apple en 2025 subió como mínimo 25%", "V", "tope"),
+    ("Snap cayó exactamente 25,00% este año", "V", "precisión"), ("Microsoft subió exactamente 5,1% este año", "F", "precisión"), ("Tesla en 2025 subió exactamente 12,5%", "V", "precisión"), ("Tesla en 2025 subió 12,50% exactos", "V", "precisión"),
+    ("El S&P 500 subió exactamente 8,0% este año", "V", "precisión"), ("El S&P 500 subió exactamente 8,00% este año", "F", "precisión"), ("Bitcoin vale exactamente 49.500 dólares", "V", "precisión"),
+    ("Microsoft vendió 17% más que hace un año", "A", "balance"), ("Las ventas de Microsoft crecieron 17% en el último trimestre", "V", "balance"), ("Las ventas de Microsoft crecieron 15% en 2025", "V", "balance"), ("Tesla gana menos que el año pasado", "V", "balance"),
+    ("Las ganancias de Microsoft subieron más de 10%", "V", "balance"), ("Las ganancias de Microsoft subieron más de 18%", "A", "balance"), ("Nvidia duplicó sus ventas en el último trimestre", "V", "balance"), ("Nvidia duplicó sus ventas", "A", "balance"),
+    ("Microsoft facturó 282 mil millones de dólares en 2025", "V", "balance"), ("Microsoft facturó 282 mil millones de dólares en el último trimestre", "F", "balance"), ("Tesla perdió plata en el último trimestre", "F", "balance"), ("Nvidia vende más que Apple", "A", "balance"),
+    ("Apple ganó más que Microsoft en el último trimestre", "F", "balance"),
+]

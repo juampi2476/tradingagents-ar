@@ -45,6 +45,7 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.p1.stop()
         db._conn_sqlite.close(); db._conn_sqlite = None
+        aciertos._LISTO = publicos._LISTO = eventos._LISTO = False
         self.env.stop(); self.tmp.cleanup()
 
     def cartel(self, t, f):
@@ -438,6 +439,112 @@ class Splits(Base):
         self.assertIsNone(eventos.escala("X", "2027-01-04", "2027-06-01", 100, 50, ev)[0])
         self.assertIsNone(eventos.escala("X", "2027-01-04", "2027-06-01", 100, 95, lambda *a: [])[0])
         self.assertEqual(eventos.escala("X", "2027-01-04", "2027-06-01", 100, 100.05, lambda *a: []), (1.0, ""))
+
+
+class RuedaAbiertaYCalendario(Base):
+    """Auditoría de la v11: un precio de mitad de rueda no es un cierre, y el vencimiento sale del calendario y no de los días que trae la fuente."""
+
+    def en(self, dia, h, m=0):
+        return patch.object(aciertos, "_ahora", return_value=dt.datetime.combine(dia, dt.time(h, m), AR))
+
+    def test_un_movimiento_normal_durante_la_rueda_no_es_un_split(self):
+        d0, d1 = DIAS[5], DIAS[6]
+        cierre_ayer, cierre_hoy = float(self.C.at[d0, "T0"]), float(self.C.at[d1, "T0"])
+        s = aciertos._limpia(self.serie("T0", DIAS[0], DIAS[12]), DIAS[12].date().isoformat())
+        base = {"fecha": d1.date().isoformat(), "entrada_fecha": DIAS[7].date().isoformat(), "entrada": float(self.O.at[DIAS[7], "T0"])}
+        for mov in (.88, .97, 1.06, 1.5):                       # a mitad de rueda valía 12% menos, 3% menos, 6% más, 50% más que al cierre
+            a = {**base, "precio": cierre_hoy * mov, "control_fecha": d0.date().isoformat(), "control": cierre_ayer}
+            r = aciertos.medir(s, a, 1, DIAS[12].date().isoformat(), self.buscar, "T0")
+            self.assertIsNone(r["traba"], mov)
+            self.assertAlmostEqual(r["ref_pct"], (float(self.C.at[DIAS[7], "T0"]) / (cierre_hoy * mov) - 1) * 100, places=3)
+            self.assertAlmostEqual(r["final_pct"], (float(self.C.at[DIAS[7], "T0"]) / float(self.O.at[DIAS[7], "T0"]) - 1) * 100, places=3)
+            self.assertIsNotNone(aciertos.medir(s, {k: v for k, v in a.items() if "control" not in k}, 1, DIAS[12].date().isoformat(), self.buscar, "T0")["traba"], "con un cierre sí sería una revisión")
+        # una revisión de verdad se sigue viendo, porque se compara cierre contra cierre
+        self.assertIn("ninguna otra fuente", aciertos.medir(s, {**base, "precio": cierre_hoy, "control_fecha": d0.date().isoformat(), "control": cierre_ayer * 2}, 1, DIAS[12].date().isoformat(), self.buscar, "T0")["traba"])
+        # y un split confirmado también corrige el precio de mitad de rueda
+        self.splits = [("T0", DIAS[8].date().isoformat(), 2.0, "Nasdaq")]
+        r = aciertos.medir(s, {**base, "entrada": base["entrada"] * 2, "precio": cierre_hoy * .97 * 2, "control_fecha": d0.date().isoformat(), "control": cierre_ayer * 2}, 1, DIAS[12].date().isoformat(), self.buscar, "T0")
+        self.assertAlmostEqual(r["ref_pct"], (float(self.C.at[DIAS[7], "T0"]) / (cierre_hoy * .97) - 1) * 100, places=3)
+
+    def test_analisis_publicado_con_el_mercado_abierto(self):
+        """De punta a punta: la ficha guarda un precio de las 13:00 que está 8% lejos del cierre de ese día."""
+        import json
+        publicos.iniciar()
+        d = DIAS[6].date()
+        serie = [[x.date().isoformat(), float(v)] for x, v in self.C["T0"].iloc[:6].items()] + [[d.isoformat(), float(self.C.at[DIAS[6], "T0"]) * .92]]
+        fi = {"generado": dt.datetime.combine(d, dt.time(13), AR).isoformat(), "simbolo": "T0", "dato_del": d.isoformat(), "precio": serie[-1][1], "abierto": True, "serie": serie, "plazos": {k: {} for k in PLAZOS}}
+        db.ejecutar("INSERT INTO publicos (fecha, ticker, nombre, slug, ficha) VALUES (?,?,?,?,?)", (d.isoformat(), "T0", "T0", "t0", json.dumps(fi)))
+        publicos.seguir(DIAS[8].date().isoformat(), self.serie, self.buscar)
+        r = db.ejecutar("SELECT * FROM publicos_seguimiento WHERE plazo='1d'", uno=True)
+        self.assertIsNone(r["traba"])
+        self.assertEqual((r["entrada_fecha"], r["cierre"]), (DIAS[7].date().isoformat(),) * 2)
+        self.assertAlmostEqual(r["ref_pct"], (float(self.C.at[DIAS[7], "T0"]) / fi["precio"] - 1) * 100, places=3)
+
+    def test_la_rueda_en_curso_no_tiene_cierre(self):
+        d = DIAS[0].date()
+        for h, hay in ((12, False), (17, False), (19, True)):       # enero: Nueva York cierra a las 18 de la Argentina
+            with self.en(d, h):
+                x = aciertos._limpia(self.serie("T0", DIAS[0], DIAS[0]), d.isoformat())[d.isoformat()]
+            self.assertIsNotNone(x[0]); self.assertEqual(x[1] is not None, hay, h)
+        self.assertTrue(ruedas.cerrada(dt.date(2027, 11, 26), dt.datetime(2027, 11, 26, 15, 30, tzinfo=AR)))      # rueda corta: cierra a las 13 de Nueva York
+        self.assertFalse(ruedas.cerrada(dt.date(2027, 7, 6), dt.datetime(2027, 7, 6, 16, 30, tzinfo=AR)))
+        self.assertTrue(ruedas.cerrada(dt.date(2027, 7, 6), dt.datetime(2027, 7, 6, 17, 30, tzinfo=AR)))          # horario de verano: una hora antes
+
+    def test_pedir_el_cierre_a_mitad_de_rueda_no_cierra_nada(self):
+        self.activa(DIAS[0].date()); self.anotar(DIAS[0].date())
+        d = DIAS[1].date()
+        with self.en(d, 14):
+            aciertos.abrir(d.isoformat(), self.serie)
+            self.assertEqual(aciertos.cerrar(d.isoformat(), self.serie, None, self.buscar), 0)
+        self.assertEqual(db.ejecutar("SELECT count(*) AS n FROM aciertos WHERE final_pct IS NOT NULL OR traba IS NOT NULL", uno=True)["n"], 0)
+        with self.en(d, 20):
+            self.assertEqual(aciertos.cerrar(d.isoformat(), self.serie, None, self.buscar), 8)
+
+    def test_si_falta_un_dia_del_indice_la_fecha_no_se_corre(self):
+        """El S&P 500 sin cotización en la entrada, en el medio y en el vencimiento: el resultado del activo es el mismo y en la misma fecha."""
+        self.activa(DIAS[0].date()); self.anotar(DIAS[0].date())
+        n = PLAZOS["1s"][1]
+        fin = DIAS[n].date().isoformat()                            # la entrada es DIAS[1]: a n ruedas vence en DIAS[n]
+        self.assertEqual(aciertos.vence(DIAS[1].date().isoformat(), n), fin)
+        for falta in ([DIAS[1]], [DIAS[3]], [DIAS[n]], [DIAS[1], DIAS[2], DIAS[n]]):
+            db.ejecutar("UPDATE aciertos SET entrada=NULL, entrada_fecha=NULL, final_pct=NULL, cierre=NULL, traba=NULL, sp_pct=NULL, vara_pct=NULL")
+            con_hueco = lambda s, a, z, f=falta: self.serie(s, a, z).drop(index=f, errors="ignore") if s == "SPY" else self.serie(s, a, z)  # noqa: E731
+            for d in DIAS[1:n + 2]:
+                aciertos.abrir(d.date().isoformat(), con_hueco)
+            aciertos.cerrar(DIAS[n + 1].date().isoformat(), con_hueco, None, self.buscar)
+            f = db.ejecutar("SELECT * FROM aciertos WHERE ticker='T0' AND plazo='1s'", uno=True)
+            self.assertEqual(f["cierre"], fin, falta)
+            self.assertAlmostEqual(f["final_pct"], (float(self.C.at[DIAS[n], "T0"]) / float(self.O.at[DIAS[1], "T0"]) - 1) * 100, places=3)
+            esperado = round((float(self.C.at[DIAS[n], "SPY"]) / float(self.O.at[DIAS[1], "SPY"]) - 1) * 100, 4)
+            self.assertEqual(f["sp_pct"], None if DIAS[1] in falta or DIAS[n] in falta else esperado)      # sin inventar la referencia
+            aciertos.cerrar(DIAS[n + 2].date().isoformat(), self.serie, None, self.buscar)                 # cuando el dato aparece se completa, con las mismas fechas
+            g = db.ejecutar("SELECT * FROM aciertos WHERE ticker='T0' AND plazo='1s'", uno=True)
+            self.assertEqual((g["sp_pct"], g["vara_pct"], g["cierre"], g["final_pct"]), (esperado, esperado, fin, f["final_pct"]))
+
+    def test_si_falta_el_dia_del_activo_no_se_usa_otro(self):
+        self.activa(DIAS[0].date()); self.anotar(DIAS[0].date())
+        n = PLAZOS["1s"][1]
+        hueco = lambda s, a, z: self.serie(s, a, z).drop(index=[DIAS[n]], errors="ignore") if s == "T0" else self.serie(s, a, z)  # noqa: E731
+        aciertos.abrir(DIAS[1].date().isoformat(), hueco)
+        aciertos.cerrar(DIAS[n + 3].date().isoformat(), hueco, None, self.buscar)
+        f = db.ejecutar("SELECT * FROM aciertos WHERE ticker='T0' AND plazo='1s'", uno=True)
+        self.assertIsNone(f["final_pct"]); self.assertIn("Falta el cierre", f["traba"])
+
+    def test_vencimientos_con_feriados(self):
+        self.assertEqual(aciertos.vence("2026-12-23", 3), "2026-12-28")       # Navidad y fin de semana
+        self.assertEqual(aciertos.vence("2027-03-25", 2), "2027-03-29")       # Viernes Santo
+        self.assertEqual(aciertos.vence("2027-07-02", 2), "2027-07-06")       # la Independencia cae domingo: feriado el lunes
+        self.assertEqual(aciertos.vence("2025-01-08", 2), "2025-01-10")       # duelo nacional, cargado a mano
+
+    def test_la_simulacion_no_pierde_dias_por_el_indice(self):
+        self.llenar(15)
+        hueco = lambda s, a, z: self.serie(s, a, z).drop(index=[DIAS[7]], errors="ignore") if s == "SPY" else self.serie(s, a, z)  # noqa: E731
+        import json
+        r = []
+        for f in (self.serie, hueco):
+            aciertos.simular(DIAS[14].date().isoformat(), f, lambda s: None)
+            r.append(json.loads(db.ejecutar("SELECT datos FROM aciertos_simulacion WHERE plazo='1d'", uno=True)["datos"]))
+        self.assertEqual(r[0]["carteles"], r[1]["carteles"]); self.assertEqual(r[0]["comprar_todo"], r[1]["comprar_todo"]); self.assertEqual(r[0]["hasta"], r[1]["hasta"])
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tests import mercado_inventado as M
 from tests.datos import afirmaciones as AJUSTE
-from tests.datos.evaluacion_ciega import CIEGAS, CIEGAS_2, MAL_ETIQUETADAS_2
+from tests.datos.evaluacion_ciega import CIEGAS, CIEGAS_2, CIEGAS_3, MAL_ETIQUETADAS_2
 from tradingagents_ar import chequeo, mercado_ar
 
 mercado_ar._live = lambda *a: {}          # sin red: el mercado es inventado
@@ -14,7 +14,7 @@ AQUI = Path(__file__).parent
 CORTO = {"verdadero": "V", "parcial": "P", "falso": "F", "no verificable": "N", "aclarar": "A"}
 NOMBRE = {"V": "Verdadero", "P": "Parcial", "F": "Falso", "N": "No verificable", "A": "Aclarar"}
 
-VISTAS = {" ".join(c[0].lower().split()) for k in ("CASOS", "CASOS_NUEVOS", "CASOS_ULTIMOS", "CASOS_REALES", "CASOS_AUDITORIA") for c in getattr(AJUSTE, k)}
+VISTAS = {" ".join(c[0].lower().split()) for k in ("CASOS", "CASOS_NUEVOS", "CASOS_ULTIMOS", "CASOS_REALES", "CASOS_AUDITORIA", "CASOS_AUDITORIA_V11") for c in getattr(AJUSTE, k)}
 
 
 def nuevas(filas):
@@ -57,7 +57,7 @@ def texto(titulo, m):
 
 
 if __name__ == "__main__":
-    for i, (casos, arch) in enumerate(((CIEGAS, "evaluacion_ciega_resultado.json"), (CIEGAS_2, "evaluacion_ciega_resultado_2.json")), 1):
+    for i, (casos, arch) in enumerate(((CIEGAS, "evaluacion_ciega_resultado.json"), (CIEGAS_2, "evaluacion_ciega_resultado_2.json"), (CIEGAS_3, "evaluacion_ciega_resultado_3.json")), 1):
         print(texto(f"Tanda {i}: corrida ciega, código congelado (el resultado que vale)", medidas(nuevas(json.loads((AQUI / arch).read_text(encoding="utf8"))))))
         print(f"Se sacaron {len(casos) - len(nuevas([{'frase': c[0]} for c in casos]))} de {len(casos)} frases que ya estaban, iguales, en los casos de ajuste.\n")
         print(texto(f"Tanda {i}: las mismas frases con el código final (ya no es ciega)", medidas(nuevas(correr(casos)))))
