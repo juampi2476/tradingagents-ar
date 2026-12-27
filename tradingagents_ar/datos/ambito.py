@@ -100,7 +100,7 @@ def limpiar(t: str | None, patron) -> tuple[str, int]:
 class Filtro:
     """Aplica limpiar() y lleva la cuenta, para poder controlarlo después."""
     def __init__(self, inst):
-        self.patron, self.quitados, self.dif, self.anual, self.corregidos = filtro_de(inst), 0, None, None, 0
+        self.patron, self.quitados, self.dif, self.anual, self.corregidos, self.niveles = filtro_de(inst), 0, None, None, 0, None      # niveles: ver agentes/niveles.py
 
     def diferencia_sector(self, plazo: dict):
         """Guarda cuánto más o menos rindió que su sector, para que ningún texto lo cuente como la suba o la baja DEL sector."""
@@ -148,7 +148,8 @@ class Filtro:
             return t
         t, n = limpiar(t, self.patron)
         self.quitados += n
-        return self._doce_meses(self._sector(t))
+        t = self._doce_meses(self._sector(t))
+        return self.niveles(t) if self.niveles else t
 
 
 def noticias_limpias(notas: list, inst) -> list:

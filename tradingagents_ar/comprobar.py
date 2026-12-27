@@ -8,7 +8,7 @@ import re
 
 import pandas as pd
 
-from .afirmaciones import MESES, PERIODOS, Afirmacion
+from .afirmaciones import MESES, PERIODOS, RB, RS, Afirmacion, norm
 
 V, P, F, N, A = "verdadero", "parcial", "falso", "no verificable", "aclarar"
 INDICES = {"^GSPC": ("S&P 500", "SPY", "USD"), "^IXIC": ("Nasdaq", "QQQ", "USD"), "^DJI": ("Dow Jones", "DIA", "USD"), "^MERV": ("Merval", "", "ARS"), "BZ=F": ("Petróleo Brent", "", "USD"),
@@ -387,14 +387,16 @@ def _juzga_cambio(a: Afirmacion, r: float) -> tuple[str, str, str]:
         return V, f"Es así: {real} {num(abs(r), 1)}%.", "alcanza con que se haya movido para ese lado"
     m = r * (1 if a.signo >= 0 else -1)                       # cuánto se movió para el lado que dice
     ok, regla = cumple(m, a)
-    if a.signo and round(m, 6) <= 0 and a.valor != 0:         # primero el lado y después la magnitud: una suba no confirma «bajó menos de 10%»
+    if a.valor == 0 and a.comparador in ("=", "~", "=="):      # «varió 0%», «subió exactamente 0%»: dice que quedó igual (lo dudoso ya se preguntó en _cero_dudoso)
+        return (V, f"Es así: quedó prácticamente igual ({pct(r, 2)}).", regla) if ok else (F, f"No quedó igual: {real} {num(abs(r), 1 if abs(r) >= .1 else 2)}%.", regla)
+    if a.signo and round(m, 6) <= 0 and not (a.valor == 0 and ok):         # primero el lado y después la magnitud: una suba no confirma «bajó menos de 10%»
         return F, f"Fue al revés: {real} {num(abs(r), 1)}%, y dice que {dijo} {_dicho(a)}." if abs(r) >= .05 else f"Prácticamente no se movió, y dice que {dijo} {_dicho(a)}.", regla
     fino = max(1, min(4, round(-math.log10(2 * a.medio)))) if a.comparador == "==" and a.medio and a.medio < .05 else 2 if min(abs(m - z) for z in (a.valor, a.valor2) if z is not None) < .1 and abs(m - round(m, 1)) > 1e-6 else 1      # cerca del límite se muestran dos decimales
     if a.comparador in (">", ">=", "<", "<=", "><", "==", "entre") and not ok and m > 0:
         return F, f"Es verdad que {real}, pero no eso: fue {num(abs(r), fino)}% y dice {_dicho(a)}.", regla
     if ok:
         return V, f"Es así: {real} {num(abs(r), fino if a.comparador in ('>', '<', '><', '==') else 1)}%.", regla
-    return F, f"Es verdad que {dijo}, pero no eso: fue {num(abs(r), 1)}% y dice {num(a.valor, 1)}%.", regla
+    return F, f"Es verdad que {dijo}, pero no eso: fue {num(abs(r), 1)}% y dice {_dicho(a)}.", regla
 
 
 def variacion(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
@@ -463,7 +465,7 @@ def variacion_dinero(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
         return _res(a, x, N, "No tenemos precios que cubran ese período.")
     m = (c[2] - c[1]) * a.signo
     ok, regla = cumple(m, a)
-    ok = ok and m > 0
+    ok = ok and (m > 0 or a.valor == 0)
     e = _invertir(V if ok else F) if a.negada else V if ok else F
     return _res(a, x, e, f"Pasó de {plata(c[1], mon)} a {plata(c[2], mon)}.", [_dato(f"{plata(c[1], mon)} {_al(x, c[3], hoy)}", c[3], x, mon), _dato(f"{plata(c[2], mon)} {_al(x, c[4], hoy)}", c[4], x, mon)],
                 f"{plata(c[2], mon)} − {plata(c[1], mon)} = {plata(c[2] - c[1], mon)}", ["Es por acción."], regla, f"{x.nombre} {'subió' if a.signo > 0 else 'bajó'} {plata(a.valor, mon)} {nombre_periodo(a.periodo)}")
@@ -924,6 +926,28 @@ def macro(a: Afirmacion, x: Activo, hoy: dt.date) -> dict:
 
 # ------------------------------------------------------------------ la puerta de entrada
 
+def _cero_dudoso(a: Afirmacion) -> bool:
+    """«Subió 0%», «bajó menos de 0%», «creció al menos 0%», «0% más que Tesla»: puede querer decir que quedó igual, que se movió algo o lo contrario. No se adivina.
+    Sí se entienden: «más de 0%» (se movió para ese lado), «exactamente 0%» (quedó igual), «entre 0% y 10%» y «varió 0%», que no dice para qué lado."""
+    if a.valor != 0 or a.valor2 is not None or a.clase not in ("hecho", "comparacion") or a.comparador in (">", "==", "entre", "><"):
+        return False
+    if a.comparador in ("<", "<=", ">=") or a.clase == "comparacion":
+        return True
+    n = re.sub(r"\b(?:rend|rind)\w+", "", norm(a.dice))
+    return a.medida != "desde_maximo" and bool(RS.search(n) or RB.search(n))
+
+
+def _preguntar_cero(a: Afirmacion, x: Activo | None) -> dict:
+    n = x.nombre if x is not None else "Apple"
+    if a.clase == "comparacion":
+        return _res(a, x, A, "Con 0% no queda claro qué dice: puede ser que rindieron lo mismo o que uno le ganó al otro por poco. Escribilo sin el 0: por ejemplo, «" + n + " subió más que Tesla este año» o «" + n + " subió menos que Tesla este año».")
+    if a.medida in ("variacion", "variacion_dinero", "dividendo_rinde", "dividendo_cambio") and "dividend" not in norm(a.dice):
+        ej = f"«{n} no se movió este año», «{n} subió este año» o «{n} bajó este año»"
+    else:
+        ej = "«crecieron más de 0%», si aumentaron; «cayeron más de 0%», si bajaron; o «crecieron exactamente 0%», si quedaron igual"
+    return _res(a, x, A, f"Con 0% no queda claro qué dice: puede ser que quedó igual o que se movió algo. ¿Cuál de las dos? Escribilo así: {ej}.")
+
+
 def comprobar(a: Afirmacion, activo_de, hoy: dt.date) -> dict:
     """La cuenta, más una regla de prudencia: si hay una parte del mensaje que no supimos leer, se pide que lo aclare."""
     r = _comprobar(a, activo_de, hoy)
@@ -944,6 +968,8 @@ def _comprobar(a: Afirmacion, activo_de, hoy: dt.date) -> dict:
         x = activo_de(a.activos[0])
         if a.clase == "rumor":
             return _res(a, x, N, "Es un rumor. Con precios y balances no se puede comprobar: buscá si lo confirmó la empresa.", afirma=f"Un rumor sobre {x.nombre}")
+        if _cero_dudoso(a) and not a.sin_leer:
+            return _preguntar_cero(a, x)
         if a.medida == "opinion":
             return _res(a, x, N, "Es una opinión, no un dato: no hay un número que la confirme.", afirma=f"Una opinión sobre {x.nombre}")
         if a.medida in ("barata", "cara", "endeudada", "pe", "pe_historico"):

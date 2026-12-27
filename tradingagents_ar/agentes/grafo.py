@@ -28,11 +28,12 @@ from ..datos import ambito, contexto, fundamentales, macro, mercado, noticias, r
 from ..datos.tiempo import hoy_ar
 from . import decision as D
 from . import evaluacion as EV
+from .niveles import Niveles, avisos
 from . import prompts as P_BASE
 from . import puntaje as S
 from . import puntaje_bono as B
 
-VERSION_ANALISIS = "2026-12-26-contexto-v11"      # cambiarla descarta los análisis del día ya guardados
+VERSION_ANALISIS = "2026-12-26-contexto-v13"      # cambiarla descarta los análisis del día ya guardados
 
 
 class TradingAgentsAR:
@@ -172,6 +173,7 @@ class TradingAgentsAR:
             avisar("datos", "Calculando el puntaje en los seis plazos")
             cal = EV.calcular(inst, d, fecha)
             limpio.diferencia_sector(cal["plazos"][plazo])
+            limpio.niveles = Niveles(cal["plazos"][plazo], cal["moneda"])
             P = P_BASE.explicar(P, partes=tuple(x["id"] for x in cal["plazos"][plazo]["partes"]))
         f_paquete = None
         if incluir_paquete:   # los gráficos se arman mientras la IA trabaja
@@ -186,18 +188,18 @@ class TradingAgentsAR:
         if orig:
             cab = (f"Se analiza el ACTIVO ORIGINAL: {orig['nombre']} ({orig['simbolo']}), en dólares. En BYMA se compra con el ticker "
                    f"{inst.ticker} ({'CEDEAR' if inst.tipo == 'cedear' else 'acción local; el ADR es el mismo papel en Nueva York'}). Fecha de "
-                   f"decisión: {fecha}. {pos}{num}Entrada, stop y objetivo van SIEMPRE en esos dólares: la página los pasa sola a "
+                   f"decisión: {fecha}. {pos}{num}Los precios van SIEMPRE en esos dólares: la página los pasa sola a "
                    "pesos.\n\n")
         if inter:                    # el mismo encabezado para la acción y para su CEDEAR
             mon = "USD" if orig else inst.moneda
             cab = (f"Activo: {_nombre_simbolo(orig['simbolo'] if orig else inst.ticker, inst.nombre_busqueda)}, cotiza en {mon}. "
-                   f"Fecha de decisión: {fecha}. {pos}{num}Los precios y objetivos van en esa moneda.\n\n")
+                   f"Fecha de decisión: {fecha}. {pos}{num}Los precios van en esa moneda.\n\n")
         if contexto_usuario:
             cab += ("## Lo que el inversor anotó sobre este activo\n"
                     f"{contexto_usuario}\nContrastalo con los datos: decí si se sostiene o no. No le des la razón por cortesía.\n\n")
 
         if cal:
-            cab += (B.texto(cal, plazo) if inst.es_bono else S.texto(cal["plazos"][plazo], cal["riesgo"], cal["moneda"])) + (cal["nota"] + "\n" if cal["nota"] else "") + "\n"
+            cab += (B.texto(cal, plazo) if inst.es_bono else S.texto(cal["plazos"][plazo], cal["riesgo"], cal["moneda"]) + avisos(cal["plazos"][plazo])) + (cal["nota"] + "\n" if cal["nota"] else "") + "\n"
 
         # 1) Analistas
         inf = {}
