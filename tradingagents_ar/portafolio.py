@@ -669,7 +669,7 @@ def plan(valuacion: dict, opt: dict, rob: dict | None, banda: float = 0.05, usar
         f"Revisá la cartera una vez por mes, pero operá solo los activos que se alejen más de {banda * 100:.0f} puntos del objetivo. "
         "Rebalancear de más es pagar comisiones por ruido.",
         "Volvé a correr el backtest cada 3 meses: si otro método pasa a ser mejor y estable, el plan cambia solo.",
-        "Antes de cada compra grande, pedile el análisis a los agentes (botón 🔍): si recomiendan VENDER con confianza alta, "
+        "Antes de cada compra grande, pedile el análisis a los agentes (botón 🔍): si la evaluación muestra una señal desfavorable, "
         "esperá o comprá en partes.",
         "Seguí con ⭐ los activos del plan para que te llegue el avance cada semana por mail.",
         "Medí el resultado en dólares CCL, no en pesos.",
@@ -734,7 +734,11 @@ def situacion(valuacion: dict, hasta: str, tasa_libre: float = 0.04) -> dict:
     V = V[V.index >= V.dropna().index.min()] if not V.dropna().empty else V
     V = V.fillna(0)
     total_ars = V.sum(axis=1) + float(valuacion.get("efectivo_ars") or 0)
-    c = ccl.reindex(total_ars.index).ffill().bfill() if ccl is not None and not ccl.empty else None
+    c = ccl.sort_index().reindex(total_ars.index, method="ffill") if ccl is not None and not ccl.empty else None
+    if c is not None and c.isna().any():      # sin dólar de esos días la historia empieza después; no se rellena con uno posterior
+        c = c.dropna()
+        total_ars = total_ars.reindex(c.index)
+        c = c if len(c) else None
     total_usd = total_ars / c if c is not None else None
     paso = max(1, len(total_ars) // 260)
     out["serie"] = {"fechas": [d.strftime("%Y-%m-%d") for d in total_ars.index[::paso]],
@@ -776,7 +780,7 @@ def situacion(valuacion: dict, hasta: str, tasa_libre: float = 0.04) -> dict:
     Ru = {}
     for t, serie_v in precios.items():
         pr = serie_v.dropna()
-        pu = pr / c.reindex(pr.index).ffill().bfill() if c is not None else pr
+        pu = (pr / c.reindex(pr.index).ffill()).dropna() if c is not None else pr
         Ru[t] = np.log(pu).diff()
         act.append({"ticker": t, "r_1m_usd": rend(pu, 30), "r_1a_usd": rend(pu, 365), "r_1m_ars": rend(pr, 30), "r_1a_ars": rend(pr, 365)})
     R = pd.DataFrame(Ru).dropna()

@@ -108,7 +108,9 @@ def _evaluacion(d: dict) -> list:
     f = d.get("factor_pesos")
     gris = "font-size:12px;color:#6b7280"
     r = p["rango"]
-    nivel = lambda x: f"{m} {_num(x)}" + (f" <span style='{gris}'>(aprox. $ {_num(x * f, 0)} en BYMA)</span>" if f else "")  # noqa: E731
+    inter = d.get("ambito") == "internacional"      # un activo de afuera: todo en su moneda; lo de BYMA, en su propia sección
+    nivel = lambda x, pesos=False: f"{m} {_num(x)}" + (f" <span style='{gris}'>(aprox. $ {_num(x * f, 0)} en BYMA)</span>" if f and (pesos or not inter) else "")  # noqa: E731
+    base, sig = (1000, m) if inter else (100000, "$")
     s = p.get("simple") or {"texto": p["resumen"], "favor": [], "contra": []}
     lado = lambda t, xs, c: (f'<td valign="top" width="50%" style="padding:12px;background:{c};border-radius:12px;font-size:14px"><b>{t}</b>'  # noqa: E731
                              + ("".join(f'<p style="margin:9px 0 0"><b>{e(x["que"])}</b><br><span style="font-size:13px;color:#4b5563">{e(x["porque"])}</span></p>' for x in xs) or '<p style="margin:7px 0 0;color:#6b7280">Nada fuerte por ahora.</p>') + "</td>")
@@ -119,12 +121,14 @@ def _evaluacion(d: dict) -> list:
                     + _tabla([[e(c["que"]), f"<b>{plata(c['valor'])}</b>"] for c in es["casos"]] + [[e(es["malo"]), "<b style='color:#dc2626'>podés perder gran parte</b>"]])
                     + f'<p style="{gris};margin:6px 0">{e(es["nota"])}</p>')
     else:
-        quedaria = (f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. {r["acierto"]}, $ 100.000 terminarían entre '
-                    f'<b>$ {_num(100000 * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>$ {_num(100000 * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
-                    + (", si el dólar no cambia" if f else "") + ". También puede ser peor.</p>")
+        quedaria = (f'<p style="font-size:14px;margin:12px 0">Riesgo <b>{d["riesgo"]["nivel"].lower()}</b>. {r["acierto"]}, {sig} {_num(base, 0)} terminarían entre '
+                    f'<b>{sig} {_num(base * (1 + r["bajo_pct"] / 100), 0)}</b> y <b>{sig} {_num(base * (1 + r["alto_pct"] / 100), 0)}</b> en {p["nombre"]}'
+                    + (", si el dólar no cambia" if f and not inter else "") + ". También puede ser peor.</p>")
     out = [f'<p style="{gris};margin:8px 0">Es una evaluación de la página, no una predicción ni un consejo.</p>',
            (f'<div style="background:#f3f4f6;padding:12px 14px;border-radius:12px;font-size:14px"><b style="font-size:16px">📏 {e(d["historia"]["titulo"])}</b>'
             f'<br>{e(d["historia"]["texto"])}<br><span style="{gris}">{e(d["historia"]["ojo"])}</span></div>') if d.get("historia") else "",
+           (f'<div style="background:#ecfdf5;padding:12px 14px;border-radius:12px;font-size:14px;margin-top:10px"><b style="font-size:16px">💸 {e(d["dividendos"]["titulo"])}</b>'
+            f'<br>{e(d["dividendos"]["texto"])}<br><span style="{gris}">{e(d["dividendos"]["ojo"])}</span></div>') if d.get("dividendos") else "",
            f'<p style="font-size:17px;line-height:1.6;margin:14px 0">{e(s["texto"])}</p>',
            f'<table width="100%" cellspacing="6"><tr>{lado("👍 A favor", s["favor"], "#f0fdf4")}{lado("👎 En contra", s["contra"], "#fff1f2")}</tr></table>',
            quedaria,
@@ -145,7 +149,7 @@ def _evaluacion(d: dict) -> list:
                                                               ["Bono", *(["Ley"] if b["ley"] else []), "Vence", "TIR", "Recuperás la plata en"])))
     filas = [[f"Dónde suele terminar ({r['acierto'].lower()})", f"de {nivel(r['bajo'])} a {nivel(r['alto'])}<br>{_signo(r['bajo_pct'])} a {_signo(r['alto_pct'])}"]]
     if p.get("stop"):
-        filas += [["Entrada", nivel(p["entrada"])], ["Stop", f"{nivel(p['stop'])} · -{_num(p['stop_pct'], 1)}%"], ["Objetivo", f"{nivel(p['objetivo'])} · +{_num(p['objetivo_pct'], 1)}%"],
+        filas += [["Entrada", nivel(p["entrada"], True)], ["Stop", f"{nivel(p['stop'], True)} · -{_num(p['stop_pct'], 1)}%"], ["Objetivo", f"{nivel(p['objetivo'], True)} · +{_num(p['objetivo_pct'], 1)}%"],
                   ["Relación", f"Si llega al objetivo se gana {_num(p['ratio'], 1)} por cada 1 que se arriesga, ya con comisiones"]]
     filas += [[f"Pasaría a {c}", f"cerca de {nivel(v)}, si todo lo demás sigue igual"] for c, v in p["cambia"].items()]
     if not b:
@@ -156,6 +160,19 @@ def _evaluacion(d: dict) -> list:
     if d.get("mirar"):
         out.append(_seccion("Qué mirar", "<ul style='font-size:14px'>" + "".join(f"<li>{e(x)}</li>" for x in d["mirar"]) + "</ul>"))
     return out
+
+
+def _operar(o: dict) -> str:
+    """Los datos para mandar la orden en BYMA. No entran en el cartel."""
+    e, nd = html.escape, "sin dato hoy"
+    L, u = o.get("liquidez"), o.get("puntas") or {}
+    pesos = lambda x: f"$ {_num(x)}" if x else nd  # noqa: E731
+    return ("<p style='font-size:13px;color:#6b7280'>Es para mandar la orden. No cambia el cartel ni el puntaje.</p>" + _tabla([
+        [f"Precio de {e(o['ticker'])} en BYMA", pesos(o.get("precio"))], ["Ratio", f"{o['ratio']:g} a 1" if o.get("ratio") else nd],
+        ["Precio justo según el dólar CCL", pesos(o.get("valor_teorico"))], ["Diferencia contra ese precio", _signo(o["prima_pct"]) if o.get("prima_pct") is not None else nd],
+        ["CCL implícito", pesos(o.get("ccl_implicito"))], ["Cuánto se opera por día", f"$ {_num(L['pesos_por_dia'] / 1e6, 0)} millones. {e(L['texto'])}" if L else nd],
+        ["Diferencia entre compra y venta", f"{_num(u['spread_pct'])}%" if u.get("spread_pct") is not None else e(u.get("texto") or nd)],
+        ["Costo de comprar y vender", f"{_num(o['costo_pct'])}%"]]) + f"<p style='font-size:13px'>{e(o['texto'])}</p>")
 
 
 def _riesgo(d: dict) -> str:
@@ -177,13 +194,14 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     sim = SIMBOLOS.get(mon, mon)
     asunto = f"{res['ticker']}: {titulo(d)} — TradingAgents-AR {res['fecha']}"
 
+    inter = d.get("ambito") == "internacional"
     sen = p.get("senales") or {}            # el activo original: Nueva York, bitcoin o el ADR
     de_que = f" de {sen['nombre']}" if sen else ""
     linea_precio = f"Último: <b>{sim} {_num(r.get('ultimo'))}</b> &nbsp; {_signo(r.get('var_1d'))} en el día"
     if sen:
         so = sen["resumen"]
         linea_precio = (f"{html.escape(sen['nombre'])}: <b>US$ {_num(so.get('ultimo'))}</b> &nbsp; {_signo(so.get('var_1d'))} en el día"
-                        + (f"<br><span style='font-size:13px;opacity:.8'>En BYMA: $ {_num(r.get('ultimo'))}</span>" if r.get("ultimo") else ""))
+                        + (f"<br><span style='font-size:13px;opacity:.8'>En BYMA: $ {_num(r.get('ultimo'))}</span>" if r.get("ultimo") and not inter else ""))
 
     # ---- cabecera y decisión
     partes = [f'''
@@ -219,7 +237,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         partes.append('<div style="margin-top:14px"></div>' + _tabla(filas + [
             ["Exposición sugerida", f"<b>{d['exposicion']:.0%}</b> del capital"],
             ["Stop loss", st], ["Objetivo", ob],
-            ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", f"{d['confianza']:.0%}"],
+            ["Horizonte", f"{d['horizonte_dias']} días"], ["Confianza", "No calibrada"],
         ]))
     if d.get("contexto"):
         col = {"a favor": "#16a34a", "en contra": "#dc2626"}
@@ -251,7 +269,8 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
                 {"label": "SMA 50", "data": ps["sma50"], "color": "#f59e0b", "ancho": 1.5},
                 {"label": "SMA 200", "data": ps["sma200"], "color": "#ef4444", "ancho": 1.5},
             ], f"{sen['nombre']} (dólares)")
-        g += _grafico_linea(pr["fechas"], [
+        if not (sen and inter):
+            g += _grafico_linea(pr["fechas"], [
             {"label": "Cierre", "data": pr["close"], "color": "#4f46e5", "ancho": 2},
             {"label": "SMA 50", "data": pr["sma50"], "color": "#f59e0b", "ancho": 1.5},
             {"label": "SMA 200", "data": pr["sma200"], "color": "#ef4444", "ancho": 1.5},
@@ -264,7 +283,9 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
                             f"MACD{de_que}", h=170)
         partes.append(_seccion("Gráficos", g))
     a = p.get("arbitraje")
-    if a:
+    if d.get("operar"):
+        partes.append(_seccion("Operar desde Argentina", _operar(d["operar"])))
+    if a and not inter:
         s = a["serie"]
         g = _grafico_linea(s["fechas"], [{"label": "Precio en USD CCL", "data": s["usd_ccl"], "color": "#16a34a"}],
                            "Precio en dólares CCL", h=200)
@@ -299,7 +320,7 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
         partes.append(_seccion("Plan de inversión (facilitador)", _md2html(res.get("plan", ""))))
         partes.append(_seccion("Propuesta del trader", _md2html(res.get("propuesta_trader", ""))))
     nombres = {"tecnico": "Analista técnico", "fundamentos": "Analista de fundamentos",
-               "noticias": "Analista de noticias", "macro": "Analista macro argentino"}
+               "noticias": "Analista de noticias", "macro": "Analista de contexto mundial" if inter else "Analista macro argentino"}
     inf = "".join(f'<h3 style="font-size:15px;color:#4f46e5;margin:14px 0 4px">{nombres.get(k, k)}</h3>{_md2html(v)}'
                   for k, v in res.get("informes", {}).items())
     partes.append(_seccion("Informes de los analistas", inf))
@@ -315,7 +336,10 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     partes.append(_seccion("Debate de riesgo", rk))
 
     # ---- macro
-    m = p.get("macro") or {}
+    m = {} if inter else p.get("macro") or {}
+    if inter and p.get("mundo"):
+        partes.append(_seccion("El mundo", _tabla([[html.escape(x["nombre"]), _num(x["valor"]), _signo(x["var_20"]) if x["modo"] == "pct" else f"era {_num(x['antes'])}"] for x in p["mundo"]],
+                                                  ["Variable", "Hoy", "20 ruedas"])))
     if m.get("dolares"):
         filas = [[v["nombre"], f"$ {_num(v['valor'])}", _signo(v.get("var_30d"))] for v in m["dolares"].values()]
         if m.get("brecha") is not None:
@@ -345,8 +369,13 @@ def armar(res: dict, url_reporte: str | None = None) -> tuple[str, str]:
     # ---- noticias
     n = p.get("noticias") or {}
     partes.append(_seccion(f"Noticias de {html.escape(str(inst.get('nombre','')))}", _noticias(n.get("activo"))))
-    partes.append(_seccion("Mercado argentino", _noticias(n.get("local"))))
+    if not inter:
+        partes.append(_seccion("Mercado argentino", _noticias(n.get("local"))))
     partes.append(_seccion("Contexto global", _noticias(n.get("global"))))
+    fu = d.get("fuentes") or []
+    if fu:
+        partes.append(_seccion("De dónde salen los datos", "<ul style='font-size:13px'>" + "".join(
+            f"<li>{html.escape(x['dato'])}: {html.escape(x['fuente'])}, {html.escape(x['fecha'])}</li>" for x in fu) + "</ul>"))
 
     cuerpo = (
         '<html><body style="margin:0;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1f2937">'

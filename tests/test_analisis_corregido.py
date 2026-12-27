@@ -306,7 +306,8 @@ class BalancesDeLaSEC(unittest.TestCase):
         px = pd.DataFrame({"Close": [769.32]}, index=[pd.Timestamp(hoy)])
         with patch.object(sec, "_cik", return_value="1"), patch.object(sec, "_concepto", side_effect=self.datos), \
                 patch.object(F, "cacheado", side_effect=lambda k, f, ttl_horas=0: yahoo if k == "qfin|MU" else None), \
-                patch.object(mercado, "precios", return_value=px), patch.object(F.pd.Timestamp, "today", return_value=pd.Timestamp("2026-12-23")):
+                patch.object(mercado, "precios", return_value=px), patch.object(F.pd.Timestamp, "today", return_value=pd.Timestamp("2026-12-23")), \
+                patch("tradingagents_ar.datos.tiempo.hoy_ar", return_value=pd.Timestamp("2026-12-23").date()):
             t = F._trimestrales("MU")
             self.assertEqual(len(t.columns), 5)                                   # no duplica 31/08 con 03/09
             m = F.multiplos("MU", "2026-12-23")
@@ -517,7 +518,8 @@ class Noticias(unittest.TestCase):
 
 
 class VolumenDelSubyacente(unittest.TestCase):
-    """Pedido de Juampi: IBIT se lee con bitcoin y Apple con Nueva York; el volumen de BYMA no decide nada."""
+    """El CEDEAR se lee con el activo de afuera; el volumen de BYMA no decide nada. Desde p4 (auditoría del 26/12) IBIT se evalúa con el precio de
+    IBIT y bitcoin queda como complemento: antes se evaluaba con bitcoin y daba distinto que pidiéndolo como ETF."""
 
     def _datos(self, tk):
         vol = {f"{tk}.BA": 111.0, "BTC-USD": 7e9, "AAPL": 5e7, "IBIT": 6e7}
@@ -536,9 +538,8 @@ class VolumenDelSubyacente(unittest.TestCase):
             return grafo.TradingAgentsAR("mock", verbose=False)._datos(i, "2026-12-21")["tecnico"], paquete.armar(i, "2026-12-21")
 
     def test_ibit_y_apple(self):
-        for tk, sim, v in (("IBIT", "BTC-USD", 7e9), ("AAPL", "AAPL", 5e7)):
+        for tk, sim, v in (("IBIT", "IBIT", 6e7), ("AAPL", "AAPL", 5e7)):
             tec, paq = self._datos(tk)
-            self.assertIn(f"SEÑALES", tec.split("\n")[0])
             self.assertIn(sim, tec.split("\n")[0])
             self.assertNotIn("111", tec)                              # el volumen de BYMA no aparece en ningún lado
             self.assertNotIn(f"{tk} en BYMA (ARS)", tec)
@@ -553,14 +554,15 @@ class VolumenDelSubyacente(unittest.TestCase):
     def test_niveles_en_dolares_y_equivalente_en_pesos(self):
         r, vistos = correr("IBIT", {"IBIT.BA": 5000.0, "BTC-USD": 47000.0, "IBIT": 26.0})
         d = r["decision"]
-        self.assertEqual(d["original"]["simbolo"], "BTC-USD")
+        self.assertEqual(d["original"]["simbolo"], "IBIT")
         if d["niveles"]:
-            self.assertGreater(d["entrada"], 40000)
+            self.assertLess(d["entrada"], 200)
             self.assertAlmostEqual(d["en_pesos"]["entrada"], r["_local"], delta=1)
         todo = "\n".join(s + u for s, u in vistos)
         self.assertNotIn("IBIT en BYMA (ARS)", todo)
         self.assertNotIn("Operás en el mercado argentino", todo)
-        self.assertIn("El CEDEAR es solo el envase", todo)
+        self.assertIn("Analizás el activo original", todo)
+        self.assertNotIn("Papel en BYMA", todo)
 
     def test_factor_usa_el_ultimo_dia_en_comun(self):
         loc, btc = serie(60, fin="2026-12-18", base=5000.0, paso=0), serie(60, fin="2026-12-20", base=47000.0, paso=100, freq="D")
@@ -594,24 +596,29 @@ class SinCartera(unittest.TestCase):
             r = grafo.TradingAgentsAR("mock", verbose=False).decidir("IBIT", "2026-12-21", "local")
         todo = "\n".join(u for _, u in vistos)
         self.assertEqual(r["tipo"], "cedear")
-        for x in ("BTC-USD", "Papel en BYMA", "Largo plazo", "REM", "Mercados del mundo", "Precio de referencia"):
+        for x in ("COMPLEMENTO: Bitcoin", "Largo plazo", "Mercados del mundo", "Economía de EE.UU.", "Ficha del fondo", "Precio de referencia"):
             self.assertIn(x, todo)
+        for x in ("Papel en BYMA", "REM", "MACRO", "CCL"):          # lo local no llega a ningún agente
+            self.assertNotIn(x, todo)
         self.assertNotIn("Posición actual", todo)
         self.assertEqual(list(r["decision"]["plazos"]), ["1d", "1s", "1m", "3m", "6m", "1a"])
 
     def test_consignas(self):
-        for v in (False, True, "bono", "cedear"):
+        for v in (False, "bono", "internacional"):
             p = prompts.version(v)
             self.assertIn("No sabés si quien lee ya tiene", p.GESTOR)
             self.assertEqual(p.GESTOR.count("REGLAS PARA TODOS"), 1)
             self.assertIn('"largo_plazo"', p.GESTOR)
-            self.assertIn('"argentina"', p.GESTOR)
+            self.assertEqual('"argentina"' in p.GESTOR, v != "internacional")
             self.assertIn("el CONTEXTO es la base del análisis", p.ANALISTA_TECNICO)
-        self.assertIn("REM", prompts.version("cedear").ANALISTA_MACRO)
+        self.assertIn("REM", prompts.version(False).ANALISTA_MACRO)
+        self.assertNotIn("REM", prompts.version("internacional").ANALISTA_MACRO)
 
     def test_contexto_llega_a_la_decision(self):
         d = correr("AAPL", {"AAPL.BA": 30000.0, "AAPL": 340.0})[0]["decision"]
-        self.assertEqual(list(d["contexto"]), ["global", "argentina", "activo"])
+        self.assertEqual(list(d["contexto"]), ["global", "activo"])
+        g = correr("GGAL", {"GGAL.BA": 6000.0, "GGAL": 32.0})[0]["decision"]
+        self.assertEqual(list(g["contexto"]), ["global", "argentina", "activo"])
         self.assertEqual(D._contexto({"global": "sube", "argentina": {"efecto": "raro", "texto": "x"}, "activo": 3}),
                          {"global": {"efecto": "neutral", "texto": "sube"}, "argentina": {"efecto": "neutral", "texto": "x"}})
         self.assertIn("04/02/2027", contexto.proximo_balance("AAPL", "2026-12-23"))

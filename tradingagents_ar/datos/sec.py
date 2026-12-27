@@ -54,6 +54,30 @@ def _cik(tk: str) -> str | None:
     return (cacheado("sec|ciks", bajar, ttl_horas=24 * 7) or {}).get(tk)
 
 
+_SEDE_FALLO: dict = {}
+
+
+def sede(tk: str) -> str | None:
+    """País o estado de la sede que la empresa declaró en la SEC ("Argentina", "CA"). None si no presenta ahí o la SEC no responde."""
+    import time
+    if time.time() - max(_SEDE_FALLO.get(tk, 0), _SEDE_FALLO.get("*", 0)) < 3600:
+        return None
+
+    def bajar():
+        cik = _cik(tk)
+        if not cik:
+            return None
+        d = _bajar(f"https://data.sec.gov/submissions/CIK{cik}.json")
+        a = ((d or {}).get("addresses") or {}).get("business") or {}
+        return {"sede": a.get("country") or a.get("stateOrCountryDescription") or a.get("stateOrCountry") or ""} if d else None
+    r = cacheado(f"sec|sede|{tk}", bajar, ttl_horas=24 * 30)
+    if r is None:
+        _SEDE_FALLO[tk] = time.time()
+        if not cacheado("sec|ciks", lambda: None, ttl_horas=24 * 7):       # la SEC no contesta: no se insiste por cada empresa
+            _SEDE_FALLO["*"] = time.time()
+    return (r or {}).get("sede") or None
+
+
 def _concepto(tk: str, nombre: str) -> list:
     cik = _cik(tk)
     if not cik:

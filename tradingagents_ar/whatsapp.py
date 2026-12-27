@@ -38,7 +38,7 @@ from fastapi import BackgroundTasks, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from . import db
+from . import db, oficina_wa
 from .agentes.decision import linea_corta, texto_niveles, titulo
 
 LOG = logging.getLogger(__name__)
@@ -67,7 +67,7 @@ PLANTILLAS = {
     "ta_analisis_listo": {
         "texto": ("✅ Terminó el análisis de {{1}}: {{2}}\n\nInforme completo: {{3}}\n\n"
                   "Sistema experimental de agentes de IA, no es asesoramiento financiero."),
-        "ejemplo": ["AAPL", "MANTENER, exposición 40%, confianza 70%.",
+        "ejemplo": ["AAPL", "MANTENER, exposición 40%, confianza no calibrada.",
                     "https://tradingagents-ar.onrender.com/?r=ejemplo"],
     },
 }
@@ -436,12 +436,13 @@ def aviso_analisis(email: str | None, res: dict, url: str) -> tuple[bool, str] |
         otros = " · ".join(f"{p['nombre']}: {p['decision']}" for k, p in d["plazos"].items() if k != d["plazo"])
         corto = f"{titulo(d)}, puntaje {d['puntaje']} de 100, riesgo {d['riesgo']['nivel'].lower()}."
         largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n*{titulo(d)}*\n{linea_corta(d)}\n\n{(d['plazos'][d['plazo']].get('simple') or {}).get('texto') or str(d.get('resumen', ''))[:700]}\n\n"
+                 + (f"💸 *{d['dividendos']['titulo']}*\n{d['dividendos']['texto']}\n\n" if d.get("dividendos") else "") +
                  f"En otros plazos: {otros}\n\nInforme completo: {url}\nEs una evaluación de la página, no una predicción. No es "
                  "asesoramiento financiero.")
         return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)
-    corto = f"{d['decision']}, exposición {d['exposicion']:.0%}, confianza {d['confianza']:.0%}."
+    corto = f"{d['decision']}, exposición {d['exposicion']:.0%}, confianza no calibrada."
     largo = (f"✅ *Terminó el análisis de {res['ticker']}*\n{titulo(d)} · exposición {d['exposicion']:.0%} · "
-             f"confianza {d['confianza']:.0%}\n{_largo_plazo(d)}Stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · "
+             f"confianza no calibrada\n{_largo_plazo(d)}Stop {texto_niveles(d)[0]} · objetivo {texto_niveles(d)[1]} · "
              f"horizonte {d['horizonte_dias']} días\n\n{str(d.get('resumen', ''))[:700]}\n\nInforme completo: {url}\n"
              "No es asesoramiento financiero.")
     return avisar(email, "analisis", "ta_analisis_listo", [res["ticker"], corto, url], largo)
@@ -486,8 +487,10 @@ def procesar(payload: dict, ctx: "Contexto"):
             wamid, wa_id = str(d.get("id", "")), re.sub(r"\D", "", str(d.get("from", "")))
             if not wamid or not wa_id:
                 continue
-            if db.ejecutar("SELECT wamid FROM wa_mensajes WHERE wamid=?", (wamid,), uno=True):
-                continue   # Meta reintenta: cada mensaje se atiende una sola vez
+            # Meta reintenta, y al despertar el servidor pueden entrar dos copias a la vez: solo una logra anotarlo
+            if not db.ejecutar("INSERT INTO wa_mensajes (wamid, direccion, creado) VALUES (?,'in',?) ON CONFLICT (wamid) DO NOTHING "
+                               "RETURNING wamid", (wamid, db.ahora()), uno=True):
+                continue
             texto = (d.get("text") or {}).get("body") if d.get("type") == "text" else ""
             if d.get("type") == "button":
                 texto = (d.get("button") or {}).get("text", "")
@@ -495,6 +498,8 @@ def procesar(payload: dict, ctx: "Contexto"):
             _registrar(wamid, v["email"] if v else None, "in", str(d.get("type", ""))[:20], "recibido")
             if v:
                 db.ejecutar("UPDATE wa_vinculos SET ultimo_entrante=? WHERE email=?", (db.ahora(), v["email"]))
+            if oficina_wa.atender(d, wa_id, ctx.url_base()):
+                continue                             # era un botón o un pedido del administrador para la oficina
             respuesta = responder(texto or "", wa_id, v, ctx)
             if respuesta:
                 v2 = _vinculo_por_wa(wa_id)          # puede haber quedado vinculado recién, con «ALTA»

@@ -1,0 +1,812 @@
+[
+ {
+  "frase": "Che, viste que Apple ya va 30% arriba en 2026",
+  "categoria": "variación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla está 9% abajo en 2026",
+  "categoria": "variación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 9,3%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla está 9% arriba en 2026",
+  "categoria": "variación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 9,3%, y dice que subió 9,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia terminó 2025 un 50% arriba",
+  "categoria": "variación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 50,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia terminó 2025 un 50% abajo",
+  "categoria": "variación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 50,0%, y dice que bajó 50,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "En lo que va de 2026 Bitcoin retrocedió 43%",
+  "categoria": "variación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 43,1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap se hundió 52% este año",
+  "categoria": "variación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 25,0% y dice 52,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft avanza 5% en el año",
+  "categoria": "variación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 5,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Coca-Cola ganó 3% en la bolsa este año",
+  "categoria": "variación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 2,9%."
+   ]
+  ]
+ },
+ {
+  "frase": "El S&P 500 bajó 8% este año",
+  "categoria": "variación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 8,0%, y dice que bajó 8,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia bajó exactamente la mitad este año",
+  "categoria": "exacto",
+  "esperado": "F",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "variacion",
+    "No estamos seguros de entenderlo. Dice una cantidad que no pudimos leer. Escribilo en una frase corta, con un solo dato: por ejemplo, «Nvidi"
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió exactamente 30,0% este año",
+  "categoria": "exacto",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin bajó exactamente 44% este año",
+  "categoria": "exacto",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 43,1% y dice exactamente 44%."
+   ]
+  ]
+ },
+ {
+  "frase": "Coca-Cola subió exactamente 2% este año",
+  "categoria": "exacto",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que subió, pero no eso: fue 2,9% y dice exactamente 2%."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft subió no más de 5% este año",
+  "categoria": "límite",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 5,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla cayó por lo menos 10% este año",
+  "categoria": "límite",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 9,3% y dice al menos 10%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió como máximo 30% este año",
+  "categoria": "límite",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió mínimo 31% este año",
+  "categoria": "límite",
+  "esperado": "F",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "minimo",
+    "No estamos seguros de entenderlo. Dice una cantidad que no pudimos leer. Escribilo en una frase corta, con un solo dato: por ejemplo, «Apple"
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin cayó más de 40% este año",
+  "categoria": "límite",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 43,1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin cayó menos de 40% este año",
+  "categoria": "límite",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 43,1% y dice menos de 40%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap cayó entre 25% y 30% este año",
+  "categoria": "límite",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 25,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "El S&P 500 subió menos del 8% este año",
+  "categoria": "límite",
+  "esperado": "F",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 8,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió unos 31 puntos este año",
+  "categoria": "aproximado",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "variacion",
+    "No estamos seguros de entenderlo. Dice una cantidad que no pudimos leer. Escribilo en una frase corta, con un solo dato: por ejemplo, «Apple"
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin cayó cerca de 45% este año",
+  "categoria": "aproximado",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 43,1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap cayó casi 30% este año",
+  "categoria": "aproximado",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 25,0% y dice 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft subió alrededor del 6% este año",
+  "categoria": "aproximado",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 5,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Es una mentira que Tesla subió este año",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Bajó 9,3%."
+   ]
+  ]
+ },
+ {
+  "frase": "No es verdad que Apple no paga dividendos",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "dividendo",
+    "En los últimos 12 meses hizo 4 pagos."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia no bajó más de 25% este año",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Bajó 21,1%. El dato niega que haya sido más de 25%, y es así."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia no bajó más de 15% este año",
+  "categoria": "negación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Bajó 21,1%. El dato niega que haya sido más de 15%, y sí fue eso."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla no ganó plata",
+  "categoria": "negación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "ganancia",
+    "En 12 meses ganó US$ 4,0 mil millones."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap no paga dividendos",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "dividendo",
+    "No pagó ninguno en los últimos 12 meses."
+   ]
+  ]
+ },
+ {
+  "frase": "Nadie puede decir que Apple bajó este año",
+  "categoria": "negación",
+  "esperado": "A",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple no es que haya bajado este año",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "No es cierto que Microsoft subió más de 10% este año",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Subió 5,0%. El dato niega que haya sido más de 10%, y es así."
+   ]
+  ]
+ },
+ {
+  "frase": "No es cierto que Microsoft subió menos de 10% este año",
+  "categoria": "negación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Subió 5,0%. El dato niega que haya sido menos de 10%, y sí fue eso."
+   ]
+  ]
+ },
+ {
+  "frase": "Tampoco subió Tesla este año",
+  "categoria": "negación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Bajó 9,3%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió 30% este año, Nvidia bajó 23% y Tesla bajó 9%",
+  "categoria": "varias",
+  "esperado": "P",
+  "dio": "P",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 30,0%."
+   ],
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 21,1% y dice 23,0%."
+   ],
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 9,3%."
+   ]
+  ]
+ },
+ {
+  "frase": "Coca-Cola subió 3% este año y paga dividendos",
+  "categoria": "varias",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 2,9%."
+   ],
+   [
+    "verdadero",
+    "dividendo",
+    "En los últimos 12 meses hizo 4 pagos."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla bajó este año y no paga dividendos",
+  "categoria": "varias",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 9,3%."
+   ],
+   [
+    "verdadero",
+    "dividendo",
+    "No pagó ninguno en los últimos 12 meses."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla bajó este año y paga dividendos",
+  "categoria": "varias",
+  "esperado": "P",
+  "dio": "P",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 9,3%."
+   ],
+   [
+    "falso",
+    "dividendo",
+    "No pagó ninguno en los últimos 12 meses."
+   ]
+  ]
+ },
+ {
+  "frase": "Ni Apple ni Microsoft bajaron este año",
+  "categoria": "varias",
+  "esperado": "V",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 30,0%."
+   ],
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 5,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió más que Tesla y que Nvidia este año",
+  "categoria": "varias",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Apple +30,0% y Tesla -9,3% en lo que va del año."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple subió 30% este año, a menos que cuentes los dividendos",
+  "categoria": "varias",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "dividendo_rinde",
+    "No estamos seguros de entenderlo. Hay una excepción en la frase. Escribilo en una frase corta, con un solo dato: por ejemplo, «Apple subió 1"
+   ]
+  ]
+ },
+ {
+  "frase": "O Apple subió 30% este año o yo estoy loco",
+  "categoria": "varias",
+  "esperado": "A",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 30,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap bajó más que Bitcoin este año",
+  "categoria": "comparación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Snap -25,0% y Bitcoin -43,1% en lo que va del año."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft subió más que Coca-Cola este año",
+  "categoria": "comparación",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Microsoft +5,0% y Coca-Cola +2,9% en lo que va del año."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla vale más que Microsoft en la bolsa",
+  "categoria": "comparación",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "capitalizacion",
+    "Tesla vale en la bolsa US$ 1,30 billones y Microsoft US$ 3,70 billones."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla ganó menos que hace un año",
+  "categoria": "empresa",
+  "esperado": "V",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 8,2%."
+   ]
+  ]
+ },
+ {
+  "frase": "Galicia ganó más que hace un año",
+  "categoria": "empresa",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 39,8%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap pierde plata",
+  "categoria": "empresa",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "ganancia",
+    "En 12 meses perdió US$ 500 millones."
+   ]
+  ]
+ },
+ {
+  "frase": "Las ventas de Nvidia crecieron más de 100% en un año",
+  "categoria": "empresa",
+  "esperado": "V",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "ventas",
+    "En el año cerrado el 31/12/2025, las ventas crecieron 66,2% contra el año anterior."
+   ]
+  ]
+ },
+ {
+  "frase": "Las ventas de Nvidia crecieron 50% en un año",
+  "categoria": "empresa",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "ventas",
+    "En el año cerrado el 31/12/2025, las ventas crecieron 66,2% contra el año anterior."
+   ]
+  ]
+ },
+ {
+  "frase": "El P/E de Coca-Cola es 25",
+  "categoria": "empresa",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "pe",
+    "Su P/E es 25,0."
+   ]
+  ]
+ },
+ {
+  "frase": "El dólar blue está arriba de 1.700",
+  "categoria": "macro",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "precio",
+    "Vale $ 1.720,00."
+   ]
+  ]
+ },
+ {
+  "frase": "La tasa de la Fed está en 3,25%",
+  "categoria": "macro",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue 4,25% (23/12/2026)."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla debería valer el doble",
+  "categoria": "opinión",
+  "esperado": "N",
+  "dio": "N",
+  "detalle": [
+   [
+    "no verificable",
+    "",
+    "Con precios y balances no lo podemos comprobar. Mirá si alguna noticia seria lo cuenta."
+   ]
+  ]
+ },
+ {
+  "frase": "Dicen en Twitter que Microsoft compra Tesla",
+  "categoria": "rumor",
+  "esperado": "N",
+  "dio": "N",
+  "detalle": [
+   [
+    "no verificable",
+    "",
+    "Con precios y balances no lo podemos comprobar. Mirá si alguna noticia seria lo cuenta."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple superaría los 300 dólares en marzo",
+  "categoria": "pronóstico",
+  "esperado": "N",
+  "dio": "N",
+  "detalle": [
+   [
+    "no verificable",
+    "",
+    "Con precios y balances no lo podemos comprobar. Mirá si alguna noticia seria lo cuenta."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia subió un montón",
+  "categoria": "incompleta",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "variacion",
+    "Dice que subió, pero no desde cuándo. ¿En qué período?"
+   ]
+  ]
+ }
+]

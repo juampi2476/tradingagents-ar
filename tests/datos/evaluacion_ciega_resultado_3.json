@@ -1,0 +1,522 @@
+[
+ {
+  "frase": "Bitcoin subió menos de 50% este año",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 43,1%, y dice que subió menos de 50%."
+   ]
+  ]
+ },
+ {
+  "frase": "El S&P 500 perdió menos de 10% este año",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 8,0%, y dice que bajó menos de 10%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap trepó no más de 30% en 2026",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 25,0%, y dice que subió como mucho 30%."
+   ]
+  ]
+ },
+ {
+  "frase": "Coca-Cola cayó menos de 1% este año",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 2,9%, y dice que bajó menos de 1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia retrocedió menos de 25% este año",
+  "categoria": "dirección",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 21,1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Galicia en dólares avanzó por debajo de 50% este año",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 39,6%, y dice que subió menos de 50%."
+   ]
+  ]
+ },
+ {
+  "frase": "Es falso que Tesla subió menos de 20% este año",
+  "categoria": "dirección",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Bajó 9,3%. El dato niega que haya sido menos de 20%, y es así."
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin no subió ni 1% este año",
+  "categoria": "dirección",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Bajó 43,1%. El dato niega que haya sido al menos 1%, y es así."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft bajó entre 1% y 10% este año",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: subió 5,0%, y dice que bajó entre 1% y 10%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla subió alrededor de 1% este año",
+  "categoria": "dirección",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Fue al revés: bajó 9,3%, y dice que subió cerca de 1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft subió a lo sumo 5% este año",
+  "categoria": "tope",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 5,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft subió 4% a lo sumo este año",
+  "categoria": "tope",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que subió, pero no eso: fue 5,0% y dice como mucho 4%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap cayó como mínimo un 25% este año",
+  "categoria": "tope",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 25,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap cayó 26% como mínimo este año",
+  "categoria": "tope",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 25,0% y dice al menos 26%."
+   ]
+  ]
+ },
+ {
+  "frase": "El S&P 500 sumó como mucho un 9% en el año",
+  "categoria": "tope",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 8,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia cayó como máximo un 20% en 2026",
+  "categoria": "tope",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que bajó, pero no eso: fue 21,1% y dice como mucho 20%."
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin bajó 45% o menos este año",
+  "categoria": "tope",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 43,1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Coca-Cola subió por lo menos 4% este año",
+  "categoria": "tope",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que subió, pero no eso: fue 2,9% y dice al menos 4%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla perdió cuanto mucho 10% este año",
+  "categoria": "tope",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 9,3%."
+   ]
+  ]
+ },
+ {
+  "frase": "Apple en 2025 subió como mínimo 25%",
+  "categoria": "tope",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 25,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Snap cayó exactamente 25,00% este año",
+  "categoria": "precisión",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: bajó 25,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft subió exactamente 5,1% este año",
+  "categoria": "precisión",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que subió, pero no eso: fue 5,0% y dice exactamente 5,1%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla en 2025 subió exactamente 12,5%",
+  "categoria": "precisión",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 12,5%."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla en 2025 subió 12,50% exactos",
+  "categoria": "precisión",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 12,5%."
+   ]
+  ]
+ },
+ {
+  "frase": "El S&P 500 subió exactamente 8,0% este año",
+  "categoria": "precisión",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 8,0%."
+   ]
+  ]
+ },
+ {
+  "frase": "El S&P 500 subió exactamente 8,00% este año",
+  "categoria": "precisión",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "variacion",
+    "Es verdad que subió, pero no eso: fue 7,99% y dice exactamente 8,00%."
+   ]
+  ]
+ },
+ {
+  "frase": "Bitcoin vale exactamente 49.500 dólares",
+  "categoria": "precisión",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "precio",
+    "Vale US$ 49.500,00."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft vendió 17% más que hace un año",
+  "categoria": "balance",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "ventas",
+    "No dice de qué período habla, y no da lo mismo. En el trimestre cerrado el 30/09/2026, las ventas crecieron 17,1% contra el mismo trimestre "
+   ]
+  ]
+ },
+ {
+  "frase": "Las ventas de Microsoft crecieron 17% en el último trimestre",
+  "categoria": "balance",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "ventas",
+    "En el trimestre cerrado el 30/09/2026, las ventas crecieron 17,1% contra el mismo trimestre del año anterior."
+   ]
+  ]
+ },
+ {
+  "frase": "Las ventas de Microsoft crecieron 15% en 2025",
+  "categoria": "balance",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "ventas",
+    "En el año cerrado el 31/12/2025, las ventas crecieron 15,1% contra el año anterior."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla gana menos que el año pasado",
+  "categoria": "balance",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Es así: subió 12,5%."
+   ]
+  ]
+ },
+ {
+  "frase": "Las ganancias de Microsoft subieron más de 10%",
+  "categoria": "balance",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "ganancia_crece",
+    "En el trimestre cerrado el 30/09/2026, las ganancias crecieron 20,0% contra el mismo trimestre del año anterior. En el año cerrado el 31/12/"
+   ]
+  ]
+ },
+ {
+  "frase": "Las ganancias de Microsoft subieron más de 18%",
+  "categoria": "balance",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "ganancia_crece",
+    "No dice de qué período habla, y no da lo mismo. En el trimestre cerrado el 30/09/2026, las ganancias crecieron 20,0% contra el mismo trimest"
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia duplicó sus ventas en el último trimestre",
+  "categoria": "balance",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "ventas",
+    "En el trimestre cerrado el 30/09/2026, las ventas crecieron 101,8% contra el mismo trimestre del año anterior."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia duplicó sus ventas",
+  "categoria": "balance",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "ventas",
+    "No dice de qué período habla, y no da lo mismo. En el trimestre cerrado el 30/09/2026, las ventas crecieron 101,8% contra el mismo trimestre"
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft facturó 282 mil millones de dólares en 2025",
+  "categoria": "balance",
+  "esperado": "V",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "ventas_nivel",
+    "En el año cerrado el 31/12/2025 vendió US$ 282,0 mil millones."
+   ]
+  ]
+ },
+ {
+  "frase": "Microsoft facturó 282 mil millones de dólares en el último trimestre",
+  "categoria": "balance",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "ventas_nivel",
+    "En el trimestre cerrado el 30/09/2026 vendió US$ 82,0 mil millones."
+   ]
+  ]
+ },
+ {
+  "frase": "Tesla perdió plata en el último trimestre",
+  "categoria": "balance",
+  "esperado": "F",
+  "dio": "F",
+  "detalle": [
+   [
+    "falso",
+    "ganancia",
+    "En el trimestre cerrado el 30/09/2026 ganó US$ 1,2 mil millones."
+   ]
+  ]
+ },
+ {
+  "frase": "Nvidia vende más que Apple",
+  "categoria": "balance",
+  "esperado": "A",
+  "dio": "A",
+  "detalle": [
+   [
+    "aclarar",
+    "ventas_nivel",
+    "No dice de qué período habla, y no da lo mismo. En 12 meses Nvidia vendió US$ 380,0 mil millones y Apple US$ 410,0 mil millones. En el últim"
+   ]
+  ]
+ },
+ {
+  "frase": "Apple ganó más que Microsoft en el último trimestre",
+  "categoria": "balance",
+  "esperado": "F",
+  "dio": "V",
+  "detalle": [
+   [
+    "verdadero",
+    "variacion",
+    "Apple +8,0% y Microsoft +1,6% en los últimos 3 meses."
+   ]
+  ]
+ }
+]

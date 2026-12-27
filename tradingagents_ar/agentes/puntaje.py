@@ -1,6 +1,6 @@
 """El puntaje de 0 a 100 que decide el cartel (COMPRAR, MANTENER o VENDER) en cada plazo.
 
-Son cuentas fijas: con los mismos datos da siempre lo mismo y la IA no lo puede cambiar, solo lo explica. Es una evaluación
+Son cuentas fijas: con los mismos datos da siempre lo mismo y la IA no lo puede cambiar, solo lo explica. El puntaje no es una probabilidad. Es una evaluación
 ordenada de los datos, NO una predicción: en las pruebas, reglas de este tipo no mostraron elegir mejor que el azar. Lo que sí se
 comprobó es el rango de movimiento (ver CUANTILES)."""
 from __future__ import annotations
@@ -10,7 +10,7 @@ import math
 import numpy as np
 import pandas as pd
 
-VERSION = "p1"
+VERSION = "p4"      # p4: un fondo se puntúa con su propio precio y un ADR argentino igual que su acción. p3: costo del mercado original
 DEFECTO = "1a"
 # clave: (nombre, ruedas de bolsa, días corridos)
 PLAZOS = {"1d": ("1 día", 1, 1), "1s": ("1 semana", 5, 7), "1m": ("1 mes", 21, 30), "3m": ("3 meses", 63, 91),
@@ -24,7 +24,10 @@ TENDENCIA = {"1d": {"d10": 45, "d50": 35, "rsi": 20}, "1s": {"d10": 35, "d50": 4
              "6m": {"d200": 50, "m12": 50}, "1a": {"d200": 40, "m12": 60}}
 COMPRAR, VENDER = 65, 35
 MIN_RATIO = 1.0
-COSTO = {"exterior": 0.4}          # % ida y vuelta; en BYMA, 1,2 %
+def costo_ida_vuelta(inst, precio: float) -> float:
+    """Mismo supuesto de ejecución que el backtest, expresado en porcentaje ida y vuelta."""
+    from ..backtest import costo_fraccion
+    return round(200 * costo_fraccion(inst, precio), 8)
 # Rango de movimiento. Se mide en desvíos: una mezcla de lo que se movió en las últimas semanas (peso w) y lo que se mueve
 # habitualmente (cinco años). Con solo lo reciente, una empresa en una semana loca daba rangos de un año absurdos (+700%).
 # Percentiles 5, 16, 50, 84 y 95 sobre 334 empresas de EE.UU. Calibrado con 2010-2018 y controlado con 2019-2026: el precio terminó entre
@@ -71,12 +74,20 @@ def _dato(id_, nombre, valor, puntos, peso, porque) -> dict:
 
 def medir(c: pd.Series, siete: bool = False, larga: pd.Series | None = None) -> dict:
     """Todo lo que se saca de la serie de cierres, menos lo que depende del precio de hoy (para poder probar otros precios)."""
-    c = c.dropna()
+    c = pd.to_numeric(c, errors="coerce").dropna().sort_index()
+    if len(c) < 60 or not np.isfinite(c).all() or (c <= 0).any():
+        raise ValueError("No hay al menos 60 cierres positivos y finitos para calcular una evaluación confiable.")
     r = np.log(c).diff()
     s1 = float(r.ewm(span=30, min_periods=20).std().iloc[-1])
     lento = float(r.ewm(span=60, min_periods=20).std().iloc[-1])
-    lg = larga.dropna() if larga is not None else c
+    if not all(math.isfinite(v) and v > 1e-10 for v in (s1, lento)):
+        raise ValueError("Los precios recientes no tienen variación suficiente para estimar tendencia y riesgo. No se emitió una señal.")
+    lg = pd.to_numeric(larga, errors="coerce").dropna().sort_index() if larga is not None else c
+    if not np.isfinite(lg).all() or (lg <= 0).any():
+        lg = c
     habitual = float(np.log(lg if len(lg) > len(c) else c).diff().tail(1825 if siete else 1250).std())
+    if not math.isfinite(habitual) or habitual <= 1e-10:
+        habitual = lento
     ant = c.iloc[:-1]
     def media(n):
         return float(ant.tail(n - 1).sum()) / n if len(c) >= n else None      # + precio/n = media de n ruedas
@@ -98,7 +109,7 @@ def desvio(m: dict, plazo: str) -> float:
 def _rsi(previos: list, precio: float, n: int = 14) -> float:
     d = pd.Series(previos + [precio]).diff()
     a, b = (x.ewm(alpha=1 / n, adjust=False, min_periods=n).mean().iloc[-1] for x in (d.clip(lower=0), -d.clip(upper=0)))
-    return 100.0 if b == 0 else 100 - 100 / (1 + a / b)
+    return (50.0 if a == 0 else 100.0) if b == 0 else 100 - 100 / (1 + a / b)
 
 
 def _tendencia(m: dict, plazo: str, precio: float) -> list:
@@ -323,6 +334,14 @@ def que_lo_cambiaria(ins: dict, plazo: str) -> list:
     return sorted(casos, key=lambda c: -abs(c["puntaje"] - hoy))[:6]
 
 
+def relacion(sh: float, s1: float, costo: float) -> tuple:
+    """Hasta dónde poner el freno y el objetivo en ese plazo, y cuánto se gana por cada peso que se arriesga, con comisiones."""
+    st, ob = 1 - math.exp(-max(.6 * sh, s1)), math.exp(1.5 * sh) - 1
+    # el objetivo no pasa de 2 a 1 (ya con comisiones): en activos muy movidos daba +117% en un año y parecía una promesa
+    ob = min(ob, (2 * (st * 100 + costo) + costo) / 100)
+    return st, ob, (ob * 100 - costo) / (st * 100 + costo)
+
+
 def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
     nombre, _, dias = PLAZOS[plazo]
     m, u = ins["serie"], ins["serie"]["ultimo"]
@@ -334,11 +353,8 @@ def un_plazo(ins: dict, plazo: str, costo: float) -> dict:
          "normal_pct": round((math.exp(sh) - 1) * 100, 1), "costo_pct": costo, "aviso": ""}
     d["rango"]["acierto"], d["rango"]["cola"] = acierto(ins.get("clase") or (ins.get("contexto") or {}).get("clase", ""), plazo)
     dec = cartel(ev["puntaje"])
-    stop, obj = max(.6 * sh, m["s1"]), 1.5 * sh
-    st, ob = 1 - math.exp(-stop), math.exp(obj) - 1
-    # el objetivo no pasa de 2 a 1 (ya con comisiones): en activos muy movidos daba +117% en un año y parecía una promesa
-    ob = min(ob, (2 * (st * 100 + costo) + costo) / 100)
-    ratio = (ob * 100 - costo) / (st * 100 + costo)
+    st, ob, ratio = relacion(sh, m["s1"], costo)
+    d["_mov"] = (sh, m["s1"])
     if dec == "COMPRAR" and ratio < MIN_RATIO:
         dec = "MANTENER"
         d["aviso"] = (f"El puntaje alcanza para COMPRAR, pero en {nombre} se mueve normalmente {_p(d['normal_pct'], signo=False)} y la comisión de comprar "
@@ -393,7 +409,7 @@ def _simple(x: dict) -> str:
     if x["id"] == "r63":
         return f"{'Subió' if bien else 'Bajó'} {num} en tres meses"
     if x["id"] == "m12":
-        return f"{'Subió' if bien else 'Bajó'} {num} en un año"
+        return f"{'Subió' if bien else 'Bajó'} {num} en un año, sin contar el último mes"
     if x["id"] == "ventas":
         return f"Vende {num} {'menos' if menos else 'más'} que hace un año" if bien or menos else "Vende casi lo mismo que hace un año"
     if x["id"] == "margen":
@@ -544,13 +560,17 @@ def _lapso(dias: int) -> str:
     return f"{dias} días" if dias < 60 else f"{round(dias / 30.4)} meses" if dias < 700 else f"{_d(dias / 365.25, 1)} años"
 
 
+# con IA real, "Contra su sector (XLK): -22,4%" terminaba contado como "el sector cayó 22,4%"
+_ACLARA = {"sector": " (es la DIFERENCIA: cuánto más o menos rindió el activo que su sector; NO es lo que subió o bajó el sector)"}
+
+
 def texto(p: dict, rg: dict, sim: str = "US$") -> str:
     """El resultado ya calculado, para que la IA lo explique."""
     t = [f"## EVALUACIÓN YA CALCULADA POR LA PÁGINA (a {p['nombre']}): {p['decision']}, {p['puntaje']} de 100",
          "La calculó una regla fija y no se cambia. Tu trabajo es explicar POR QUÉ, con los datos."]
     for x in p["partes"]:
         t.append(f"- {x['nombre']}: {x['puntos']}/100, pesa {x['peso']:.0f}%")
-        t += [f"  - {y['nombre']}: {y['valor']} → {y['puntos']}/100 ({y['lectura']})" for y in x["datos"]]
+        t += [f"  - {y['nombre']}: {y['valor']}{_ACLARA.get(y['id'], '')} → {y['puntos']}/100 ({y['lectura']})" for y in x["datos"]]
     if p["aviso"]:
         t.append("- " + p["aviso"])
     r = p["rango"]

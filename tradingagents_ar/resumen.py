@@ -68,7 +68,7 @@ def armar(email: str, c: dict, url: str, precios: dict | None = None) -> tuple[s
     datos = []
     for k, n in (("contadoconliqui", "Dólar CCL"), ("bolsa", "Dólar MEP"), ("oficial", "Dólar oficial"), ("blue", "Dólar blue")):
         if D.get(k):
-            datos.append((n, "$ " + _n(D[k].get("valor")), ""))
+            datos.append((n, "$ " + _n(D[k].get("valor")), f"del {D[k]['del']}" if D[k].get("del") else ""))
     if m.get("brecha") is not None:
         datos.append(("Brecha CCL", _n(m["brecha"], 1) + "%", ""))
     rp = m.get("riesgo_pais") or {}

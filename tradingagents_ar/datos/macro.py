@@ -26,8 +26,70 @@ def _get(url):
         return None
 
 
+SALTO_RARO = 0.10    # con 0.10, en la historia 2018-2026 solo saca el error del 24 y 25/12/2026
+PUNTAS_RARAS = 0.08  # compra y venta tan separadas no son un precio de mercado
+MAX_SEGUIDOS = 5     # si el valor nuevo se sostiene con puntas normales, se acepta
+
+
+def limpiar_mep(df: pd.DataFrame, otros: list[pd.Series]) -> pd.Series:
+    """Saca los valores del MEP mal cargados en la fuente: saltan más de 10 % contra el último bueno sin que
+    los otros dólares acompañen. Un salto de verdad mueve también al CCL o al blue, y ese queda."""
+    otros = [o for o in otros if o is not None and not o.empty]
+    buenos, ult, f_ult, seguidos = [], None, None, 0
+    for f, x in df.iterrows():
+        venta, compra = float(x["venta"]), float(x.get("compra") or 0)
+        malo = False
+        if ult and venta > 0 and abs(venta / ult - 1) > SALTO_RARO:
+            salto = venta / ult - 1
+            puntas = compra > 0 and venta / compra - 1 > PUNTAS_RARAS
+            acompanan = False
+            for o in otros:
+                a, b = _ultimo(o, f_ult), _ultimo(o, f)
+                if a and b and (b / a - 1) * salto > 0 and abs(b / a - 1) >= abs(salto) / 2:
+                    acompanan = True
+            malo = not acompanan and (puntas or (bool(otros) and seguidos < MAX_SEGUIDOS))
+        if malo or not venta > 0:
+            seguidos += 1
+            continue
+        buenos.append((f, venta))
+        ult, f_ult, seguidos = venta, f, 0
+    return pd.Series([v for _, v in buenos], index=pd.DatetimeIndex([f for f, _ in buenos], name="fecha"),
+                     name="venta", dtype=float)
+
+
+def _mep() -> pd.Series | None:
+    def bajar():
+        data = _get(f"{AD}/cotizaciones/dolares/bolsa")
+        if not data:
+            return None
+        df = pd.DataFrame(data)
+        df["fecha"] = pd.to_datetime(df["fecha"])
+        df = df.set_index("fecha").sort_index()
+        s = limpiar_mep(df, [dolar_historico("contadoconliqui"), dolar_historico("blue")])
+        if len(s) and s.index[-1] < df.index[-1]:
+            print(f"[macro] MEP raro en la fuente ({df['venta'].iloc[-1]}): se usa el del {s.index[-1].date()} ({s.iloc[-1]})")
+        return s if len(s) else None
+    return cacheado("dolar|bolsa|limpio1", bajar, ttl_horas=6)
+
+
+def fecha_vieja(casa: str, hasta: pd.Timestamp) -> str | None:
+    """"23/12" si el MEP que se muestra es de un día anterior al del CCL (la fuente vino mal); si no, None."""
+    if casa != "bolsa":
+        return None
+    s, ccl = dolar_historico("bolsa"), dolar_historico("contadoconliqui")
+    if s is None or ccl is None:
+        return None
+    s, ccl = s[s.index <= hasta], ccl[ccl.index <= hasta]
+    if s.empty or ccl.empty or s.index[-1] >= ccl.index[-1]:
+        return None
+    return s.index[-1].strftime("%d/%m")
+
+
 def dolar_historico(casa: str) -> pd.Series | None:
     """casa: oficial, blue, bolsa (MEP), contadoconliqui, mayorista, cripto, tarjeta."""
+    if casa == "bolsa":
+        return _mep()
+
     def bajar():
         data = _get(f"{AD}/cotizaciones/dolares/{casa}")
         if not data:
@@ -77,6 +139,8 @@ def reporte_macro(hasta: str) -> str:
         valores[casa] = hoy
         if hoy:
             var = f" ({(hoy / hace30 - 1) * 100:+.1f}% en 30d)" if hace30 else ""
+            vieja = fecha_vieja(casa, t)
+            var += f" (dato del {vieja}: el de hoy vino mal en la fuente)" if vieja else ""
             lineas.append(f"- Dólar {nombre}: {hoy:,.2f}{var}")
     if valores.get("contadoconliqui") and valores.get("oficial"):
         lineas.append(f"- Brecha CCL vs oficial: {(valores['contadoconliqui'] / valores['oficial'] - 1) * 100:+.1f}%")

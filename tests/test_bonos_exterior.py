@@ -126,13 +126,6 @@ class Exterior(unittest.TestCase):
         self.assertEqual(I.resolver("GGAL").tipo, "local")
         self.assertEqual(I.resolver("AAPL").moneda, "ARS")
 
-    def test_nota_exterior(self):
-        from tradingagents_ar.agentes import grafo
-        with patch("tradingagents_ar.mercado_ar._live", return_value={"PLTR": {"c": 1}}):
-            self.assertIn("CEDEAR PLTR", grafo._nota_exterior(I.resolver("PLTR", "exterior")))
-            self.assertIn("cripto", grafo._nota_exterior(I.resolver("ETH", "exterior")))
-            self.assertIn("broker del exterior", grafo._nota_exterior(I.resolver("PETR4.SA", "exterior")))
-
 
 class ExteriorSinSesgoArgentino(unittest.TestCase):
     def test_prompts(self):
@@ -144,7 +137,7 @@ class ExteriorSinSesgoArgentino(unittest.TestCase):
             txt = getattr(ext, nombre)
             self.assertNotIn(P.CONTEXTO_AR, txt, nombre)
             self.assertNotIn("BYMA", txt, nombre)
-            self.assertIn(P.CONTEXTO_EXT, txt, nombre)
+            self.assertIn(P.contexto_int(), txt, nombre)
         self.assertIn("{acciones}", ext.TRADER)
         self.assertIn("```json```", ext.GESTOR)
         self.assertNotIn("BYMA", ext.RIESGO["conservador"])

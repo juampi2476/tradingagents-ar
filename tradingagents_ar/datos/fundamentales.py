@@ -85,7 +85,8 @@ def _trimestrales(ticker):
 def _publicados(df, t: pd.Timestamp, dias: int = 45) -> list:
     if df is None or df.empty:
         return []
-    if abs((pd.Timestamp.today().normalize() - t).days) <= 7:
+    from .tiempo import es_hoy
+    if es_hoy(t):
         dias = 0                 # si se analiza hoy, lo que Yahoo ya muestra está publicado
     return sorted([c for c in df.columns if pd.Timestamp(c) <= t - pd.Timedelta(days=dias)], reverse=True)
 
@@ -209,6 +210,77 @@ def multiplos(tk: str, hasta: str) -> dict:
     return out
 
 
+def cuentas(tk: str, hasta: str) -> dict:
+    """Los números de los balances, sin redondear, para comprobar afirmaciones. Lo que falta no aparece. {} si no hay cuatro trimestres."""
+    t, out = pd.Timestamp(hasta), {}
+    q = _trimestrales(tk)
+    cols = _publicados(q, t)
+    if not cols:
+        return {}
+    neto, seguidos = ["Net Income Common Stockholders", "Net Income"], len(cols) >= 4 and (pd.Timestamp(cols[0]) - pd.Timestamp(cols[3])).days <= 300
+    hace = next((c for c in cols if 340 <= (pd.Timestamp(cols[0]) - pd.Timestamp(c)).days <= 390), None)
+    for k, f in (("ventas", VENTAS), ("ganancia", neto), ("operativo", "Operating Income")):
+        v = [_val(q, f, c) for c in cols[:4]]
+        out[k] = v[0]
+        out[k + "_hace_un_ano"] = _val(q, f, hace) if hace is not None else None
+        out[k + "_12m"] = sum(v) if seguidos and all(x is not None for x in v) else None
+    a = _yf(tk, "financials")
+    ca = _publicados(a, t, 90)
+    if len(ca) >= 2:
+        out["cierre_anual"] = pd.Timestamp(ca[0])
+        for k, f in (("ventas_anual", VENTAS), ("ganancia_anual", neto)):
+            out[k], out[k + "_previa"] = _val(a, f, ca[0]), _val(a, f, ca[1])
+    out["cierre"], out["banco"] = pd.Timestamp(cols[0]), _es_banco(tk)
+    out["moneda"] = "USD" if _en_usd(tk) else "ARS" if tk.endswith(".BA") or tk in _adr_locales() else "otra"
+    out["viejo"] = bool(balance_viejo(tk, hasta))
+    if not out["banco"]:
+        b = _yf(tk, "quarterly_balance_sheet")
+        cd = next((c for c in _publicados(b, t)[:2] if _val(b, "Total Debt", c) is not None), None)
+        if cd is not None:
+            out["deuda"], out["caja"] = _val(b, "Total Debt", cd), _val(b, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"], cd)
+    m = multiplos(tk, hasta)
+    for k, n in (("capitalizacion", "Capitalización"), ("pe", "P/E (12 meses)"), ("pe_historico", "P/E típico de sus últimos años (aprox.)")):
+        if n in m and m[n][0] is not None:
+            out[k] = m[n][0]
+    if "Aviso" in m:
+        out["aviso"] = m["Aviso"][1]
+    from . import mercado
+    px = mercado.precios(tk, hasta, 30)
+    if len(px):
+        out["precio_fecha"] = px.index[-1]
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _adr_locales() -> set:
+    from ..instrumentos import LOCALES_ADR
+    return {a for a, _ in LOCALES_ADR.values()}
+
+
+GRANDES = "NVDA AAPL MSFT GOOGL AMZN META AVGO TSLA JPM WMT V LLY ORCL MA NFLX XOM COST JNJ HD PG BAC ABBV KO CVX CSCO GE CRM AMD IBM MRK PEP DIS MCD CAT BA RTX NKE".split()
+
+
+def comparables(tk: str, hasta: str, maximo: int = 5) -> list:
+    """[(símbolo, P/E)] de otras empresas grandes de su sector con ganancias normales. Es una referencia, no un grupo de estudio."""
+    from .contexto import sector_de
+    from ..mapa_calor import SECTORES_EEUU
+    sec = sector_de(tk)
+    todos = [s for s in str(SECTORES_EEUU.get(sec) or "").split() if s != tk and _en_usd(s)] if sec else []
+    otros = sorted(todos, key=lambda s: GRANDES.index(s) if s in GRANDES else 99)[:maximo + 2]
+
+    def uno(s):
+        def f():
+            m = multiplos(s, hasta)
+            v = m.get("P/E (12 meses)")
+            return {"pe": v[0] if v and v[0] and "Aviso" not in m and v[0] < 200 else None} if m else None
+        try:
+            return s, (cacheado(f"pe|{s}|{hasta}", f, ttl_horas=24) or {}).get("pe")
+        except Exception:  # noqa: BLE001
+            return s, None
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        return [(s, v) for s, v in ex.map(uno, otros) if v][:maximo]
+
+
 def _pe_historico(tk: str, t: pd.Timestamp, acciones: float) -> float | None:
     """Mediana del P/E al cierre de cada año fiscal (contra qué comparar el de hoy)."""
     from . import mercado
@@ -284,7 +356,4 @@ def reporte_fundamental(inst, hasta: str) -> str:
                            "es de un año antes, sirve para comparar sin estacionalidad):\n" + tabla.to_string())
         except Exception as e:  # noqa: BLE001
             out.append(f"(no se pudieron leer balances: {type(e).__name__})")
-    if inst.tipo == "cedear":
-        out.append("Nota: el CEDEAR suma el riesgo del dólar CCL al de la empresa" +
-                   ("." if p.get("etf") else "; los dividendos tienen retención en el exterior."))
     return "\n".join(out) + "\n"

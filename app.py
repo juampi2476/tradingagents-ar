@@ -97,6 +97,10 @@ planes.register(app, _requiere_sesion, _email_sesion)
 from tradingagents_ar import asistente
 asistente.register(app, _email_sesion)
 whatsapp.register(app, _requiere_sesion, lambda: _wa_contexto())   # _wa_contexto se define al final del archivo
+from tradingagents_ar import oficina_wa
+oficina_wa.register(app, lambda: _wa_url_base())
+from tradingagents_ar import paginas
+paginas.register(app, _email_sesion, _requiere_sesion, lambda *a: _limite(*a), lambda r: _ip_cliente(r), lambda e: _valuar_guardada(e))   # se definen más abajo
 
 
 def _hoy() -> str:
@@ -412,6 +416,7 @@ def salud():
 class PedidoLogin(PedidoBase):
     email: str
     codigo: Optional[str] = None
+    de: Optional[str] = None         # con qué link llegó: solo se cuenta, no se guarda con la persona
 
 
 def _es_local(request: Request) -> bool:
@@ -512,9 +517,16 @@ def login_codigo(p: PedidoLogin, request: Request):
 def login_verificar(p: PedidoLogin, request: Request, response: Response):
     _limite_ip(request, "verificar", 20)
     email = p.email.strip().lower()
+    nuevo = not db.usuario(email)
     token = db.verificar_codigo(email, p.codigo or "")
     if not token:
         raise HTTPException(401, "Código incorrecto o vencido.")
+    if nuevo:
+        try:
+            from tradingagents_ar import origen
+            origen.sumar(p.de or "", "registros")
+        except Exception:  # noqa: BLE001 — contar nunca puede impedir que alguien entre
+            traceback.print_exc()
     seguro = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     response.set_cookie(COOKIE, token, max_age=60 * 24 * 3600, httponly=True, samesite="lax", secure=seguro)
     return {"email": email}
@@ -598,7 +610,10 @@ def seguir(p: PedidoSeguir, request: Request):
     t = p.ticker.strip().upper().replace(".BA", "")
     if not RE_TICKER.match(t):
         raise HTTPException(400, "Ticker inválido.")
-    db.seguir(e, t, p.tipo or resolver(t).tipo, (p.estrategia or "").strip()[:2000])
+    if p.tipo not in (None, "", "cedear", "local", "futuro", "exterior", "bono"):
+        raise HTTPException(400, "Tipo inválido.")
+    inst = resolver_analisis(t, p.tipo or None)
+    db.seguir(e, inst.ticker, inst.tipo, (p.estrategia or "").strip()[:2000])
     return estrategias(request)
 
 
@@ -1008,11 +1023,27 @@ def _minimos(pf: dict) -> dict:
 def _expectativas(email: str, pf: dict, v: dict, tasa: float) -> dict:
     vistas = {x["ticker"]: x["vista"] for x in pf["posiciones"] if x.get("vista")}
     agentes = {}
-    for x in pf["posiciones"]:
-        u = db.ultimo_analisis(email, x["ticker"])
-        if u and u.get("creado") and str(u["creado"])[:10] >= (dt.date.fromisoformat(_hoy()) - dt.timedelta(days=30)).isoformat():
-            agentes[x["ticker"]] = {"decision": u["decision"], "confianza": u.get("confianza"), "fecha": str(u["fecha"])[:10], "id": u["id"]}
-    return expect.calcular(v, _hoy(), tasa, vistas, agentes)
+    hoy = dt.date.fromisoformat(_hoy())
+    limite = hoy - dt.timedelta(days=30)
+    # Usa el horizonte anual real del informe (no el cartel seleccionado).
+    # También se exige que corresponda al tipo de instrumento y a la fecha de sus datos.
+    for x in v["posiciones"]:
+        t = x["ticker"]
+        for u in db.historial(email, t, 20):
+            try:
+                fecha = dt.date.fromisoformat(str(u["fecha"])[:10])
+                creado = dt.datetime.fromisoformat(str(u["creado"])).astimezone(dt.timezone(dt.timedelta(hours=-3))).date()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (limite <= fecha <= creado <= hoy) or u.get("tipo") != x.get("tipo"):
+                continue
+            d = (db.leer_analisis(u["id"]) or {}).get("decision") or {}
+            anual = (d.get("plazos") or {}).get("1a")
+            if anual and anual.get("decision") in ("COMPRAR", "MANTENER", "VENDER"):
+                agentes[t] = {"decision": anual["decision"], "puntaje": anual.get("puntaje"), "plazo": "1a",
+                              "fecha": fecha.isoformat(), "id": u["id"]}
+                break
+    return expect.calcular(v, hoy.isoformat(), tasa, vistas, agentes)
 
 
 @app.post("/api/portafolio/expectativas")
@@ -1438,6 +1469,13 @@ def ranking_ver(universo: str = "acciones"):
         raise HTTPException(400, "Mapa inválido.")
     datos = mapa_calor.en_segundo_plano(("ranking", universo), lambda: herramientas.ranking(universo), 6 * 3600)
     return _lento(("ranking", universo), datos)
+
+
+def _valuar_guardada(e: str) -> dict:
+    pf = db.leer_portafolio(e)
+    if not pf:
+        raise HTTPException(404, "Todavía no cargaste tu portafolio.")
+    return cartera.valuar(pf["posiciones"], pf["efectivo"], _hoy())
 
 
 @app.get("/api/portafolio/mapa")

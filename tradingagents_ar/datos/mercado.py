@@ -187,26 +187,25 @@ def precios_usd(simbolo: str, hasta: str, dias: int = 400) -> pd.DataFrame:
     for suf, (par, multiplica, _) in CAMBIO.items():
         if simbolo.endswith(suf) and not df.empty:
             fx = precios(par, hasta, dias)["Close"]
-            fx = fx.reindex(fx.index.union(df.index)).ffill().bfill().reindex(df.index)
-            df = df.copy()
+            fx = fx.reindex(fx.index.union(df.index)).ffill().reindex(df.index)      # nunca hacia atrás: sería usar un cambio futuro
+            df = df[fx.notna()].copy()
+            fx = fx.dropna()
             for c in ("Open", "High", "Low", "Close"):
                 df[c] = df[c] * fx if multiplica else df[c] / fx
     return df
 
 
 def senales_de(inst, hasta: str) -> tuple[pd.DataFrame, str, str]:
-    """El ACTIVO ORIGINAL, que es lo que se analiza siempre: el papel en Nueva York para un CEDEAR, bitcoin para IBIT, el
-    ADR para una acción argentina que cotiza afuera. Lo de BYMA es solo el envase en pesos.
+    """El ACTIVO ORIGINAL, que es lo que se analiza siempre: el papel en Nueva York para un CEDEAR, el ETF para el CEDEAR de un ETF (IBIT se
+    evalúa con IBIT, no con bitcoin), el ADR para una acción argentina que cotiza afuera. Lo de BYMA es solo el envase en pesos.
     Devuelve (serie en dólares, símbolo, nombre); vacía si el activo no tiene un original afuera (Aluar, por ejemplo)."""
     if inst.tipo not in ("cedear", "local") or not inst.yahoo_externo:
         return pd.DataFrame(), "", ""
-    from . import contexto
-    fondo, que = contexto.serie_de_fondo(inst)
-    for sim, nombre in dict.fromkeys([(fondo, que), (inst.yahoo_externo, inst.nombre_busqueda)]):
-        df = precios_usd(sim, hasta, 400) if sim else pd.DataFrame()
-        if len(df) >= 30 or (inst.tipo == "cedear" and len(df)):       # recién salido a la bolsa: igual se mira el original
-            donde = "" if sim.endswith("-USD") else " " + CAMBIO.get(sim[-3:], ("", 0, "en Nueva York"))[2]
-            return df, sim, f"{nombre}{donde}" if donde else nombre.split(" (")[0]       # "Bitcoin", no el nombre del ETF
+    from ..instrumentos import nombre_fondo
+    sim = inst.yahoo_externo
+    df = precios_usd(sim, hasta, 400)
+    if len(df) >= 30 or (inst.tipo == "cedear" and len(df)):           # recién salido a la bolsa: igual se mira el original
+        return df, sim, f"{nombre_fondo(sim) or inst.nombre_busqueda} {CAMBIO.get(sim[-3:], ('', 0, 'en Nueva York'))[2]}"
     if inst.tipo == "cedear":            # nunca analizar un CEDEAR con lo que pasa en BYMA
         raise ValueError(f"No encontré el activo original de {inst.ticker} afuera, así que no lo analizo: hacerlo con los datos "
                          "de BYMA daría una conclusión poco confiable.")
@@ -305,8 +304,24 @@ def analisis_arbitraje(inst, hasta: str, solo_prima: bool = False) -> str:
 
 
 def serie_en_usd(df_local: pd.DataFrame, hasta: str) -> pd.Series:
-    """Cierre local dividido por CCL (precio en dólares CCL)."""
+    """Cierre local dividido por un CCL positivo y reciente, sin mirar datos futuros.
+    Conserva solo el tramo final continuo con cobertura. No convierte faltantes
+    en retornos de una rueda ni arrastra un CCL indefinidamente.
+    """
+    if df_local is None or df_local.empty:
+        return pd.Series(dtype=float)
+    p = df_local["Close"].sort_index().loc[:pd.Timestamp(hasta)]
+    p = p[~p.index.duplicated(keep="last")]
     ccl = serie_ccl(hasta, 800)
-    j = pd.concat([df_local["Close"], ccl], axis=1, keys=["p", "c"]).ffill().dropna()
-    j = j[j.index.isin(df_local.index)]      # el CCL trae fines de semana: contar solo ruedas de BYMA
-    return j["p"] / j["c"]
+    if ccl is None or ccl.empty or p.empty:
+        return pd.Series(dtype=float)
+    ccl = pd.to_numeric(ccl, errors="coerce").sort_index().loc[:pd.Timestamp(hasta)]
+    ccl = ccl[~ccl.index.duplicated(keep="last")]
+    ccl = ccl.where(np.isfinite(ccl) & (ccl > 0)).dropna()
+    if ccl.empty:
+        return pd.Series(dtype=float)
+    # Hasta cuatro días corridos: admite fines de semana y feriados breves.
+    fx = ccl.reindex(p.index, method="ffill", tolerance=pd.Timedelta(days=4))
+    u = (p / fx).where(np.isfinite(p) & (p > 0) & np.isfinite(fx))
+    faltan = np.flatnonzero(u.isna().to_numpy())
+    return u.iloc[faltan[-1] + 1:] if len(faltan) else u

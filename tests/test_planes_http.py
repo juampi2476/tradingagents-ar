@@ -73,6 +73,24 @@ class PlanesHTTP(unittest.TestCase):
         self.assertEqual(self.cli.post('/api/resumen/probar').status_code, 401)
         self.assertEqual(self.cli.post('/api/preferencias', json={'resumen_diario': True}).status_code, 401)
 
+    def test_fallo_real_del_flujo_devuelve_cupo(self):
+        # Ruta y trabajador reales, proveedor externo simulado agotando cuota.
+        # El executor se vuelve síncrono para observar el estado sin carreras.
+        for plan, h in self.headers.items():
+            email = A.db.email_de_sesion(h['x-sesion'])
+            for modo in ("rapido", "completo"):
+                with self.subTest(plan=plan, modo=modo), \
+                     patch.object(A.POOL, "submit", side_effect=lambda f,*args: f(*args)), \
+                     patch.object(A.seguimiento, "analizar_para", side_effect=RuntimeError("429 cuota de IA agotada")), \
+                     patch.dict(A.CONFIG, {"proveedor": "mock"}):
+                    antes = S.uso_mes(email)
+                    r = self.cli.post('/api/analizar', headers=h,
+                                      json={'ticker': 'AAPL', 'tipo': 'cedear', 'modo': modo})
+                    self.assertEqual(r.status_code, 200, r.text)
+                    estado = self.cli.get('/api/estado/' + r.json()['id']).json()
+                    self.assertEqual(estado['estado'], 'error')
+                    self.assertEqual(S.uso_mes(email), antes)
+
     def test_topes_plan_y_estado(self):
         for plan,h in self.headers.items():
             with self.subTest(plan=plan):
