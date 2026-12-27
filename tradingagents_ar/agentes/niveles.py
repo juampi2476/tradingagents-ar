@@ -13,7 +13,15 @@ _OPERAR = re.compile(r"\bobjetivos?\b|\bstop(?:[ -]?loss)?\b|take[ -]?profit|\b(
                      r"|\b(?:entrada|salida) (?:sugerida|ideal|recomendada|[oó]ptima|orientativa|exitosa)\b|\b(?:la|una) (?:entrada|salida) (?:en|a|hacia|cerca)\b|\bvender si sale bien\b", re.I)
 _DE_PRECIO = re.compile(r"\bobjetivo(?:s)? (?:de (?:venta|salida|precio|largo plazo|corto plazo|mediano plazo|la operaci[oó]n)|orientativo|superior|del plazo|a (?:un|\d+) )|\bprecio objetivo\b|\baspirar al objetivo\b", re.I)
 _OTRO_OBJETIVO = re.compile(r"\bobjetivo(?:s)? de (?:inflaci[oó]n|la (?:Reserva|Fed|empresa|compañ[ií]a)|(?:la )?pol[ií]tica|gasto|ventas|emisi[oó]n|producci[oó]n)|\btasa(?:s)? objetivo|\brango objetivo", re.I)
-_DE_TERCEROS = re.compile(r"\banalistas? de\b|\bconsenso\b|\bWall Street (?:ve|espera|proyecta)|\b(?:Goldman|Morgan|JPMorgan|J\.P\.|Citi|Barclays|UBS|Wedbush|Bernstein|Jefferies|BofA|Bank of America|Wells Fargo|Deutsche|HSBC|Evercore|Oppenheimer|Raymond|Mizuho|KeyBanc|Piper|Needham|Rosenblatt|Santander|Ita[uú]|BTG)\b", re.I)
+# Solo una atribución explícita y con cierre de fuente; mencionar un banco no autoriza
+# otros niveles en la misma oración. El origen de la noticia no se verifica aquí.
+_CITA_OBJETIVO = re.compile(
+    r"(?:analistas de )?(?:Goldman(?: Sachs)?|Morgan Stanley|JPMorgan|J\.P\. Morgan|Citi|Barclays|UBS|Wedbush|Bernstein|Jefferies|BofA|Bank of America|Wells Fargo|Deutsche Bank|HSBC|Evercore|Oppenheimer|Mizuho|KeyBanc|Piper Sandler|Needham|Rosenblatt|Santander|Ita[uú]|BTG)"
+    r" (?:subi[oó]|baj[oó]|elev[oó]|redujo|mantuvo|fij[oó]|recort[oó]|public[oó]) su precio objetivo a "
+    r"(?:US\$|USD|\$|€|R\$|¥)\s*\d[\d.,]* "
+    r"\([^()\n;]+,\s*\d{1,2}/\d{1,2}/\d{4}\)\.?", re.I)
+_ROL = re.compile(r"\b(?:stop(?:[ -]?loss)?|take[ -]?profit|objetivos?|entrada|salida|TP|SL)\b", re.I)
+
 _BORDE = re.compile(r"\bobjetivo|\bsalida\b|\bventa\b|\bvender\b|\bresistencia|\bsoporte|\btecho|\bpiso\b|potencial|esperad|proyect|recorrido|aspirar|apunta|busca|alcanzar", re.I)
 _ESPERADO = re.compile(r"\b(?:retorno|rendimiento|ganancia|suba|rentabilidad|alza)s? (?:esperad|potencial|proyectad|estimad)|\bpotencial(?:es)? (?:de (?:suba|alza|ganancia|valorizaci[oó]n)|alcista)|\b(?:podr[ií]a|puede|va a) (?:rendir|ganar)\b|\brendir[ií]a", re.I)
 
@@ -47,7 +55,7 @@ class Niveles:
         r = (p or {}).get("rango") or {}
         # en los bonos el rango sale de escenarios y no hay niveles: ahí solo se evita que aparezca una operación
         self.bajo, self.alto, self.bajo_pct, self.alto_pct = (r.get(k) for k in ("bajo", "alto", "bajo_pct", "alto_pct"))
-        self.hay = bool(p and p.get("decision") == "COMPRAR" and p.get("objetivo"))
+        self.hay = bool(p and p.get("decision") == "COMPRAR" and all(p.get(k) is not None for k in ("entrada", "stop", "objetivo")))
         self.cambia = (p or {}).get("cambia") or {}
 
     def _esta(self, v, ns, tol=.002) -> bool:
@@ -58,33 +66,48 @@ class Niveles:
         out = []
         if self._esta(self.alto, ns) or self._esta(self.bajo, ns) or self._esta(self.alto_pct, ns) or self._esta(self.bajo_pct, ns):
             out.append(f"El rango a {self.p['nombre']} va de {self.m} {_ar(self.bajo)} a {self.m} {_ar(self.alto)}: es cuánto suele moverse, para cualquier lado. Sus bordes no son un objetivo ni lo que se espera que rinda.")
-        if self.hay and self._esta(self.p["objetivo"], ns):
-            out.append(f"El objetivo, {self.m} {_ar(self.p['objetivo'])}, es dónde se vendería una compra que sale bien, y el stop, {self.m} {_ar(self.p['stop'])}, dónde se cortaría la pérdida. No es lo que se espera que rinda.")
+        if self.hay and any(self._esta(self.p.get(k), ns) for k in ("entrada", "stop", "objetivo", "stop_pct", "objetivo_pct")):
+            out.append(self._operacion())
         for c, v in self.cambia.items():
             if self._esta(v, ns):
                 out.append(f"Si todo lo demás sigue igual, cerca de {self.m} {_ar(v)} el cartel pasaría a {c}. Es una cuenta, no una meta.")
         return out
 
+    def _operacion(self) -> str:
+        # Los tres niveles salen exclusivamente del cálculo estructurado. No intentamos
+        # inferir a qué rol corresponde cada número escrito por el modelo.
+        return (f"Entrada de referencia: {self.m} {_ar(self.p['entrada'])}. "
+                f"El objetivo está en {self.m} {_ar(self.p['objetivo'])} y el stop en {self.m} {_ar(self.p['stop'])}. "
+                "No es lo que se espera que rinda.")
+
+    def _operativa(self, f: str) -> bool:
+        g = _OTRO_OBJETIVO.sub("", f)
+        return bool(_OPERAR.search(g) or (_ROL.search(g) and re.search(r"[:=|]", g))
+                    or re.search(r"\b(?:comprar|vender|entrar|salir)\s+(?:a|en|cerca de)\b", g, re.I))
+
     def _mal(self, f: str) -> bool:
-        if _DE_TERCEROS.search(f):                 # «Goldman subió su precio objetivo a 400» es una noticia, no un nivel nuestro
+        if _CITA_OBJETIVO.fullmatch(f.strip()):
             return False
         ns = numeros(f)
-        en_alto, en_bajo = self._esta(self.alto, ns), self._esta(self.bajo, ns)
+        en_alto = self._esta(self.alto, ns)
         pct = self._esta(self.alto_pct, ns, .001) and "%" in f
         if (en_alto or pct) and _BORDE.search(re.sub(r"\brango (?:esperado|proyectado|estimado|probable)", "rango", f)):
-            # nombrar el objetivo de verdad y el rango en la misma oración está bien si cada uno es lo que es
-            if not (self.hay and self._esta(self.p["objetivo"], ns) and re.search(r"\brango\b", f, re.I) and not en_alto):
-                return True
+            return True
         if self._esta((self.p or {}).get("objetivo_pct"), ns, .001) and "%" in f and _ESPERADO.search(f):
             return True
-        g = _OTRO_OBJETIVO.sub("", f)
-        if not _OPERAR.search(g):
+        if not self._operativa(f):
             return False
-        propios = [self.p[k] for k in ("entrada", "stop", "objetivo") if self.hay and self.p.get(k)]
-        precios = [n for n in ns if self.p and self.bajo and self.alto and self.bajo * .5 <= n <= self.alto * 1.5]
-        if self.hay:                               # hay operación: los únicos niveles son los que calculó la página
-            return bool(precios) and not any(self._esta(v, ns) for v in propios)
-        return bool(precios) or bool(_DE_PRECIO.search(g)) or bool(re.search(r"\bstop\b|take[ -]?profit|\b(?:entrada|salida) (?:sugerida|ideal|recomendada|[oó]ptima)|\bobjetivo de (?:venta|salida)", g, re.I))
+        # Una afirmación operativa con números nunca se conserva como texto del LLM,
+        # aunque uno (o todos) coincidan. Incluye valores fuera del rango de cotización.
+        return bool(ns) or bool(_DE_PRECIO.search(f)) or bool(re.search(
+            r"\bstop\b|take[ -]?profit|\b(?:entrada|salida) (?:sugerida|ideal|recomendada|[oó]ptima)|\bobjetivo de (?:venta|salida)", f, re.I))
+
+    def _tabla(self, m: re.Match) -> str:
+        t = m[0]
+        if any(self._operativa(f) for f in t.splitlines()):
+            self.tocadas += 1
+            return ""
+        return t
 
     def __call__(self, t: str) -> str:
         if not self.p or not isinstance(t, str) or not t:
@@ -95,6 +118,11 @@ class Niveles:
         t = re.sub(r"\b(el|un|su|al|del) (?:piso|soporte)(?: (?:inferior|estimado|clave))?(?: del rango(?: habitual)?)?(?=(?: estimado)? (?:de|en) (?:los )?(?:US\$|USD|\$)? ?(\d[\d.,]*\d))",
                    lambda m: f"{m[1]} borde bajo del rango" if self._esta(self.bajo, numeros(m[2])) else m[0], t, flags=re.I)
         dichas, L, titulo = set(), [], False
+        # Una tabla puede tener el rol en la cabecera y los números en otra fila.
+        # No conservar tablas operativas generadas por la IA, aun si cada fila aislada
+        # parece inocua.
+        t = re.sub(r"(?m)(?:^[ \t]*\|[^\n]*(?:\n|$))+", self._tabla, t)
+        t = re.sub(r"(?im)^([ \t]*(?:[-*#]+[ \t]*)?(?:\*\*)?(?:entrada|salida|objetivo|stop(?:[ -]?loss)?|take[ -]?profit|TP|SL)(?:\*\*)?[ \t]*:?[ \t]*)\n([ \t]*(?:US\$|USD|\$|€|R\$|¥)?[ \t]*\d[^\n]*)", r"\1: \2", t)
         for linea in t.split("\n"):
             tabla = linea.lstrip().startswith("|")
             if tabla:
@@ -104,13 +132,27 @@ class Niveles:
                 L.append(linea)
                 continue
             m = re.match(r"(\s*(?:[-*•]|\d+[.)])\s+)?(\*\*[^*]{3,60}\*\*:?\s*)?(.*)", linea, re.S)
+            encabezado = m[2] or ""
+            if encabezado and self._operativa(encabezado):
+                # El nombre del nivel puede estar en negrita y fuera del cuerpo.
+                f = encabezado + m[3]
+                if self._mal(f):
+                    self.tocadas += 1
+                    fijo = self._operacion() if self.hay else "La página no propone una operación con este cartel."
+                    if fijo not in dichas:
+                        L.append(fijo)
+                        dichas.add(fijo)
+                    continue
             fs, out = re.split(r"(?<=[.!?;])\s+(?=[^\d\s])", m[3]), []
             for f in fs:
                 if not f or not self._mal(f):
                     out.append(f)
                     continue
                 self.tocadas += 1
-                nuevas = [x for x in self._frases_fijas(numeros(f)) if x not in dichas]
+                fijas = self._frases_fijas(numeros(f))
+                if self.hay and self._operativa(f) and not fijas:
+                    fijas = [self._operacion()]
+                nuevas = [x for x in fijas if x not in dichas]
                 dichas.update(nuevas)
                 out += nuevas
             r = " ".join(x for x in out if x)
@@ -130,4 +172,4 @@ AVISO_RANGO = ("- El rango es estadística: entre qué precios suele terminar, p
 
 def avisos(p: dict) -> str:
     """Lo mismo, dicho antes: va al lado de la evaluación que reciben todos los agentes."""
-    return AVISO_RANGO + "\n" + ("" if p.get("stop") else AVISO_SIN + "\n")
+    return AVISO_RANGO + "\n" + ("- No redactes tablas ni niveles operativos propios: la página muestra entrada, stop y objetivo calculados.\n" if p.get("stop") else AVISO_SIN + "\n")

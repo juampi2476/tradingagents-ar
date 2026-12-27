@@ -41,11 +41,42 @@ class RangoNoEsObjetivo(unittest.TestCase):
     def test_comprar_solo_con_el_objetivo_calculado(self):
         f = Niveles(NVDA, "US$")
         bien = "El objetivo está en US$ 244,88 y el stop en US$ 160,10."
-        self.assertEqual(f(bien), bien)
+        self.assertIn(bien, f(bien))
         self.assertNotIn("objetivo de venta", f("El objetivo de venta es el límite superior del rango, US$ 518,88."))
         self.assertIn("Sus bordes no son un objetivo", f("El objetivo de venta es el límite superior del rango, US$ 518,88."))
         self.assertNotIn("300", f("El objetivo de venta se ubica en US$ 300,00."))
         self.assertIn("No es lo que se espera que rinda", f("La ganancia esperada es de 26,0% hasta el objetivo de US$ 244,88."))
+
+    def test_niveles_mezclados_se_reescriben_desde_el_calculo(self):
+        esperado = Niveles(NVDA)._operacion()
+        for t in (
+            "El objetivo está en US$ 244,88 y el stop en US$ 100,00.",
+            "El stop está en US$ 244,88 y el objetivo en US$ 160,10.",
+            "El objetivo es US$ 9000,00 y Goldman destaca la fortaleza.",
+            "El stop debe colocarse en US$ 0,99.",
+            "**Stop:** US$ 100,00",
+            "Entrada: US$ 100,00",
+            "SL: US$ 100,00; TP: US$ 999,00",
+            "Stop:\nUS$ 100,00",
+        ):
+            with self.subTest(t=t):
+                self.assertEqual(Niveles(NVDA)(t), esperado)
+
+    def test_mencionar_un_banco_no_es_atribuir_un_objetivo(self):
+        for t in (
+            "El objetivo de venta es US$ 900,00 y Goldman destaca la fortaleza de la empresa.",
+            "Goldman destaca la empresa y nuestro objetivo de venta es US$ 900,00.",
+            "Goldman subió su precio objetivo a US$ 400 (Reuters, 24/12/2026), y nuestro stop es US$ 100.",
+            "**Objetivo:** US$ 900,00",
+        ):
+            with self.subTest(t=t):
+                resultado = Niveles(AAPL)(t)
+                self.assertNotIn("900", resultado)
+                self.assertNotIn("100", resultado)
+
+    def test_tabla_operativa_no_conserva_numeros_de_otras_filas(self):
+        t = "| Entrada | Stop | Objetivo |\n|---|---|---|\n| 194,30 | 100,00 | 244,88 |"
+        self.assertEqual(Niveles(NVDA)(t), "")
 
     def test_no_toca_lo_que_esta_bien(self):
         for t in ("El rango va de US$ 246,82 a US$ 534,87: 9 de cada 10 veces termina ahí adentro.", "La Reserva Federal mantiene su objetivo de inflación en 2%.", "La salida de capitales presionó a la acción.",
